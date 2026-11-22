@@ -89,3 +89,28 @@ position coverage. `rounds.jsonl` records exploration; `evaluation.json` records
 Review evaluation and coverage gates before copying validated `model.json` to `web/src/ai/model.json`
 and checking the web client. Failed promotion retains the prior model and diagnostic `candidate.json`.
 Schema/rules/catalog metadata protects inference compatibility; richer search remains [open work](follow-ups.md).
+
+### Human-play decision probes
+
+For the four-player Hard market policy, compare one or more JSON checkpoint assets on directed
+positions from human feedback. Build `:training:installDist`, then run from the repository root:
+
+```sh
+training/build/install/training/bin/training human-play-probes \
+  web/public/assets/automata/aor-hard-2026-11-20-1/continuation-model.json \
+  /path/to/four-player-challenger.json
+```
+
+The first asset uses the November 21 market settings. An asset's optional `marketProfile` supplies
+its adjustments. Each selector sees a four-seat owner observation at seed 17; the engine validates
+its choice. JSON output identifies the asset by SHA-256 and reports:
+
+- Each purchase action, protection payment, and Marco Polo credit on advances actually purchased.
+  The immediate-claim counterfactual lists discounted advances the actor could afford after paying.
+- The selected expansion, the cost of taking Genoa and its owner's cost to retake it from a
+  surviving Milan base, alongside a peaceful Florence cloth market.
+- Black Death's selected area, the public score leader, and the marker losses by owner for each
+  legal target. Mirrored positions swap the actor's and leader's areas while keeping the card seed.
+
+These constructed decisions measure the named behaviors. Whole-game paired confirmation measures
+playing strength; the recapture quote is conditional on a successful attack.
