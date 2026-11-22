@@ -126,7 +126,7 @@ implemented hypotheses have been tried under those rules.
 
 ### Human play observations to test first
 
-Use synthetic legal positions to reproduce three reported decisions, then collect naturally
+Use synthetic legal positions to reproduce the reported decisions, then collect naturally
 occurring opportunities on development deals. Report the denominator of eligible decisions and
 track per-game incidence. Use the responding seat's information at the decision for every input.
 Use matched continuations to measure the consequences of each legal alternative.
@@ -136,6 +136,36 @@ Use matched continuations to measure the consequences of each legal alternative.
 | Paying for an unused leader | At Purchase, compare claiming an exposed leader and completing an affordable qualifying purchase sequence with the best available sequence without that claim. Use actual advance prices, prerequisites, remaining cash, and the rival receiving the protection payment. Record paid claims that expire unused and realized incremental savings net of the fee. | A claim can enable a valuable advance before game end. Cover zero fees, Written Record, stacked discounts and overlapping discounts capped by the advance price. |
 | Attacking a commodity capital | Compare the foreign-capital attack to a feasible ordinary market, saving tokens, and other reachable uses of the same pool. Use the engine's exact commitment, win odds, original-owner doubling on attack and defence, recapture opportunity, and commodity value over the likely holding period. Record committed tokens, capture, retention through the owner's next opportunity, and forgone income. | Include a weakened or unreachable original owner and a high-value immediate payout. Include the focal seat reclaiming its own capital. A worthwhile attack remains available. |
 | Choosing the Black Death area | Score every legal area by projected token returns and loss of marker control per owner, the focal seat's lost income, and pressure on the public leader. Include stock/pool replacements and subsequent recovery in continuations. Track selections that cause own losses while an alternative spares the focal seat and removes at least as much from the leader. | Include a justified sacrifice that breaks an imminent win, a near-tied second rival, and tables where every effective area hurts the focal seat. |
+| Buying expansion tokens on turn one | Compare legal signed purchases at the same starting capital and hand. Use the resulting cash, actual pool, likely order, and extra expansion opportunities each additional token buys. | Equal cash and stock can warrant different bids from different capitals. Include a cheap uncontested market, a contested opening where acting first matters, and a market reachable only with a larger pool. |
+
+**Opening token experiment.** The baseline token preference aims at one quarter of available cash,
+with a minimum target of two, capped by stock and 16 tokens. Three-, four- and five-player
+checkpoints can apply a bounded learned adjustment on turn one. Six players lacks that opening
+adjustment. The history-based timing policy requires two revealed purchase rounds. Measure actual
+checkpoint choices per count so changes to this prior can be distinguished from changes to its
+learned adjustment.
+
+Build matched turn-one deals for every legal starting capital on both maps and each supported
+opening. Vary the acting seat's hand, cash left by the capital auction, capital-choice order, and
+opponents. Enumerate legal bid quotes on a diagnostic subset, including zero, negative bids and
+bids beyond stock where legal. For training, sample the incumbent, its neighbors, the cheapest
+bid unlocking each plausible market or card purchase, and bids on either side of those thresholds.
+Keep the signed bid, cash paid, and tokens actually received distinct. Apply the same sampled
+rival bids and chance in both arms and resolve ties using the game's order rules.
+
+Estimate the marginal value of each move between bids. Record the change in attainable expansion
+plans from that capital, realized rank in play order, markets won or preempted, spare tokens, cash
+available for advances, and terminal win share. Include a pair of hands for which a held commodity
+changes the relative value of two reachable markets. Use the deciding seat's own hand and public
+board, rivals' capitals, capital-choice order and setup as inputs. Rivals' private hands, sealed
+bids and draws supply sampled outcomes only. Verify identical pre-reveal inputs and decisions
+when just those hidden values change at a fixed policy seed. Keep a deal and its capital, hand,
+bid and hidden-world variations in the same data partition.
+
+Compare the incumbent with both a cash-and-stock-only fit and a scorer using the geographic, hand
+and timing inputs. Report paired gain per capital and count, split by opening and map. Track the
+worst predeclared capital/map stratum and show examples where a larger pool pays and where buying
+fewer tokens wins. Apply the critical-stratum and whole-game gates below before qualification.
 
 For each family split held-out probes into the reported failure and its counterexample. Cross the
 applicable map, opening, count, phase, rival strength and resource constraints. Include the
@@ -217,9 +247,9 @@ Share host capacity with any active transfer run before assigning slots.
 2. Pilot restart and cross-host recovery, disk exhaustion and a rules-version change. Restore
    the ledger, bundle, archived policies, receipts and finalists from a second host. Expose the
    remaining budget, last receipt, pending retries, unique worlds, and projected time to finish.
-3. Pilot transfer, archive selection, the three human-play probe families, and the corrected
-   expansion collector on both hosts. Include
-   an origin where the incumbent changes the base move. Verify export parity, eligibility coverage
+3. Pilot transfer, archive selection, the four human-play probe families, and the corrected
+   expansion collector on both hosts. Include an origin where the incumbent changes the base
+   move. Verify export parity, eligibility coverage
    and throughput before raising the allocation. Add bids and purchases after the first family
    completes this cycle.
 4. Review every seven days. Allocate the next block using development evidence, spend and
