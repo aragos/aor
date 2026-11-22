@@ -1,0 +1,52 @@
+{
+  "baseRelease": "1efe8fb2",
+  "sourceFourPlayerSha256": "06308b32b3ef40bf12c83f9383ed0a306b7bf475f1bb163e6c4f063e429f48eb",
+  "counts": [
+    3,
+    5
+  ],
+  "maxGames": 160000,
+  "deadlineHours": 24,
+  "countsShareNoWorlds": true,
+  "opponent": "November 21 market for both counts",
+  "screenRepetitions": [
+    956321,
+    956324
+  ],
+  "confirmation": {
+    "first": 970000,
+    "repeats": 32,
+    "control": "market"
+  },
+  "sealed": [
+    {
+      "first": 971000,
+      "repeats": 64,
+      "control": "market"
+    },
+    {
+      "first": 972000,
+      "repeats": 64,
+      "control": "shipped"
+    }
+  ],
+  "profile": {
+    "markerScale": 1.0,
+    "commodityScale": 1.0,
+    "earlyShift": 0.0,
+    "expansion": [
+      -0.03996473240169008,
+      -0.01744179855541827,
+      0.10038039788613387,
+      0.05565266473082613,
+      -0.03394050646274748,
+      0.10546506973358649,
+      0.022257539084224866,
+      0.012743652430921359,
+      0.0033919148816865807,
+      -0.06462603957294522,
+      -0.06815525422880982,
+      -0.020576305339109504
+    ]
+  }
+}
