@@ -85,3 +85,144 @@ The output directory contains atomic compressed shard receipts, budget and attem
 and export hashes under `final/`. The coordinator retries an unavailable shard on the other
 machine. Restart using the same directory to reuse completed work. Final exports stay local until a
 separate release.
+
+## Proposed 28-day research campaign
+
+The next transfer experiment tests whether the four-player expansion weights improve the other
+player counts. This longer program would maintain a population across runs and test new
+decisions. Its objective is a repeatable increase in full-game win share over the released Hard
+opponent for each count. Everything in this section is a proposed change to the runner.
+
+### Where to spend the next game
+
+The November 21 league used 1,564,237 games in 16 hours 48 minutes. All four counts reached six
+generations without an advance. Of 18 expansion fits, one cleared the fit gate. Rollouts consumed
+815,021 games (52%). The four-player winner gained 5.23 percentage points over its starting
+incumbent in sealed games. Six players gained 0.02 points. Another local search with the same
+proposal generator and seed offsets would reproduce the same comparisons.
+
+| Proposal family | First experiment | Evidence that earns a larger allocation |
+| --- | --- | --- |
+| Transfer and ablation | Transplant the four-player expansion weights alone, keeping the receiving count's market and bid settings. Remove each component from confirmed combinations. | Gain on fresh paired whole games and a measurable change in the relevant decisions. |
+| Expansion alternatives | Sample early, middle and late decisions. Add a legal expansion that opens a future route to a market, alongside the existing contested market, safe market and pass candidates. Compare with the existing action set at identical origins. | Gain on independent origins, then whole games. Record opportunity frequency, switch rate and yield by epoch. |
+| Purchases and initiative | Fork a decision over legal advance purchases or token bids. Compare retaining cash for a later purchase with spending it for earlier order. Fit a bounded, observation-only scorer for **one** decision type at a time. | An individual module improves a whole-game comparison. Test a combination against both component policies before keeping it. |
+| Population search | Restart from a released ancestor or a confirmed specialist. Recombine one proven decision module with another parent's policy, vary the search radius, and include development rosters with undercutting or switching rivals. | Gains against different opponents survive rematches with the leading generalist. A specialist may remain an opponent even if it fails this test. |
+
+Retain up to eight active policies per count, including the released incumbent, the best
+development challenger, and opponents with distinct matchup results. Archive all hashes, parents,
+count, rules, module versions, and matchups. Use all-incumbent, mixed, and adopting tables in
+development. In an adoption test the same candidate occupies the other automated seats in both
+arms and only the focal seat changes. Deduplicate serialized policies and check their
+action disagreement on development observations before paying for full games.
+
+Budget 25% of discovery games for screening new families, transfer and restarts, 50% for
+paired comparisons and confirmation of promising candidates, and up to 25% for rollout labels.
+Return unused rollout capacity to whole games. Give every count and implemented family an initial
+screen. After six stale rounds rotate the parent or family. A family can rest after two distinct
+parents and two fresh screen blocks produce no candidate for confirmation. Reopen it when a new
+parent, action set or opponent changes the hypothesis. Infrastructure failures leave the trial
+pending. Stop discovery when the time or game budget reaches the reserved final allowance, or all
+implemented hypotheses have been tried under those rules.
+
+### Human play observations to test first
+
+Use synthetic legal positions to reproduce three reported decisions, then collect naturally
+occurring opportunities on development deals. Report the denominator of eligible decisions and
+track per-game incidence. Use the responding seat's information at the decision for every input.
+Use matched continuations to measure the consequences of each legal alternative.
+
+| Family | Paired alternatives and cost | Counterexample to preserve |
+| --- | --- | --- |
+| Paying for an unused leader | At Purchase, compare claiming an exposed leader and completing an affordable qualifying purchase sequence with the best available sequence without that claim. Use actual advance prices, prerequisites, remaining cash, and the rival receiving the protection payment. Record paid claims that expire unused and realized incremental savings net of the fee. | A claim can enable a valuable advance before game end. Cover zero fees, Written Record, stacked discounts and overlapping discounts capped by the advance price. |
+| Attacking a commodity capital | Compare the foreign-capital attack to a feasible ordinary market, saving tokens, and other reachable uses of the same pool. Use the engine's exact commitment, win odds, original-owner doubling on attack and defence, recapture opportunity, and commodity value over the likely holding period. Record committed tokens, capture, retention through the owner's next opportunity, and forgone income. | Include a weakened or unreachable original owner and a high-value immediate payout. Include the focal seat reclaiming its own capital. A worthwhile attack remains available. |
+| Choosing the Black Death area | Score every legal area by projected token returns and loss of marker control per owner, the focal seat's lost income, and pressure on the public leader. Include stock/pool replacements and subsequent recovery in continuations. Track selections that cause own losses while an alternative spares the focal seat and removes at least as much from the leader. | Include a justified sacrifice that breaks an imminent win, a near-tied second rival, and tables where every effective area hurts the focal seat. |
+
+For each family split held-out probes into the reported failure and its counterexample. Cross the
+applicable map, opening, count, phase, rival strength and resource constraints. Include the
+no-events setup as a whole-game control for the Black Death change. Require zero paid expired
+claims in fixtures with **no** usable qualifying purchase and zero avoidable self-hits in fixtures
+with otherwise identical public consequences. For strategic tradeoffs, predeclare material strata
+and check paired terminal win share. Budget at least 256 independent natural or constructed deals
+per critical stratum and require its 95% lower bound on gain to exceed −5 percentage points.
+If precision or coverage is inadequate, report the unresolved stratum and collect fresh deals
+under a new fixed-size probe plan. Preserve the positive-case decisions on deterministic fixtures.
+Report synthetic coverage, naturally observed frequency, and the worst predeclared stratum
+separately. A probe win earns whole-game screening. Qualification requires an independent final.
+
+### Learn the decision that will run in the browser
+
+Today the simulator calls the rollout hook after the incumbent checkpoint chooses its command. Once
+an incumbent has learned expansion weights, that command may already include a correction. A newly
+exported weight vector **replaces** the old vector and is applied to the original base-policy
+command. Fitting alternatives relative to the corrected command can therefore teach a different
+choice from the one the export will make. Fix this before iterative expansion fitting.
+
+Collect origins along incumbent games. At the fork expose the base-policy command and the
+incumbent's final command separately. Generate the same bounded alternatives and feature
+differences as the exported selector, anchored at the base command. Evaluate the base command,
+incumbent choice and distinct alternatives under matched future seeds with the incumbent
+continuing play. Train on returns relative to the base and measure the replacement's gain against
+the actual incumbent. Key labels by origin, rules, base model, continuation policy, opponent
+roster, and feature/action-set version. Sample several hidden worlds for materially uncertain
+positions when they earn their cost. The scorer may see only the deciding seat's observations.
+Keep all branches, hidden worlds from one position, and futures from one deal in one partition.
+Before scaling, replay positions where the incumbent changes the base command and require the
+collector, fitted selector, exported JVM selector and production browser to agree on candidate
+order, features where exposed, tie handling, and chosen command for the same weights.
+
+### Keep evaluation independent across runs
+
+Build a persistent ledger of deal ranges for pilots, fitting, tuning, screening, confirmation and
+sealed finals. Import the prior league and transfer experiments before allocating fresh ranges.
+The existing world generator accepts a bounded integer repetition index and derives a 32-bit
+seed. Reserve nonoverlapping ranges transactionally, verify the actual generated seeds across
+purposes and stop allocation before the domain wraps. A new output directory or bundle hash alone
+does not change a deal. Compare both arms on matched deals with the same focal seat. Reusing
+screen deals to compare proposals is intentional. Subsequent selection stages need fresh deals.
+
+Screen cheaply on at least 512 pairs, then confirm survivors on at least 4,096 fresh pairs.
+Allow adaptive sampling and matchup analysis in development. Freeze at most one finalist per count
+when discovery closes. Register its hash, reference evaluator, comparator hashes, rosters, sample
+size, and decision rule before opening a sealed bank. Any model, rules or evaluator change begins
+a new qualification. A failed final consumes that bank.
+
+Use at least 16,384 sealed pairs per comparator, stratified by roster and supported setup. Size the
+bank from development paired variance for 80% power to detect a one-point gain over the current
+release using the prespecified lower bound. Round up to complete strata before freezing. Reserve
+up to 65,536 pairs per comparator (rounded up). Report the
+detectable gain if more would be needed. Retain the existing roster/opening floors, legacy-Hard
+one-point threshold, asset, browser timing and parity checks. Require a positive lower bound against
+the actual current release as well. For a planned quarterly series with three 28-day campaigns
+and four counts, use a one-sided 99.5833% lower bound for each overall promotion comparison
+(0.05 / 12 per count and campaign). Apply the criterion to every required comparator. Keep
+finals fixed-size, with a fresh bank for each predeclared comparison. Publish development trends
+per million charged games and sealed outcomes separately.
+
+### Resources, recovery and implementation order
+
+Start with a ceiling of 24 million charged terminal games over 28 days and at most six million
+per seven-day period on the two existing machines. Reserve the final 1.2 million games and the
+last three days for qualification and retries. Four counts, two comparators, roughly 65,536 pairs
+and two games per pair cost about 1.05 million games at the largest proposed final. The last
+league sustained about 26 games/second including coordination. At that rate the monthly ceiling
+would consume about 11 days with both machines working. Measure throughput for each new family.
+Use six Mac and ten Callisto simulation workers, the existing heap and free-disk limits, and CPU
+game execution. Consider GPU fitting when batches are large enough to reduce end-to-end time.
+Share host capacity with any active transfer run before assigning slots.
+
+1. Implement import of released per-count assets, parentage, the deal ledger, and a queue with
+   immutable specifications. Reserve an attempt before dispatch. On completion, atomically credit
+   its verified receipt and release any unused reservation. Recover a shard after coordinator failure
+   without rerunning it or charging it twice. Keep unresolved attempts charged at their maximum.
+2. Pilot restart and cross-host recovery, disk exhaustion and a rules-version change. Restore
+   the ledger, bundle, archived policies, receipts and finalists from a second host. Expose the
+   remaining budget, last receipt, pending retries, unique worlds, and projected time to finish.
+3. Pilot transfer, archive selection, the three human-play probe families, and the corrected
+   expansion collector on both hosts. Include
+   an origin where the incumbent changes the base move. Verify export parity, eligibility coverage
+   and throughput before raising the allocation. Add bids and purchases after the first family
+   completes this cycle.
+4. Review every seven days. Allocate the next block using development evidence, spend and
+   opponent coverage. A new operator or rules revision gets a new pinned bundle. Carry compatible
+   policies and provenance forward and re-evaluate old champions on the active rules before using
+   them as baselines. A successful sealed finalist remains a separate, versioned release decision.
