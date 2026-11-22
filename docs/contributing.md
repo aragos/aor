@@ -114,3 +114,19 @@ its choice. JSON output identifies the asset by SHA-256 and reports:
 
 These constructed decisions measure the named behaviors. Whole-game paired confirmation measures
 playing strength; the recapture quote is conditional on a successful attack.
+
+To inspect first-turn token purchases by capital for the November 21 policy, build
+`:server:installDist` and run the source launcher with JDK 21 or later:
+
+```sh
+java -Xmx384m -cp 'server/build/install/server/lib/*' scripts/OpeningBidProbe.java \
+  web/public/assets/automata/aor-hard-2026-11-20-1 > opening.csv
+```
+
+CSV records the capital, available cash, reachable peaceful and contested market counts, and
+actual bid from every seat. Twelve seeded deals per map at each of 3–6 players produce 96 tables.
+The baseline six-player policy bought nine tokens in all 144 purchases, across six capitals and
+two to six peaceful market options. At three, four and five players, every sampled table had at
+least two different purchase amounts. These openings use the single-card ANY deal, standard deck
+on the standard map and modified deck on the European map. The sample measures opening diversity;
+it does not estimate the value of an alternative purchase or generalize to every setup.
