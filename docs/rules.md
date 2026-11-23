@@ -180,7 +180,8 @@ After the last turn's Income phase comes the [Final Card Play](#8-end-of-game).
 **Renaissance swap.** At the start of any phase, a player owning Renaissance may swap order with an adjacent player that
 does not own it ([§10.3](#103-advance-effects)). The app offers this only where order matters:
 Draw Card (before cancellation and draws), Buy Card, Play Cards, Purchase, Expansion and Final Card
-Play. Token purchase is simultaneous; Income has no Renaissance window.
+Play. An owner can keep the order for the current phase or decline their remaining swap offers for
+the turn. Token purchase is simultaneous. Income has no Renaissance window.
 
 ---
 
@@ -204,7 +205,9 @@ Play. Token purchase is simultaneous; Income has no Renaissance window.
     - Ties: the player that chose its capital later decides its position relative to the other tied players.
       Resolve a tied group in capital-choice order: the earliest chooser forms the initial sequence, and each later
       chooser inserts itself before, between or after those already placed. Later capital choosers decide last.
-    - Players in Chaos count as bidding 0.
+    - Players in Chaos count as bidding 0. They occupy the end of the zero-bid group in reverse
+      capital-choice order, including any setup tie rolls. Active players tied at zero choose their
+      positions relative to each other.
 4. **Boxes.** Players occupy the order-of-play boxes for the player count:
 
 | Players | Boxes used |

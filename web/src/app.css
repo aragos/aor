@@ -63,6 +63,9 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .game-shell.game-table { width: calc(100% - 1rem); height: calc(100dvh - 1rem); margin: .5rem auto; display: flex; flex-direction: column; overflow: hidden; }
 .table-overview { flex: 0 1 auto; min-height: 48px; max-height: 32%; overflow-y: auto; }
 .game-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 1rem; min-height: 48px; } .game-brand { display: flex; align-items: center; gap: .9rem; min-width: 0; } .game-brand h1 { font-size: 1.35rem; margin: 0; } .game-brand > div { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; } .game-brand p { margin: 0; font-size: .82rem; color: var(--muted); }
+.bot-phase-option { display: flex; align-items: center; gap: .5rem; margin-block: .5rem; }
+.bot-activity-shortcut { margin: 0 1rem .5rem; }
+.bot-phase-pause { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; flex: none; }
 .header-stage { display: flex; align-items: center; gap: .75rem; flex: 1; min-width: 0; }
 .phase-timeline { --phase-gap: .6rem; display: flex; align-items: center; gap: var(--phase-gap); flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: .78rem; container: phase-timeline / inline-size; overflow: clip; }
 .phase-timeline li { display: none; align-items: center; padding: .22rem .4rem; color: var(--muted); white-space: nowrap; }
@@ -322,7 +325,6 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 
 .choice-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .5rem; }
 .choice-buttons button[aria-pressed="true"] { background: var(--resource-bg, #e4eddc); border-color: #477349; }
-.marker-reduction { margin-block: .75rem; }
 /* Account pages share the table's colours and remain usable on small screens. */
 .account-controls {display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; font-size:.85rem;}
 .account-controls span {overflow-wrap:anywhere;}
@@ -571,8 +573,12 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
 .decision-action-label { display: block; margin-bottom: .1rem; color: var(--muted); font-size: .78rem; font-weight: 700; }
 .decision-panel[data-action-ready="true"] .decision-title-group { border-inline-start: 3px solid var(--focus); padding-inline-start: .55rem; }
 .decision-scroll > .decision-heading { margin-bottom: .5rem; min-width: 0; }
-.decision-toolbar > .undo-action, .decision-toolbar > .sheet-toggle { height: 38px; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; }
-.decision-toolbar > .undo-action { flex: none; width: 5rem; font-weight: 700; }
+.undo-controls { display: flex; flex: none; }
+.undo-controls > button, .decision-toolbar > .sheet-toggle { height: 38px; min-height: 38px; padding: .3rem .6rem; font-size: .9rem; }
+.undo-controls > .undo-action { width: 5rem; font-weight: 700; }
+.undo-controls.has-history > .undo-action { border-start-end-radius: 0; border-end-end-radius: 0; }
+.undo-controls > .undo-history { min-width: 44px; border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start: 0; }
+.undo-controls > button:focus-visible { z-index: 1; }
 .decision-toolbar > .sheet-toggle, .decision-toolbar > .close-detail { position: static; flex: none; margin: 0; }
 .advance-tile { align-items: center; }
 
@@ -600,6 +606,7 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
 .decision-actions[data-layout="paired"] > .pass-action { border-radius: 0 5px 5px 0; border-left-color: #bad2bd; }
 .decision-actions[data-action-count="3"] > .pass-action { grid-column: 1 / -1; }
 .decision-actions[data-action-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.decision-actions[data-action-count="3"] > .renaissance-pass { grid-column: auto; }
 
 .ending-status { color: #793d16; font-weight: 700; }
 .discard-request { border-left: 3px solid var(--focus); padding: .5rem .65rem; background: #f8efd5; }
@@ -608,9 +615,14 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
 .final-scores-dialog { width: min(46rem, calc(100vw - 2rem)); }
 .final-scores-dialog .final-scores { border: 0; margin: 0; box-shadow: none; }
 .final-scores-dialog > .close-detail { top: .5rem; right: .5rem; }
-.reduction-review-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.reduction-review-heading .clear-action { margin: 0; min-height: 32px; padding: .3rem .45rem; font-size: .8rem; }
-.reduction-preview p { margin-block: .35rem; }
+.marker-reduction { background: var(--blocker-fill); border-inline-start: 3px solid var(--blocker-border); border-radius: 5px; padding: .65rem .75rem; margin-block: .25rem .65rem; }
+.marker-reduction-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; }
+.marker-reduction-heading label { margin: 0; }
+.marker-reduction > strong { color: var(--blocker); }
+.marker-reduction p { margin: .3rem 0 .55rem; }
+.marker-reduction-toggle { min-height: 44px; padding: .45rem .75rem; font-weight: 700; }
+.marker-reduction select { width: 100%; min-height: 44px; }
+.reduction-preview { margin-top: .65rem; }
 
 .players-workspace { display: contents; }
 .players-workspace > .player-overview { grid-area: players; min-width: 0; max-height: 28dvh; overflow: auto; }
@@ -705,8 +717,13 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
 .abandonment-status h3 { font-size: 1rem; margin-bottom: .4rem; }
 .abandonment-status p { margin-bottom: .45rem; }
 .abandonment-status .button-row { gap: .4rem; }
-.rewind-targets { max-height: 20rem; overflow: auto; padding-left: 1.5rem; }
-.rewind-targets li { margin-bottom: .4rem; }
+.rewind-dialog > .close-detail { top: .5rem; right: .5rem; }
+.rewind-dialog h2:focus { outline: none; }
+.rewind-dialog strong, .rewind-dialog strong + span { display: block; }
+.rewind-targets { max-height: min(24rem, 56dvh); overflow: auto; list-style: none; padding: .25rem; margin: 0 0 .6rem; }
+.rewind-targets li + li { margin-top: .4rem; }
+.rewind-targets button { display: block; width: 100%; min-height: 44px; text-align: start; overflow-wrap: anywhere; }
+.rewind-dialog .button-row { gap: .5rem; }
 
 /* Keep full labels and touch targets while leaving short phones room for the action review. */
 @media (max-width: 700px) and (max-height: 700px) {

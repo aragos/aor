@@ -255,13 +255,14 @@ export function ActionResultNotice({event, snapshot, onDismiss}: {
     </ResultNotice>;
 }
 
-export function Activity({snapshot, onInspectCard, active, pinned, canPin, onTogglePin}: {
+export function Activity({snapshot, onInspectCard, active, pinned, canPin, onTogglePin, botPause}: {
     snapshot: Snapshot; onInspectCard: (cardId: string) => void;
     active: boolean; pinned: boolean; canPin: boolean; onTogglePin: () => void;
+    botPause?: ReactNode;
 }) {
     const rows = activityRows(snapshot.events).filter(row => row[0].kind !== 'PASS');
     const pinLabel = t(pinned ? 'table.unpinActivity' : 'table.pinActivity');
-    return <section id="workspace-activity" className="table-activity" hidden={!active && !pinned}
+    return <section id="workspace-activity" className="table-activity" hidden={!active && !pinned} tabIndex={-1}
         role={pinned ? 'region' : 'tabpanel'} aria-label={pinned ? t('table.activity') : undefined}
         aria-labelledby={pinned ? undefined : 'tab-activity'}>
         {canPin && <button type="button" className="secondary activity-pin" title={pinLabel}
@@ -273,6 +274,7 @@ export function Activity({snapshot, onInspectCard, active, pinned, canPin, onTog
             </svg>
             <span>{pinLabel}</span>
         </button>}
+        {botPause}
         <div className="activity-body">
             {rows.length === 0 && <p>{t('table.noActivity')}</p>}
             <ol className="activity-list" tabIndex={0} aria-label={t('table.recentActivity')}>{[...rows].reverse().map(row => {

@@ -63,14 +63,17 @@ retaining amounts. [Commands](commands.md) owns API fields and diagnostics.
 | Competitive | Committed actions are final. |
 | Regular turn (default) | Own open phase activity, until another player acts or an outcome is recorded. |
 | Friendly turn | Active player's phase activity including nested responses; preserve random events/outcomes. |
-| Linear game | Creator: any complete post-setup prefix, even after completion. Others: their open phase activity. |
+| Friendly game | Creator: any complete post-setup prefix, even after completion. Others: their open phase activity. |
 
 An activity covers one phase, including interruptions under the outer owner. Setup through capital
 selection is protected. Suffix edits can retain others' actions with `@entry`, never invent their
 answers. Validate the entire suffix and original logical random requests/outcomes; reject added,
 removed, ambiguous or incompatible requests atomically. Historical reads retain the viewer's audience.
 
-### Linear game
+### Friendly game
+
+The current policy uses the identifier `linear-game`. The older `friendly-game` identifier
+retains its legacy meaning for historical replay.
 
 Rewind retains an exact shorter prefix with no redo/suffix replacement. A unit includes the action,
 required outcomes and automatic transitions; simultaneous reveal is indivisible. Targets derive
@@ -86,7 +89,7 @@ disarm plans/rotate versions (only the undoing player’s plans when turn and ph
 expire out-of-scope work and invalidate previews. In-scope saved actions may remain unarmed drafts; execution receipts remain facts. Workers must not recreate undone play;
 stale/uncertain requests reconcile before new explicit confirmation.
 
-`LinearGameMigration.kt` converts legacy Friendly game policies with an archived, audited zero-entry
+`LinearGameMigration.kt` converts the legacy `friendly-game` policy with an archived, audited zero-entry
 revision, preserving chain, identities, outcomes, prompts, secrets, receipts and valid plan authority.
 Validate old edits under their revision-time policy. Conversion alone does not clear/disarm work.
 Migration is atomic, resumable and idempotent for restored/imported games too. All readers must support
@@ -108,7 +111,7 @@ Validate a whole deterministic segment, then atomically append owner-authored co
 progress. Stop at missing answers, authority outcomes or the activity boundary. Draws resolve normally
 and disarm the suffix; changed consequences pause without substituting commands. Manual actions
 cancel owner authorization, except answering Renaissance before the planned activity. Its pending
-authorization survives Keep/swap and still checks consequences before execution. Edits disarm,
+authorization survives any Renaissance answer and still checks consequences before execution. Edits disarm,
 phase completion expires, and inactive games cannot execute.
 Failed writes consume no progress.
 
@@ -131,12 +134,23 @@ edits retain the runner and its pause state. Other edits and rewinds pause bots 
 epoch until explicit resume. Completion and closure stop bots. Creator abandonment records
 separate bot consent. Each human still consents.
 
+The creator can opt into phase pauses during setup or in Game options. The server pauses the
+runner when an automated seat finishes its own phase activity containing a decision in public
+Activity. A shared sealed batch counts once, on reveal. Urban Ascendancy card purchases, passes
+omitted from Activity, turn-order tie choices, and automatic outcomes do not trigger a pause.
+Activity offers Resume for phase reviews and explicit pauses, including after rewinds.
+A successful human game command or turning the setting off also releases a review pause. Manual
+and history-edit pauses require explicit resume. The setting and pause survive reload. Older saves
+can omit the reviewed seat, and games without this setting default to continuous play. When a qualifying
+activity hands off to pending authority outcomes in the next turn phase, its revision commits the
+action and holds those outcomes. Resume appends the outcomes in a new authority revision. This
+keeps expansion bonus draws and analogous next-phase draws or rolls out of Activity until resume.
+
 [The worker](../web/src/ai/botWorker.ts) selects one hashed, immutable checkpoint model by
-policy version and player count. The November 21 Hard policy uses the same assets as November 20.
-Its controller prices expected market income and adjusts initiative by table size and opening.
-Existing Hard seats keep their recorded controller on reload and continue receiving initiative and
-finish quotes. The three published assets total 304 KiB, with 90–123 KiB
-uncompressed downloaded once per applicable worker (HTTP caching reuses the versioned URL).
+policy version and player count. New four-player tables use the November 22 expansion checkpoint.
+Three-, five- and six-player tables use the November 21 market and initiative settings. Saved seats select their recorded
+controller and continue receiving initiative and finish quotes. Each worker downloads one
+model per applicable version and player count. HTTP caching reuses each immutable asset URL.
 Startup, setup, human-only games and read-only visits do not initialize the worker or fetch the
 models. Replays use recorded commands and outcomes. Keep older policy files available while
 saved games reference them. [Training](contributing.md#opponent-training) runs independently of

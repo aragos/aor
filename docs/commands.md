@@ -83,11 +83,11 @@ prefix. Every accepted change records its author and parent revision in immutabl
 
 | Command | Behavior |
 | --- | --- |
-| `set-undo-policy <scope>` | Creator before `start`; `competitive`, `regular-turn` (default), `friendly-turn`, or `linear-game` (`friendly-game` is retained for legacy history) |
-| `undo` | Remove the latest complete unit under Linear game; legacy policies retain their outcome constraints |
+| `set-undo-policy <scope>` | Creator before `start`; `competitive`, `regular-turn` (default), `friendly-turn`, or `linear-game` (shown as Friendly game). The `friendly-game` identifier is retained for legacy history. |
+| `undo` | Remove the latest complete unit under Friendly game; legacy policies retain their outcome constraints |
 | `undo <entry-count>` | Retain this many effective engine entries and validate the removed suffix |
 
-Linear game accepts only exact-prefix `undo` / `undo N`; its suffix endpoint rejects even an empty
+Friendly game accepts only exact-prefix `undo` / `undo N`; its suffix endpoint rejects even an empty
 replacement. `GET /api/games/{id}/rewind-targets?expectedRevision=N[&before=K]` returns up to 30 legal
 viewer-safe targets, newest first, with `nextBefore` for pagination. Commands revalidate the exact
 entry count under the write lock. There is no redo.
@@ -115,6 +115,7 @@ cancellation, abandonment and purge; these are not player commands.
 | `buy-card` | Urban Ascendancy owner in Buy Card; once per turn, costs $10 and requests a draw. |
 | `discard-card <reference>` | Master Art owner in Buy Card; publicly discards one owned card without effect, once per turn. Independent of buying a card; either order is accepted. |
 | `swap-order <player>` | Player answering a Renaissance decision; swap with an adjacent active player who lacks Renaissance. |
+| `pass-renaissance` | Player answering a Renaissance decision. Keep the current order and decline all further Renaissance offers for that player this turn. Use `pass` to keep the order for this phase only. |
 | `upgrade-ships` | Shipping purchase step; buys the next eligible upgrade for $10 and proceeds to Advances. At most once per turn. |
 | `buy-advance <advance>` | Advances purchase step; buys an affordable unowned advance with its prerequisites and applicable discounts. Repeat as permitted, then `pass`. |
 | `stabilize cash` | Positive-cost Stabilization step; pays the hand's stabilization cost in cash. |

@@ -80,6 +80,10 @@ Use a maintenance cutover when an older instance could still write: v4-only read
 upgraded header. Rollbacks require a v5-compatible reader or restoration of the complete preceding
 archive.
 
+Automatic Chaos ordering archives existing saves and starts at the first turn without a recorded
+token reveal. Recorded reveals, including any pending tie decisions, retain their original rules.
+The upgrade checkpoint requires a compatible reader.
+
 ## Import file storage
 
 Stop the format-7 file server, privately copy its complete directory, configure SQL secrets and run:
@@ -129,7 +133,7 @@ python3 scripts/game-admin.py --url https://play.example.com --token-file /tmp/a
 historical catalogs. Ordinary play decodes file format **7** only. Recorded catalogs retain their
 topology/matching drawings; unknown combinations never substitute current geometry. Header edits are
 not migrations. [AGENTS.md](../AGENTS.md#invariants) owns preservation requirements;
-[Linear policy conversion](design.md#linear-game) has its separate private-state-preserving contract.
+[Friendly game policy conversion](design.md#friendly-game) has its separate private-state-preserving contract.
 Retired format-6 conversion endpoints/legacy decoders are unavailable; already-upgraded files retain
 audit revisions/exact archives. Unsupported files remain admin-exportable.
 
