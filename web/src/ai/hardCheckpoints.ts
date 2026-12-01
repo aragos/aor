@@ -3,6 +3,7 @@ const marketVersion = 'aor-hard-2026-11-21-1';
 const expansionVersion = 'aor-hard-2026-11-22-1';
 const transferVersion = 'aor-hard-2026-11-22-2';
 const timingVersion = 'aor-hard-2026-11-30-1';
+const sixPlayerExpansionVersion = 'aor-hard-2026-12-01-1';
 const threePlayer = {
     url: '/assets/automata/aor-hard-2026-11-20-1/three-player-continuation-model.json',
     sha256: '7446542a3e85f3db8b31d0fda632ae0d4f1ff809188b68cfda5899841ff57624',
@@ -40,12 +41,19 @@ const fivePlayerTiming = {
     market: true,
 };
 
+const sixPlayerExpansion = {
+    url: '/assets/automata/aor-hard-2026-12-01-1/six-player-model.json',
+    sha256: 'c8cc0e77b70105d3e2c5fc892e6fcfd1692cda48c6dadbc6e0f389b596d49c64',
+    market: true,
+};
+
 /** Stored seat identity and table size determine both controller behavior and immutable model. */
 export function hardCheckpoint(version: string, playerCount: number) {
     if (version === timingVersion) {
         if (playerCount === 4) return fourPlayerTiming;
         if (playerCount === 5) return fivePlayerTiming;
     }
+    if (version === sixPlayerExpansionVersion && playerCount === 6) return sixPlayerExpansion;
     const transfer = version === transferVersion;
     const expansion = transfer || version === expansionVersion;
     const market = expansion || version === marketVersion;

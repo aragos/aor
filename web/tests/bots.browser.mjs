@@ -265,7 +265,11 @@ try {
     await waitState(snapshot => snapshot.status === 'ABANDONED', 'creator consent includes separate bot agreements');
     await page.wait(`document.querySelector('.bot-controls').textContent.includes('ended')`, 'terminal automation status');
     assert.equal(await page.evaluate(`document.querySelector('.bot-controls button') === null`), true, 'Closed games expose no automation mutation');
-    for (const count of [4, 5]) {
+    for (const [count, version] of [
+        [4, 'aor-hard-2026-11-30-1'],
+        [5, 'aor-hard-2026-11-30-1'],
+        [6, 'aor-hard-2026-12-01-1'],
+    ]) {
         const response = await fetch(api + '/api/games', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
@@ -279,7 +283,7 @@ try {
         await page.send('Page.navigate', {url: web + playerPath});
         const opening = await waitState(snapshot => snapshot.submitted.length === count - 1,
             'the released ' + count + '-player worker submits the private opening bids');
-        assert(opening.automation.players.every(bot => bot.policyVersion === 'aor-hard-2026-11-30-1'));
+        assert(opening.automation.players.every(bot => bot.policyVersion === version));
     }
     console.log('Local automated opponents passed: fixed-Hard creation, versioned worker decisions, private bids, draft preservation, single-tab lease/takeover, setup and token flow, pending-worker rewind, explicit resume, phone layout and final abandonment.');
 } finally {
