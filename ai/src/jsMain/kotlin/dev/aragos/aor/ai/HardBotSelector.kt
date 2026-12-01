@@ -40,6 +40,7 @@ class HardBotSelector(modelJson: String, playerCount: Int, market: Boolean = fal
                         (profile.earlyShift as Number).toDouble(),
                         (profile.expansion as Array<Number>).map(Number::toDouble),
                     ),
+                lateTokenFloor = raw.lateTokenFloor == true,
             )
     }
 

@@ -279,7 +279,7 @@ try {
         await page.send('Page.navigate', {url: web + playerPath});
         const opening = await waitState(snapshot => snapshot.submitted.length === count - 1,
             'the released ' + count + '-player worker submits the private opening bids');
-        assert(opening.automation.players.every(bot => bot.policyVersion === 'aor-hard-2026-11-22-2'));
+        assert(opening.automation.players.every(bot => bot.policyVersion === 'aor-hard-2026-11-30-1'));
     }
     console.log('Local automated opponents passed: fixed-Hard creation, versioned worker decisions, private bids, draft preservation, single-tab lease/takeover, setup and token flow, pending-worker rewind, explicit resume, phone layout and final abandonment.');
 } finally {
