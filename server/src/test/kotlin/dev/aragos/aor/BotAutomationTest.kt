@@ -565,6 +565,85 @@ class BotAutomationTest(private val postgres: Boolean) {
         }
 
     @Test
+    fun anAutomatedGameAbandonsWhenItsLastHumanEntersChaos() =
+        AutomationFixture(postgres, humans = 2, bots = 1).use { fixture ->
+            val actor = fixture.prepareHumanChaos(humansAlreadyInChaos = 1)
+            val active = fixture.claim()
+            val human = fixture.game.links.indexOfFirst { it.id == actor }
+            val proposal =
+                fixture.service.abandonment(
+                    fixture.game.gameId,
+                    fixture.access(human),
+                    active.revision,
+                    UUID.randomUUID().toString(),
+                    AbandonmentOperation.PROPOSE,
+                    null,
+                )
+
+            val ended = fixture.humanCommand("stabilize misery", human)
+
+            assertThat(ended.status).isEqualTo(GameStatus.ABANDONED)
+            assertThat(ended.game.stage).isNotEqualTo(Stage.FINISHED)
+            assertThat(ended.prompt).isNull()
+            assertThat(ended.abandonment).isNull()
+            val restored = fixture.reopened().store.read(fixture.game.gameId)
+            assertThat(restored.status).isEqualTo(GameStatus.ABANDONED)
+            assertThat(restored.revisions.takeLast(2).map(Revision::command))
+                .containsExactly("stabilize misery", ABANDON_FOR_CHAOS)
+                .inOrder()
+            assertThat(restored.revision).isEqualTo(proposal.revision + 2)
+            assertThat(restored.botRunner?.paused).isTrue()
+            assertThat(restored.botRunner?.runnerId).isNull()
+            assertThat(restored.botRunner?.epoch).isGreaterThan(active.epoch)
+        }
+
+    @Test
+    fun losingOneHumanToChaosLeavesTheGameActiveForTheOtherHuman() =
+        AutomationFixture(postgres, humans = 2, bots = 1).use { fixture ->
+            val actor = fixture.prepareHumanChaos(humansAlreadyInChaos = 0)
+            val human = fixture.game.links.indexOfFirst { it.id == actor }
+
+            val continued = fixture.humanCommand("stabilize misery", human)
+
+            assertThat(continued.status).isEqualTo(GameStatus.ACTIVE)
+            assertThat(continued.game.players.single { it.id == actor }.misery)
+                .isEqualTo(MiseryStep.CHAOS)
+            assertThat(continued.automation?.canControl).isTrue()
+        }
+
+    @Test
+    fun anOlderGameWithOnlyBotsRemainingClosesBeforeTheRunnerGetsWork() =
+        AutomationFixture(postgres).use { fixture ->
+            val actor = fixture.prepareHumanChaos(humansAlreadyInChaos = 0)
+            val legacy =
+                fixture.service.store.update(fixture.game.gameId) { current ->
+                    val ended = fixture.service.driver.submit(current, actor, "stabilize misery")
+                    // Simulate a save written before the automatic closure existed.
+                    current.copy(revisions = ended.revisions.dropLast(1))
+                }
+            val service = fixture.reopened()
+
+            val work =
+                BotAutomation.control(
+                    service,
+                    fixture.game.gameId,
+                    fixture.access(),
+                    "claim",
+                    fixture.runnerId,
+                    expectedEpoch = 0,
+                    now = 1000,
+                )
+
+            assertThat(work.revision).isEqualTo(legacy.revision + 1)
+            assertThat(work.paused).isTrue()
+            assertThat(work.observations).isEmpty()
+            val closed = service.store.read(fixture.game.gameId)
+            assertThat(closed.status).isEqualTo(GameStatus.ABANDONED)
+            assertThat(closed.effectiveEntries()).isEqualTo(legacy.effectiveEntries())
+            assertThat(closed.state()).isEqualTo(legacy.state())
+        }
+
+    @Test
     fun creatorCanReviewBotBidsAfterAHumanClosesThePhase(): Unit =
         AutomationFixture(postgres).use { fixture ->
             val work = fixture.setPhasePause(enabled = true, expectedEpoch = fixture.claim().epoch)
@@ -922,11 +1001,11 @@ private class AutomationFixture(
         return humanCommand("bid-capital 4")
     }
 
-    fun humanCommand(command: String): GameSnapshot {
-        val current = snapshot()
+    fun humanCommand(command: String, human: Int = 0): GameSnapshot {
+        val current = snapshot(human)
         return service.submit(
             game.gameId,
-            access(),
+            access(human),
             current.revision,
             command,
             current.submissionVersion,
@@ -996,6 +1075,67 @@ private class AutomationFixture(
                 service.driver.submit(current, player.id, Command.BuyTokens(amount))
             }
         }
+    }
+
+    /** Hoard cards and pay their stabilization cost in misery until the desired Chaos move. */
+    fun prepareHumanChaos(humansAlreadyInChaos: Int): PlayerId {
+        prepareFirstTurn()
+        val ready =
+            service.store.update(game.gameId) { initial ->
+                var current = initial
+                repeat(500) {
+                    val state = current.state()
+                    when (val prompt = state.prompts().single()) {
+                        is Prompt.MultiPlayer -> {
+                            current =
+                                prompt.players.fold(current) { stored, seat ->
+                                    service.driver.submit(
+                                        stored,
+                                        seat,
+                                        "buy-tokens ${state.playerIds.indexOf(seat)}",
+                                    )
+                                }
+                        }
+                        is Prompt.SinglePlayer -> {
+                            val human = prompt.player !in current.bots
+                            val choices = state.legalChoices(prompt.player).commands
+                            val command =
+                                when {
+                                    human && "stabilize misery" in choices -> "stabilize misery"
+                                    "stabilize cash" in choices -> "stabilize cash"
+                                    "stabilize misery" in choices -> "stabilize misery"
+                                    human && "buy-card" in choices -> "buy-card"
+                                    "pass" in choices -> "pass"
+                                    else -> choices.first()
+                                }
+                            if (
+                                human &&
+                                    command == "stabilize misery" &&
+                                    state.playerIds.count {
+                                        it !in current.bots &&
+                                            state.playerState(it).misery == MiseryStep.CHAOS
+                                    } == humansAlreadyInChaos &&
+                                    state
+                                        .step(
+                                            TextCodec.parseAction(
+                                                command,
+                                                state,
+                                                actor = prompt.player,
+                                            )
+                                        )
+                                        .playerState(prompt.player)
+                                        .misery == MiseryStep.CHAOS
+                            ) {
+                                return@update current
+                            }
+                            current = service.driver.submit(current, prompt.player, command)
+                        }
+                        is Prompt.System -> error("The authority must resolve fixture outcomes.")
+                    }
+                }
+                error("The fixture must reach the requested human's Chaos move.")
+            }
+        return (ready.state().prompts().single() as Prompt.SinglePlayer).player
     }
 
     fun prepareLastBotExpansion() {

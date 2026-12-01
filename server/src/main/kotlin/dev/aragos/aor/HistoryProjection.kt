@@ -152,7 +152,11 @@ internal object HistoryProjection {
                     HistoryEventView(
                         id = "${revision.id}:audit",
                         kind = kind,
-                        actor = revision.author.takeIf { revision.adminAuthor == null },
+                        actor =
+                            revision.author.takeIf {
+                                revision.adminAuthor == null &&
+                                    revision.command != ABANDON_FOR_CHAOS
+                            },
                         turnNumber = before.turnNumber,
                         stage = before.stage,
                         detail =

@@ -520,6 +520,18 @@ internal object GameDocuments {
                     }
                     state
                 }
+                revision.command == ABANDON_FOR_CHAOS -> {
+                    require(
+                        index > 0 &&
+                            GameAbandonment.eligibleForChaosClosure(previous, state) &&
+                            revision.at > 0 &&
+                            revision.copy(abandonment = null) ==
+                                GameAbandonment.chaosRevision(previous, revision.at)
+                    ) {
+                        "Automatic abandonment requires an unfinished game with every human seat in Chaos."
+                    }
+                    state
+                }
                 revision.storageArchive != null &&
                     hasRulesUpgrade(game.header, revision.command) -> {
                     require(

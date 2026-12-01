@@ -342,13 +342,14 @@ internal object BotAutomation {
                         }
                         else -> throw ServiceFailure(400, "INVALID_REQUEST")
                     }
+                val closed = GameAbandonment.abandonForChaos(updated)
                 if (
-                    updated.phaseOutcomesDeferred &&
-                        updated.botRunner?.paused == false &&
-                        active(updated)
+                    closed.phaseOutcomesDeferred &&
+                        closed.botRunner?.paused == false &&
+                        active(closed)
                 ) {
-                    service.driver.continuePhase(updated)
-                } else updated
+                    service.driver.continuePhase(closed)
+                } else closed
             }
         return work(stored, now)
     }
@@ -416,6 +417,8 @@ internal object BotAutomation {
                 if (!active(current)) throw ServiceFailure(422, "GAME_INACTIVE")
                 if (current.revision != expectedRevision)
                     throw ServiceFailure(409, "STALE_REVISION")
+                val closed = GameAbandonment.abandonForChaos(current)
+                if (closed !== current) return@update closed
                 if (seat !in current.bots || seat !in readySeats(current)) {
                     throw ServiceFailure(409, "BOT_DECISION_CHANGED")
                 }
@@ -457,7 +460,7 @@ internal object BotAutomation {
                                         .takeLast(64)
                             ),
                     )
-                if (active(saved)) saved else pause(saved)
+                if (savedRunner.paused || active(saved)) saved else pause(saved)
             }
         return work(stored, now)
     }

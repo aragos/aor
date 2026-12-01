@@ -60,24 +60,19 @@ data class StoredGame(
     val botRunner: BotRunnerState? = null,
 ) {
     val status: GameStatus
-        get() =
-            when (
-                revisions
-                    .lastOrNull {
-                        it.abandonment?.closure == AbandonmentClosure.UNANIMOUS ||
-                            it.administrativeAction in
-                                setOf(AdministrativeAction.CANCEL, AdministrativeAction.ABANDON)
-                    }
-                    ?.let {
-                        if (it.abandonment?.closure == AbandonmentClosure.UNANIMOUS)
-                            AdministrativeAction.ABANDON
-                        else it.administrativeAction
-                    }
-            ) {
-                AdministrativeAction.CANCEL -> GameStatus.CANCELLED
-                AdministrativeAction.ABANDON -> GameStatus.ABANDONED
-                else -> initialStatus
+        get() {
+            val closure = revisions.lastOrNull {
+                it.command == ABANDON_FOR_CHAOS ||
+                    it.abandonment?.closure == AbandonmentClosure.UNANIMOUS ||
+                    it.administrativeAction == AdministrativeAction.CANCEL ||
+                    it.administrativeAction == AdministrativeAction.ABANDON
             }
+            return when {
+                closure == null -> initialStatus
+                closure.administrativeAction == AdministrativeAction.CANCEL -> GameStatus.CANCELLED
+                else -> GameStatus.ABANDONED
+            }
+        }
 
     val revision: Int
         get() = revisions.last().id
@@ -189,7 +184,7 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
 
     fun submit(stored: StoredGame, player: PlayerId, command: Command): StoredGame {
         val ready = BotAutomation.beforeHumanAction(stored, player)
-        return GameAbandonment.reconcile(stored, submit(ready, stored.state(), player, command))
+        return submit(ready, stored.state(), player, command)
     }
 
     /** Resolve live shorthand after authentication, then record only canonical commands. */
@@ -311,20 +306,28 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
                     } else false
                 }
             }
-        return held
-            ?: BotAutomation.afterCommit(
-                append(stored, player, command, actions + outcomes),
-                state,
-                after,
-            )
+        val committed =
+            held
+                ?: BotAutomation.afterCommit(
+                    append(stored, player, command, actions + outcomes),
+                    state,
+                    after,
+                )
+        return GameAbandonment.abandonForChaos(
+            GameAbandonment.reconcile(stored, committed),
+            state = after,
+        )
     }
 
     internal fun continuePhase(stored: StoredGame): StoredGame {
         if (!stored.phaseOutcomesDeferred) return stored
-        val (outcomes) = resolveOutcomes(stored.state())
+        val (outcomes, state) = resolveOutcomes(stored.state())
         check(outcomes.isNotEmpty()) { "A deferred phase requires unresolved authority outcomes." }
         val completed = append(stored, stored.header.creatorId, CONTINUE_PHASE, outcomes)
-        return GameAbandonment.reconcile(stored, completed)
+        return GameAbandonment.abandonForChaos(
+            GameAbandonment.reconcile(stored, completed),
+            state = state,
+        )
     }
 
     private fun append(
