@@ -15,6 +15,8 @@ const val BOT_POLICY_VERSION = "aor-policy-1"
 /** Controller identity stored with each seat using the evaluated browser checkpoint. */
 const val HARD_AUTOMATA_VERSION = "aor-hard-2026-11-30-1"
 
+private const val SIX_PLAYER_EXPANSION_VERSION = "aor-hard-2026-12-01-1"
+
 private const val EXPANSION_TRANSFER_VERSION = "aor-hard-2026-11-22-2"
 
 /** New tables use the latest controller qualified for their total seat count. */
@@ -22,8 +24,8 @@ fun hardAutomataVersion(playerCount: Int): String =
     when (playerCount) {
         4,
         5 -> HARD_AUTOMATA_VERSION
-        3,
-        6 -> EXPANSION_TRANSFER_VERSION
+        3 -> EXPANSION_TRANSFER_VERSION
+        6 -> SIX_PLAYER_EXPANSION_VERSION
         else -> error("Hard automata support three through six seats.")
     }
 
@@ -35,6 +37,7 @@ val hardCheckpointVersions: Set<String> =
         "aor-hard-2026-11-22-1",
         EXPANSION_TRANSFER_VERSION,
         HARD_AUTOMATA_VERSION,
+        SIX_PLAYER_EXPANSION_VERSION,
     )
 
 /** Controller strength is independent of the rules and the engine's player identity. */

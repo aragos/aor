@@ -118,3 +118,13 @@ test('leader timing loads only its qualified four- and five-player assets', asyn
     }
     for (const count of [3, 6]) assert.throws(() => hardCheckpoint(version, count));
 });
+
+test('the six-player expansion version selects its qualified asset only for six seats', async () => {
+    const version = 'aor-hard-2026-12-01-1';
+    const model = hardCheckpoint(version, 6);
+    const bytes = await readFile(new URL('../public' + model.url, import.meta.url));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), model.sha256);
+    assert.equal(model.market, true);
+    assert.notEqual(model.sha256, hardCheckpoint(transfer, 6).sha256);
+    for (const count of [3, 4, 5]) assert.throws(() => hardCheckpoint(version, count));
+});
