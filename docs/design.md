@@ -137,8 +137,11 @@ The creator can inspect the automated seats' inputs and alter their commands.
 
 Only the creator claims, pauses, resumes or takes over the 30-second lease. Regular-turn undo and
 edits retain the runner and its pause state. Other edits and rewinds pause bots and rotate the
-epoch until explicit resume. Completion and closure stop bots. Creator abandonment records
-separate bot consent. Each human still consents.
+epoch until explicit resume. Completion and closure stop bots. When every human seat enters Chaos
+in an unfinished game with automated seats, the server records abandonment with the triggering
+play and revokes the bot lease. Older active saves in this state close on the next bot write, before
+any further bot command can commit. Creator-requested abandonment records separate bot consent.
+Each human still consents to these requests.
 
 The creator can opt into phase pauses during setup or in Game options. The server pauses the
 runner when an automated seat finishes its own phase activity containing a decision in public
@@ -165,7 +168,8 @@ production storage.
 
 ## Lifecycle and activity
 
-`GameOperations.kt` handles administrative closure; `GameAbandonment.kt` unanimous player consent.
+`GameOperations.kt` defines the lifecycle statuses. `GameAbandonment.kt` handles player consent
+and automatic abandonment.
 Proposing agrees; every seat (including Chaos/offline) must agree to the same request while play
 continues. Decline, withdrawal, edits, policy upgrades, closure and completion expire obsolete consent.
 Unanimity atomically abandons without scoring/private revelation, clears submissions, rotates receipts

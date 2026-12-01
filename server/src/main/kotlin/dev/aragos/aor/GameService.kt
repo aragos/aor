@@ -334,7 +334,8 @@ class GameService(
                                     },
                                 )
                         }
-                    val reconciled = GameAbandonment.reconcile(current, next)
+                    val reconciled =
+                        if (administrative) GameAbandonment.reconcile(current, next) else next
                     val saved =
                         if (privateWrite) {
                             reconciled.copy(
@@ -353,8 +354,11 @@ class GameService(
                                     else next.submissionReceipts,
                             )
                         } else reconciled
+                    if (saved.status != GameStatus.ACTIVE) return@update saved
                     if (text.trim() == "undo" || text.trim().startsWith("undo ")) {
-                        ActivityPlans.afterUndo(current, saved, player)
+                        GameAbandonment.abandonForChaos(
+                            ActivityPlans.afterUndo(current, saved, player)
+                        )
                     } else ActivityPlans.afterManual(current, saved, player, command)
                 } catch (failure: CardRuleViolation) {
                     throw ServiceFailure(
@@ -510,13 +514,15 @@ class GameService(
                 if (current.revision != expectedRevision) {
                     throw ServiceFailure(409, "STALE_REVISION")
                 }
-                ActivityPlans.disarm(
+                val edited =
                     GameAbandonment.reconcile(
                         current,
                         HistoryEdits.edit(current, player, fromEntry, lines),
-                    ),
-                    PlanPause.EDITED,
-                )
+                    )
+                val closed = GameAbandonment.abandonForChaos(edited)
+                if (closed.status == GameStatus.ACTIVE)
+                    ActivityPlans.disarm(closed, PlanPause.EDITED)
+                else closed
             }
         return snapshot(stored, authenticate(stored, access))
     }

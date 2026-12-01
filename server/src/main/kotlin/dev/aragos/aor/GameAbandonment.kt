@@ -43,7 +43,9 @@ data class AbandonmentView(
     val operations: List<AbandonmentOperation>,
 )
 
-/** Application lifecycle consensus does not write engine commands or consume random outcomes. */
+internal const val ABANDON_FOR_CHAOS = "abandon-for-chaos"
+
+/** Application lifecycle transitions preserve the engine log and its recorded outcomes. */
 internal object GameAbandonment {
     fun open(game: StoredGame, viewer: PlayerId? = null): AbandonmentView? {
         var proposer: PlayerId? = null
@@ -180,6 +182,37 @@ internal object GameAbandonment {
                             )
             )
         return if (next.status != GameStatus.ACTIVE) terminal(next) else next
+    }
+
+    /** The creator is always a human seat, so this electorate is nonempty in a mixed game. */
+    fun eligibleForChaosClosure(game: StoredGame, state: GameState): Boolean =
+        game.bots.isNotEmpty() &&
+            state.stage != Stage.FINISHED &&
+            state.playerIds.all { seat ->
+                seat in game.bots || state.playerState(seat).misery == MiseryStep.CHAOS
+            } &&
+            game.status == GameStatus.ACTIVE
+
+    fun chaosRevision(game: StoredGame, at: Long): Revision =
+        Revision(
+            id = game.revision + 1,
+            parent = game.revision,
+            author = game.header.creatorId,
+            command = ABANDON_FOR_CHAOS,
+            entries = emptyList(),
+            at = at,
+        )
+
+    /**
+     * Append an authority closure without recording a player action or revealing sealed choices.
+     */
+    fun abandonForChaos(game: StoredGame, state: GameState? = null): StoredGame {
+        if (game.bots.isEmpty() || !eligibleForChaosClosure(game, state ?: game.state())) {
+            return game
+        }
+        val closed =
+            game.copy(revisions = game.revisions + chaosRevision(game, System.currentTimeMillis()))
+        return if (open(game) == null) terminal(closed) else reconcile(game, closed)
     }
 
     fun terminal(game: StoredGame): StoredGame =
