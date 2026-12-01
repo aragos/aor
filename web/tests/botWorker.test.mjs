@@ -103,3 +103,18 @@ test('transfer version selects the existing four- and six-player checkpoints', (
         assert.deepEqual(hardCheckpoint(transfer, count), hardCheckpoint(expansion, count));
     }
 });
+
+test('leader timing loads only its qualified four- and five-player assets', async () => {
+    const version = 'aor-hard-2026-11-30-1';
+    for (const count of [4, 5]) {
+        const model = hardCheckpoint(version, count);
+        const bytes = await readFile(new URL('../public' + model.url, import.meta.url));
+        const checkpoint = JSON.parse(bytes);
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), model.sha256);
+        assert.equal(model.market, true);
+        assert.equal(checkpoint.lateTokenFloor, true);
+        assert.equal(checkpoint.weights['planning.leaderTiming'], 1);
+        assert.notEqual(model.sha256, hardCheckpoint(transfer, count).sha256);
+    }
+    for (const count of [3, 6]) assert.throws(() => hardCheckpoint(version, count));
+});

@@ -51,6 +51,10 @@ class BotAutomationTest(private val postgres: Boolean) {
     fun storedFourPlayerExpansionVersionCanResumeAndSubmitItsSealedBid() =
         resumeStoredCheckpoint("aor-hard-2026-11-22-1")
 
+    @Test
+    fun storedNovember22TransferSeatCanResumeAndSubmitItsSealedBid() =
+        resumeStoredCheckpoint("aor-hard-2026-11-22-2")
+
     private fun resumeStoredCheckpoint(version: String) {
         AutomationFixture(postgres, version = version).use { fixture ->
             val service = fixture.reopened()
