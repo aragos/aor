@@ -96,17 +96,23 @@ data class StoredGame(
             }
 
     /** Ordinary revisions append deltas; edits replace only their declared effective suffix. */
-    fun effectiveEntries(): List<RecordedEntry> =
-        revisions.fold(emptyList()) { entries, revision ->
-            val retained = revision.replaceFrom?.let(entries::take) ?: entries
-            retained +
-                revision.entries.mapIndexed { index, text ->
-                    RecordedEntry("${revision.id}:$index", text)
-                }
+    fun effectiveEntries(): List<RecordedEntry> = buildList {
+        for (revision in revisions) {
+            val retain = revision.replaceFrom
+            if (retain != null && retain < size) {
+                subList(retain, size).clear()
+            }
+            revision.entries.forEachIndexed { index, text ->
+                add(RecordedEntry("${revision.id}:$index", text))
+            }
         }
+    }
 
-    private val cachedState: GameState by lazy {
-        replay(header, effectiveEntries().map(RecordedEntry::text))
+    @Volatile private var cachedState: GameState? = null
+
+    /** Document validation has already replayed this exact immutable revision history. */
+    internal fun rememberValidatedState(state: GameState) {
+        cachedState = state
     }
 
     private val cachedAuditEvents: List<HistoryEventView> by lazy {
@@ -116,7 +122,14 @@ data class StoredGame(
     /** Entry-time public audit facts belong to this exact immutable revision history. */
     internal fun auditEvents(): List<HistoryEventView> = cachedAuditEvents
 
-    fun state(): GameState = cachedState
+    fun state(): GameState =
+        cachedState
+            ?: synchronized(this) {
+                cachedState
+                    ?: replay(header, effectiveEntries().map(RecordedEntry::text)).also {
+                        cachedState = it
+                    }
+            }
 }
 
 /** Stable identity `revision:index` and canonical engine text in the effective log. */

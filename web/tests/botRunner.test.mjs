@@ -203,3 +203,45 @@ test('a failed table refresh does not retry an already acknowledged command', as
     assert.equal(submissions, 1);
     assert.equal(states.at(-1), 'waiting');
 });
+
+test('consecutive bot moves coalesce snapshots and flush at a pause', async context => {
+    const first = job('p2');
+    const refreshedAt = [];
+    let submitted = 0;
+    const third = deferred();
+    const {runner} = fixture(context, {
+        runner: async () => work([first]),
+        submit: async () => {
+            submitted++;
+            if (submitted === 3) await third.promise;
+            return submitted === 4 ? work([], {paused: true}) : work([first]);
+        },
+        changed: async () => {refreshedAt.push(submitted);},
+    });
+
+    await settle();
+    assert.equal(submitted, 3);
+    assert.deepEqual(refreshedAt, [1]);
+
+    context.mock.timers.tick(1000);
+    third.resolve();
+    await runner.done;
+
+    assert.deepEqual(refreshedAt, [1, 3, 4]);
+});
+
+test('an automated burst refreshes immediately when it hands off to a human', async context => {
+    const first = job('p2');
+    const refreshedAt = [];
+    let submitted = 0;
+    const {states} = fixture(context, {
+        runner: async () => work([first]),
+        submit: async () => work(++submitted === 1 ? [first] : []),
+        changed: async () => {refreshedAt.push(submitted);},
+    });
+
+    await settle();
+
+    assert.deepEqual(refreshedAt, [1, 2]);
+    assert.equal(states.at(-1), 'waiting');
+});
