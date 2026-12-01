@@ -1,7 +1,15 @@
 /** Account and operational copy uses the same message interface as gameplay. */
 export const hostedMessages: Record<string, string> = {
-    "hosted.brand": "AoR online",
-    "hosted.about": "Play Age of Renaissance with 3–6 players, at your own pace. Your next turn will be waiting.",
+    "hosted.home-title": "Age of Renaissance",
+    "hosted.about": "An unofficial browser version of the strategy board game for 3–6 players. Build trade networks, compete for markets and advances, and manage misery across three epochs. Games are saved as you play so your group can take turns on its own schedule.",
+    "hosted.watch-games": "Watch games",
+    "hosted.watch-note": "Open a game to follow the board and public activity without an account.",
+    "hosted.sign-in-to-play": "Sign in to play",
+    "hosted.join-note": "Sign in with Google or email. Choose a player handle so your group can invite you to a game.",
+    "hosted.back-to-game": "Back to game",
+    "hosted.fan-project": "An unofficial fan project. This website is not affiliated with Avalon Hill.",
+    "hosted.information": "Information",
+    "hosted.contact": "Contact",
     "hosted.privacy-policy": "Privacy policy",
     "hosted.games": "Games",
     "hosted.own-games": "Own games",

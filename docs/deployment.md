@@ -11,8 +11,8 @@ Production is a Render Docker service, PostgreSQL 18 and Firebase email/password
    verified email and a unique registered handle. Limit the public web API key to
    `identitytoolkit.googleapis.com` and `securetoken.googleapis.com`; the administration CLI also
    uses it, so browser-referrer restrictions would need a separate CLI key.
-   The homepage at `/` describes the app without JavaScript or sign-in; `/play` opens sign-in or
-   the game lobby. The public policy at `/privacy.html` is linked from all three pages. Keep its
+   The lobby at `/` and `/play` describes the app without JavaScript. Visitors with JavaScript can
+   browse and spectate hosted games without signing in. The lobby links to `/privacy.html`. Keep its
    contact address and data practices current, and use that same URL in Google Auth Platform →
    Branding → Privacy policy. Set the app name to **AoR online**, supply the homepage URL, then
    verify and publish branding ([Google's requirements](https://support.google.com/cloud/answer/15549049)).

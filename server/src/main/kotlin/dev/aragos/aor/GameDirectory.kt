@@ -12,7 +12,7 @@ internal object GameDirectory {
 
     fun list(
         store: ManagedGameStore,
-        viewer: AccountId,
+        viewer: AccountId?,
         scope: GameListScope,
         status: GameListStatus?,
         after: String?,
@@ -25,22 +25,24 @@ internal object GameDirectory {
                 .asSequence()
                 .mapNotNull { id ->
                     val root = json.readTree(store.document(id))
+                    val memberships = root["memberships"]?.properties().orEmpty()
                     val member =
-                        root["memberships"]?.properties()?.any {
-                            it.value.asText() == viewer.value
-                        } == true
+                        viewer != null && memberships.any { it.value.asText() == viewer.value }
                     if (
                         (scope == GameListScope.OWN && !member) ||
-                            (scope == GameListScope.OTHER && member)
+                            (scope == GameListScope.OTHER && member) ||
+                            (scope == GameListScope.PUBLIC && memberships.isEmpty())
                     ) {
                         return@mapNotNull null
                     }
                     val candidate = summary(store, id, root, viewer, accounts)
                     candidate.takeIf {
-                        status == null ||
-                            it.status == status ||
-                            (status == GameListStatus.ONGOING &&
-                                it.status == GameListStatus.MY_MOVE)
+                        (scope != GameListScope.PUBLIC ||
+                            it.status != GameListStatus.UNAVAILABLE) &&
+                            (status == null ||
+                                it.status == status ||
+                                (status == GameListStatus.ONGOING &&
+                                    it.status == GameListStatus.MY_MOVE))
                     }
                 }
                 .take(limit + 1)
@@ -52,7 +54,7 @@ internal object GameDirectory {
         store: ManagedGameStore,
         id: String,
         root: JsonNode,
-        viewer: AccountId,
+        viewer: AccountId?,
         accounts: AccountStore? = null,
     ): GameSummary =
         try {

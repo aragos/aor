@@ -9,7 +9,6 @@
     --control-fill: #edf1e2;
     --hover-fill: #edf2e7;
     --activity-fill: #f5f5e9;
-    --auth-glow: #f6f7ed;
     --target: #2b6d9a;
     --target-fill: #e4f1f4;
     --selected: #24483e;
@@ -336,11 +335,6 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .google-sign-in {display:block; padding:0; margin-inline:auto; border:0; border-radius:4px; background:#fff;}
 .google-sign-in img {display:block; max-width:100%; height:auto;}
 .google-sign-in:hover {background:#fff; box-shadow:0 1px 3px #0003;}
-.auth-page { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem 1rem; background: radial-gradient(ellipse at 50% 20%, var(--auth-glow), transparent 65%); }
-.auth-brand { width: 100%; max-width: 380px; text-align: center; margin-bottom: 1.75rem; }
-.auth-wordmark { display: flex; align-items: center; justify-content: center; gap: .75rem; }
-.auth-wordmark h1 { font-size: 2rem; letter-spacing: -.04em; }
-.auth-brand > p { margin: 1rem 0 0; color: var(--muted); font-size: .95rem; line-height: 1.65; text-wrap: pretty; }
 .auth-card { width: 100%; max-width: 400px; padding: 1.75rem; border: 1px solid #d2dacb; border-radius: 18px; background: var(--surface); box-shadow: 0 12px 40px #263f3d0a, 0 2px 6px #263f3d05; }
 #auth-mode { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; margin: 0 0 1.75rem; padding: .3rem; border-radius: 9px; background: #e9ede3; }
 #auth-mode button { min-height: 44px; border: 0; border-radius: 6px; padding: .6rem .4rem; color: var(--muted); background: transparent; }
@@ -360,7 +354,6 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .auth-reset:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 #auth-password-hint { margin: 0; color: var(--muted); font-size: .85rem; }
 .auth-submit { min-height: 46px; margin-top: 1rem; border-radius: 7px; font-weight: 600; }
-.auth-page > .privacy-footer { margin-top: .75rem; font-size: .85rem; }
 .portal {max-width:1100px; margin:auto; padding:1.25rem;}
 .portal-header {display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;}
 .portal > .panel {margin-bottom:1.25rem;}
@@ -380,6 +373,37 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
     .game-list-tabs { width: 100%; }
     .game-list-tabs button { padding-inline: .6rem; font-size: .9rem; }
     .game-list-filter { margin-left: auto; }
+}
+/* The public directory and optional account form share one lobby. */
+.public-portal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
+    align-items: start;
+    gap: 1.5rem 2rem;
+}
+.public-intro, .public-portal > .privacy-footer { grid-column: 1 / -1; }
+.public-intro { padding-block: clamp(1.25rem, 4vw, 3rem) .5rem; }
+.public-wordmark { display: flex; align-items: center; gap: .75rem; }
+.public-wordmark h1 { font-family: Georgia, serif; font-size: clamp(2rem, 4vw, 3.25rem); font-weight: 400; }
+.public-intro p { max-width: 44rem; margin: .75rem 0 0; color: var(--muted); font-size: 1.1rem; line-height: 1.6; }
+.public-portal .games-panel, .public-portal .privacy-footer { margin: 0; }
+.public-portal h2 { margin: 0; font-size: 1.25rem; }
+.public-account > p { margin: .6rem 0 1rem; color: var(--muted); line-height: 1.5; }
+.public-sign-in-link { display: none; }
+.local-creation { max-width: 39rem; margin-top: 1.5rem; }
+.local-creation textarea { resize: vertical; width: 100%; }
+.local-creation form > button { margin-top: 1.2rem; }
+.privacy-footer p { margin: 0; color: var(--muted); }
+.privacy-footer nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.game-sign-in { width: min(400px, calc(100% - 2rem)); max-height: calc(100% - 2rem); padding: 1rem; color: var(--ink); background: var(--surface); border: 1px solid var(--resource-border); border-radius: 12px; }
+.game-sign-in::backdrop { background: #10221ab3; }
+.guest-sign-in, .game-sign-in > button { min-height: 44px; }
+.game-sign-in > button { margin-bottom: .75rem; }
+.game-sign-in .auth-card { border: 0; padding: .5rem; box-shadow: none; }
+@media (max-width: 720px) {
+    .public-portal { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    .public-account { scroll-margin-top: 1rem; }
+    .public-sign-in-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .portal summary {cursor:pointer; font-weight:600; padding:.5rem 0;}
 .portal .choice-buttons {margin:.7rem 0;}
@@ -743,7 +767,6 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
     --control-fill: #29382f;
     --hover-fill: #3d5042;
     --activity-fill: #29382f;
-    --auth-glow: #263d31;
     --border: #53665b;
     --target: #9bcbea;
     --target-fill: #243f4b;

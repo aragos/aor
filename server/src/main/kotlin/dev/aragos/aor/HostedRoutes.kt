@@ -1,5 +1,6 @@
 package dev.aragos.aor
 
+import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.routing.Route
@@ -8,9 +9,14 @@ import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal suspend fun ApplicationCall.gameAccess(hosted: HostedServices?): GameAccess =
+internal suspend fun ApplicationCall.gameAccess(
+    hosted: HostedServices?,
+    allowGuest: Boolean = false,
+): GameAccess =
     if (hosted == null) {
         GameAccess.SeatToken(token())
+    } else if (allowGuest && request.headers[HttpHeaders.Authorization] == null) {
+        GameAccess.Guest
     } else {
         withContext(Dispatchers.IO) {
             val identity = hosted.identity(token())
@@ -65,15 +71,20 @@ internal fun Route.hostedRoutes(hosted: HostedServices) {
         call.api {
             call.respondJson(
                 withContext(Dispatchers.IO) {
-                    val account = hosted.account(hosted.identity(call.token()))
-                    hosted.administration.list(
-                        account.id,
+                    val scope =
                         when (call.request.queryParameters["scope"]) {
                             null,
                             "own" -> GameListScope.OWN
                             "other" -> GameListScope.OTHER
+                            "public" -> GameListScope.PUBLIC
                             else -> throw ServiceFailure(400, "INVALID_REQUEST")
-                        },
+                        }
+                    val viewer =
+                        if (scope == GameListScope.PUBLIC) null
+                        else hosted.account(hosted.identity(call.token())).id
+                    hosted.administration.list(
+                        viewer,
+                        scope,
                         call.request.queryParameters["status"],
                         call.request.queryParameters["after"],
                         call.pageLimit(),
