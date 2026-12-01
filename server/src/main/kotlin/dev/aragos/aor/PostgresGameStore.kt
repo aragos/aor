@@ -1,5 +1,6 @@
 package dev.aragos.aor
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.node.ObjectNode
 import java.security.MessageDigest
 import java.sql.Connection
@@ -72,7 +73,11 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
                 }
             val next = transform(current)
             require(next.id == id) { "An update cannot change the game ID." }
-            require(next.revisions.take(current.revisions.size) == current.revisions) {
+            val prefixSize = current.revisions.size
+            require(
+                next.revisions.size >= prefixSize &&
+                    next.revisions.subList(0, prefixSize) == current.revisions
+            ) {
                 "Updates must retain every earlier immutable revision."
             }
             require(
@@ -83,10 +88,11 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
             ) {
                 "Ordinary writes cannot change game registration or compatibility versions."
             }
-            val root = encoded(next)
-            insertRevisions(connection, id, next.revisions.drop(current.revisions.size))
+            GameDocuments.validateUpdate(current, next)
+            val metadata = addDirectory(metadataJson.valueToTree<ObjectNode>(next), next)
+            insertRevisions(connection, id, next.revisions.subList(prefixSize, next.revisions.size))
             writePlayers(connection, next)
-            writeRow(connection, row, next, root)
+            writeRow(connection, row, next, metadata)
             Cached(row.version + 1, next)
         }
         // Only the transaction owner knows that commit succeeded. Ambient transactions bypass
@@ -218,7 +224,7 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
             insertRevisions(connection, id, replacement.revisions)
         }
         writePlayers(connection, replacement)
-        writeRow(connection, row, replacement, root)
+        writeRow(connection, row, replacement, metadata(root))
         replacement
     }
 
@@ -526,7 +532,7 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
         connection: Connection,
         previous: Row,
         game: StoredGame,
-        root: ObjectNode,
+        metadata: ObjectNode,
     ) {
         val listing = GameDirectory.summary(game, null)
         connection
@@ -539,7 +545,7 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
                     .trimIndent()
             )
             .use { statement ->
-                statement.setString(1, metadata(root).toString())
+                statement.setString(1, metadata.toString())
                 statement.setInt(2, game.revision)
                 statement.setString(3, listing.status.name)
                 statement.setString(4, listing.stage?.name)
@@ -564,17 +570,19 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
     }
 
     private fun encoded(game: StoredGame): ObjectNode =
-        (json.readTree(GameDocuments.write(game)) as ObjectNode).apply {
-            val summary = GameDirectory.summary(game, null)
-            set<com.fasterxml.jackson.databind.JsonNode>(
-                "actionPlayers",
-                json.valueToTree(summary.actionPlayers),
-            )
-            set<com.fasterxml.jackson.databind.JsonNode>(
-                "consentResponders",
-                json.valueToTree(summary.consentResponders),
-            )
-        }
+        addDirectory(json.readTree(GameDocuments.write(game)) as ObjectNode, game)
+
+    private fun addDirectory(root: ObjectNode, game: StoredGame): ObjectNode = root.apply {
+        val summary = GameDirectory.summary(game, null)
+        set<com.fasterxml.jackson.databind.JsonNode>(
+            "actionPlayers",
+            json.valueToTree(summary.actionPlayers),
+        )
+        set<com.fasterxml.jackson.databind.JsonNode>(
+            "consentResponders",
+            json.valueToTree(summary.consentResponders),
+        )
+    }
 
     private fun metadata(root: ObjectNode): ObjectNode =
         root.deepCopy().apply {
@@ -590,3 +598,9 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
         database.close()
     }
 }
+
+/** SQL stores revisions and seat access in separate tables. */
+@JsonIgnoreProperties("id", "revision", "revisions", "memberships", "credentials")
+private abstract class SqlGameMetadata
+
+private val metadataJson = json.copy().addMixIn(StoredGame::class.java, SqlGameMetadata::class.java)

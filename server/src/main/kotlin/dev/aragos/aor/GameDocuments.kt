@@ -288,7 +288,24 @@ internal object GameDocuments {
         )
     }
 
-    fun validate(game: StoredGame) {
+    fun validate(game: StoredGame) = validate(game, validatedPrefix = null)
+
+    /** SQL has checked that [previous] is the committed, unchanged prefix under the row lock. */
+    fun validateUpdate(previous: StoredGame, game: StoredGame) {
+        require(
+            game.baseRevision == previous.baseRevision &&
+                game.previousArchive == previous.previousArchive
+        ) {
+            "Ordinary updates cannot change the history checkpoint or its archive."
+        }
+        try {
+            validate(game, validatedPrefix = previous)
+        } catch (_: Exception) {
+            throw ServiceFailure(503, "STORAGE_UNAVAILABLE")
+        }
+    }
+
+    private fun validate(game: StoredGame, validatedPrefix: StoredGame?) {
         require(game.fileVersion == 7) { "Only game file version 7 is supported." }
         require(game.createdAt > 0) { "Game creation time must be positive Unix milliseconds." }
         require(
@@ -339,7 +356,7 @@ internal object GameDocuments {
         require(game.revisions.isNotEmpty()) {
             "A game must have an initial configuration revision."
         }
-        val state = validateRevisions(game)
+        val state = validateRevisions(game, validatedPrefix)
         require(!game.phaseOutcomesDeferred || game.botRunner?.paused == true) {
             "A game with deferred authority outcomes requires paused automation."
         }
@@ -415,11 +432,17 @@ internal object GameDocuments {
                 }
             state.step(Entry.Action(actor = player, command = command))
         }
+        game.rememberValidatedState(state)
     }
 
-    private fun validateRevisions(game: StoredGame): GameState {
-        val prefixes = ReplayPrefixes(game.header, game.revisions)
-        return game.revisions.withIndex().fold(GameState(game.header)) { state, (index, revision) ->
+    private fun validateRevisions(game: StoredGame, validatedPrefix: StoredGame?): GameState {
+        val start = validatedPrefix?.revisions?.size ?: 0
+        val prefixes =
+            ReplayPrefixes(game.header, game.revisions.subList(start, game.revisions.size))
+        return (start until game.revisions.size).fold(
+            validatedPrefix?.state() ?: GameState(game.header)
+        ) { state, index ->
+            val revision = game.revisions[index]
             require(
                 revision.id == game.baseRevision + index + 1 &&
                     revision.parent ==
@@ -436,7 +459,7 @@ internal object GameDocuments {
             }
             val previous =
                 game.copy(
-                    revisions = game.revisions.take(index),
+                    revisions = game.revisions.subList(0, index),
                     pendingBids = emptyMap(),
                 )
             require(
@@ -455,7 +478,8 @@ internal object GameDocuments {
                             previous,
                             game.copy(
                                 revisions =
-                                    game.revisions.take(index) + revision.copy(abandonment = null)
+                                    game.revisions.subList(0, index) +
+                                        revision.copy(abandonment = null)
                             ),
                         ) == consent.closure
                 ) {
@@ -465,7 +489,7 @@ internal object GameDocuments {
                 require(
                     GameAbandonment.closure(
                         previous,
-                        game.copy(revisions = game.revisions.take(index + 1)),
+                        game.copy(revisions = game.revisions.subList(0, index + 1)),
                     ) == null
                 ) {
                     "A superseding operation must close its pending consent request."

@@ -53,6 +53,16 @@ owned processes and leaves artifacts outside the repository. With no selection i
 limit. `AOR_BROWSER_SERVER` reuses an installed executable. For SQL browser checks use
 `AOR_BROWSER_SERVER="$PWD/web/scripts/postgres-browser-server.sh"` before the npm command.
 
+## Automata burst load test
+
+Run `./gradlew :server:automataBurst` to drive consecutive bot commands through Netty and
+PostgreSQL 18 using a deterministic long game whose only human player has entered Chaos. The
+harness uses the Docker JVM caps, reports allocation, GC and elapsed time, and compares the final
+authorized snapshot with a fresh SQL replay. Use `-PburstRefreshMillis=0` to model a full snapshot
+after every command on either server build. The default models a one-second refresh interval with
+a final refresh. Run comparisons on the same machine and JDK. Cumulative allocation measures
+allocation pressure, while a container memory limit requires a separate Linux cgroup run.
+
 ## Opponent training
 
 Build once; the complete distribution runs independently with JDK 21+ and Python 3.10+ on macOS/Linux.
