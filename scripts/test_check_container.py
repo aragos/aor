@@ -6,7 +6,7 @@ import json
 from email.message import Message
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 from urllib.request import Request
 
 
@@ -26,12 +26,16 @@ class AssetResponse(io.BytesIO):
 
 class PublicHomepageTest(unittest.TestCase):
     homepage = ('<main>AoR online is the strategy board game Age of Renaissance online.</main>'
-                '<a href="/play">Play online</a><a href="/privacy.html">Privacy policy</a>')
+                '<a href="/privacy.html">Privacy policy</a>')
 
-    def test_homepage_explains_the_app_before_any_script_runs(self):
-        with patch.object(check_container, "urlopen", return_value=AssetResponse(
-                self.homepage.encode(), {})):
-            check_container.verify_public_homepage("http://127.0.0.1:18080")
+    def test_both_lobby_urls_show_the_same_public_homepage(self):
+        origin = "http://127.0.0.1:18080"
+        with patch.object(check_container, "urlopen", side_effect=[
+                AssetResponse(self.homepage.encode(), {}),
+                AssetResponse(self.homepage.encode(), {}),
+        ]) as fetch:
+            check_container.verify_public_homepage(origin)
+        self.assertEqual(fetch.call_args_list, [call(origin, timeout=5), call(origin + "/play", timeout=5)])
 
     def test_client_loading_screen_cannot_replace_the_public_homepage(self):
         with patch.object(check_container, "urlopen", return_value=AssetResponse(

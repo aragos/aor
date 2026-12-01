@@ -32,7 +32,7 @@ data class GameSnapshot(
     val gameId: String,
     val name: GameName,
     val revision: Int,
-    /** Null for an authenticated spectator, who has no private seat or action permissions. */
+    /** Null for a spectator, who has no private seat or action permissions. */
     val viewerId: PlayerId?,
     val creatorId: PlayerId,
     val game: GameView,
@@ -798,11 +798,13 @@ class GameService(
         } while (cursor != null)
     }
 
-    /**
-     * Account reads may observe public state; seat tokens continue to require their owning seat.
-     */
+    /** Guests can spectate registered games. Seat tokens continue to require their owning seat. */
     private fun viewer(stored: StoredGame, access: GameAccess): PlayerId? =
         when (access) {
+            GameAccess.Guest -> {
+                if (stored.memberships.isEmpty()) throw ServiceFailure(404, "GAME_NOT_FOUND")
+                null
+            }
             is GameAccess.Account ->
                 stored.memberships.entries.singleOrNull { it.value == access.id.value }?.key
             is GameAccess.SeatToken -> authenticateSeat(stored, access.token)

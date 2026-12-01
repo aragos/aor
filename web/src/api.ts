@@ -189,7 +189,7 @@ export interface Snapshot {
     planWriteReceipt?: {operationId: string; version: string} | null;
     name: string;
     gameId: string; revision: number; creatorId: string;
-    /** Null for an authenticated spectator receiving only public information. */
+    /** Null for a spectator receiving only public information. */
     viewerId: string | null;
     status?: 'ACTIVE' | 'CANCELLED' | 'ABANDONED'; accountId?: string | null;
     game: {stage: string; currentEpoch: number;

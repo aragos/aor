@@ -25,8 +25,11 @@ try {
     console.log('Passed: application purpose, game features, support and privacy are public without JavaScript or sign-in.');
 
     await page.send('Emulation.setScriptExecutionDisabled', {value: false});
-    await page.evaluate(`document.querySelector('.home-cta').click()`);
-    await page.wait(`location.pathname === '/play' && document.querySelector('#game-name')`, 'Play online opens the local game lobby');
+    await page.send('Page.reload');
+    await page.wait(`location.pathname === '/' && document.querySelector('#game-name')`, 'The homepage contains the local game lobby');
+    await page.send('Page.navigate', {url: web + '/play'});
+    await page.wait(`location.pathname === '/play' && document.querySelector('#game-name')`, 'Existing play links open the same local lobby');
+    assert.equal(await page.evaluate('document.querySelector("#home-title").textContent'), 'Age of Renaissance');
     await page.send('Emulation.clearDeviceMetricsOverride');
     await checkGameNaming(page, web);
 } finally {

@@ -295,7 +295,7 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
      * Filters read only indexed directory/membership projections, without parsing game histories.
      */
     override fun listGames(
-        viewer: AccountId,
+        viewer: AccountId?,
         scope: GameListScope,
         status: GameListStatus?,
         after: String?,
@@ -308,6 +308,7 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
             WITH directory AS (
                 SELECT g.id, g.revision, g.document, p.needs_move,
                     (SELECT jsonb_object_agg(m.seat, m.account_id)
+                            FILTER (WHERE m.account_id IS NOT NULL)
                         FROM game_players m WHERE m.game_id = g.id) AS memberships,
                     (SELECT jsonb_agg(m.seat) FROM game_players m
                         WHERE m.game_id = g.id AND m.needs_move) AS action_players,
@@ -323,8 +324,9 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
             SELECT *, CASE WHEN base_status = 'ONGOING' AND needs_move
                 THEN 'MY_MOVE' ELSE base_status END AS viewer_status
             FROM directory
-            WHERE ?::text IS NULL OR base_status = ?
-                OR (? = 'MY_MOVE' AND base_status = 'ONGOING' AND needs_move)
+            WHERE (?::text IS NULL OR base_status = ?
+                OR (? = 'MY_MOVE' AND base_status = 'ONGOING' AND needs_move))
+                AND (NOT ? OR (memberships IS NOT NULL AND base_status <> 'UNAVAILABLE'))
             ORDER BY id LIMIT ?
             """
                 .trimIndent()
@@ -341,20 +343,23 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
                         CatalogVersion.entries.map(CatalogVersion::wireValue).toTypedArray(),
                     ),
                 )
-                statement.setString(3, viewer.value)
-                statement.setBoolean(4, scope == GameListScope.ALL)
+                statement.setString(3, viewer?.value)
+                statement.setBoolean(4, scope == GameListScope.ALL || scope == GameListScope.PUBLIC)
                 statement.setBoolean(5, scope == GameListScope.OWN)
                 statement.setObject(6, cursor)
                 statement.setObject(7, cursor)
                 statement.setString(8, status?.name)
                 statement.setString(9, status?.name)
                 statement.setString(10, status?.name)
-                statement.setInt(11, limit + 1)
+                statement.setBoolean(11, scope == GameListScope.PUBLIC)
+                statement.setInt(12, limit + 1)
                 statement.executeQuery().use { rows ->
                     buildList {
                         while (rows.next()) {
                             val root = json.readTree(rows.getString("document"))
-                            val memberships = json.readTree(rows.getString("memberships"))
+                            val memberships =
+                                rows.getString("memberships")?.let(json::readTree)
+                                    ?: json.createObjectNode()
                             val viewStatus = GameListStatus.valueOf(rows.getString("viewer_status"))
                             add(
                                 GameSummary(
@@ -396,10 +401,13 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
                                         ?.map { PlayerId(it.string()) }
                                         .orEmpty(),
                                     root["consentResponders"]?.any { responder ->
-                                        memberships[responder.string()]?.asText() == viewer.value
+                                        viewer != null &&
+                                            memberships[responder.string()]?.asText() ==
+                                                viewer.value
                                     } == true,
                                     root["actionPlayers"]?.any { actor ->
-                                        memberships[actor.string()]?.asText() == viewer.value
+                                        viewer != null &&
+                                            memberships[actor.string()]?.asText() == viewer.value
                                     } ?: (viewStatus == GameListStatus.MY_MOVE),
                                 )
                             )

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {open, createGame} from './browser-support.mjs';
+import {open, createGame, waitForMap} from './browser-support.mjs';
 import {assertTextContrast} from './contrast-support.mjs';
 
 export async function checkHosted(page, web, artifacts) {
@@ -10,6 +10,12 @@ export async function checkHosted(page, web, artifacts) {
     const snapshot = await fixture.snapshot(fixture.links[0]);
     snapshot.accountId = 'google-player';
     snapshot.game.players[0].name = '@alice';
+    const spectator = {...snapshot, viewerId: null, accountId: null, pendingBid: null, submissionVersion: null,
+        history: [], legalChoices: {commands: [], bidMin: null, bidMax: null},
+        game: {...snapshot.game, hand: [], cardOffers: []}};
+    const publicGame = {id: gameId, name: 'Guest trade routes', status: 'ONGOING',
+        stage: snapshot.game.stage, players: snapshot.game.players, actionPlayers: [], myMove: false};
+    const publicRequests = [];
     const firebase = await readFile(new URL('./firebase-auth.stub.mjs', import.meta.url), 'utf8');
     const failures = [];
     const sessions = [];
@@ -29,7 +35,14 @@ export async function checkHosted(page, web, artifacts) {
             else if (path === '/api/config') body = JSON.stringify({authMode: 'firebase', firebase: {
                 apiKey: 'browser-test-key', projectId: 'browser-test', authDomain: 'browser-test.firebaseapp.com',
             }, pollIntervalMs: 1000, automataVersion: "aor-hard-test"});
-            else {
+            else if (!params.request.headers.Authorization) {
+                const url = new URL(params.request.url);
+                publicRequests.push(url.pathname + url.search);
+                if (path === '/api/games' && url.searchParams.get('scope') === 'public') {
+                    body = JSON.stringify({games: url.searchParams.get('status') === 'ongoing' ? [publicGame] : [], nextCursor: null});
+                } else if (path === `/api/games/${gameId}`) body = JSON.stringify(spectator);
+                else throw new Error(`Unexpected guest request: ${url.pathname + url.search}`);
+            } else {
                 const token = params.request.headers.Authorization;
                 assert(['Bearer firebase-id-token', 'Bearer firebase-verified-token'].includes(token));
                 if (path === '/api/me') {
@@ -77,11 +90,56 @@ export async function checkHosted(page, web, artifacts) {
             emailVerified = true;
             const previousDocument = await page.evaluate('performance.timeOrigin');
             await page.send('Page.navigate', {url: web + path});
-            await page.wait(`performance.timeOrigin !== ${previousDocument} && window.firebaseTest && document.querySelector('.google-sign-in')`, 'Google sign-in in the new document');
+            await page.wait(`performance.timeOrigin !== ${previousDocument} && window.firebaseTest`, 'Firebase in the new document');
+            if (path.startsWith('/games/')) {
+                await page.wait(`document.querySelector('.spectator-table .account-controls button')`, 'Guest table with a sign-in action');
+                await page.click('Sign in to play');
+                await page.wait(`document.querySelector('.game-sign-in[open]')`, 'Sign-in dialog');
+            }
+            await page.wait(`document.querySelector('.google-sign-in')?.checkVisibility()`, 'Google sign-in in the new document');
             await action();
             assert.deepEqual(failures, []);
             console.log(`Passed: ${description}`);
         }
+        await check('The public lobby leads to a read-only table without signing in', async () => {
+            const sessionCount = sessions.length;
+            await page.wait(`document.querySelector('.game-directory .game-row')`, 'Public game directory');
+            assert.match(await page.evaluate(`document.querySelector('.public-intro').textContent`), /strategy board game for 3–6 players/);
+            assert.equal(await page.evaluate(`document.querySelector('option[value="my-move"], .create-registered, #games-tab-admin')`), null);
+            await page.screenshot(join(artifacts, 'public-lobby-desktop.png'), 1280, 900);
+            await page.screenshot(join(artifacts, 'public-lobby-phone.png'), 390, 844, true);
+            assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), true);
+            async function filterGames(status) {
+                await page.evaluate(`(() => {
+                    const filter = document.querySelector('.game-list-filter select');
+                    filter.value = '${status}';
+                    filter.dispatchEvent(new Event('change', {bubbles: true}));
+                })()`);
+            }
+            await filterGames('finished');
+            await page.wait(`document.querySelector('#games-list').textContent.includes('No games match this filter.')`, 'Guest status filter updates the directory');
+            await filterGames('ongoing');
+            await page.wait(`document.querySelector('.game-directory .game-row')`, 'Return to ongoing games');
+            await page.evaluate(`document.querySelector('.public-sign-in-link').click()`);
+            await page.wait(`document.activeElement.id === 'sign-in'`, 'The phone sign-in link moves focus to the account section');
+            await page.evaluate(`document.querySelector('.game-directory .game-row').click()`);
+            await page.wait(`document.querySelector('.spectator-table')`, 'Guest spectator table');
+            assert.equal(await page.evaluate('location.pathname'), `/games/${gameId}`);
+            assert.equal(await page.evaluate(`document.querySelector('#bid, .table-hand, .command-dock')`), null);
+            assert.equal(await page.evaluate(`document.querySelector('.game-sign-in').open`), false);
+            await waitForMap(page, spectator);
+            await page.screenshot(join(artifacts, 'guest-table-desktop.png'), 1280, 900);
+            await page.screenshot(join(artifacts, 'guest-table-phone.png'), 390, 844, true);
+            assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), true);
+            await page.evaluate(`document.querySelector('.guest-sign-in').focus()`);
+            await page.click('Sign in to play');
+            await page.click('Back to game');
+            await page.wait(`document.activeElement === document.querySelector('.guest-sign-in')`, 'Closing sign-in restores focus to its trigger');
+            assert.equal(sessions.length, sessionCount);
+            assert(publicRequests.includes('/api/games?scope=public&status=ongoing'));
+            assert(publicRequests.includes(`/api/games/${gameId}`));
+            await page.send('Emulation.clearDeviceMetricsOverride');
+        }, '/');
         await check('Google button artwork and desktop layout', async () => {
             await page.wait(`document.querySelector('.google-sign-in img').complete`, 'Google button artwork');
             await page.screenshot(join(artifacts, 'hosted-sign-in.png'), 1280, 900);
@@ -206,7 +264,7 @@ export async function checkHosted(page, web, artifacts) {
             account = registeredAccount;
             await page.click('Sign in with Google');
             await page.evaluate(`window.firebaseTest.finishPopup()`);
-            await page.wait(`document.querySelector('.portal')`, 'Registered player dashboard');
+            await page.wait(`document.querySelector('.portal-header .account-controls')`, 'Registered player dashboard');
             assert.equal(await page.evaluate(`document.querySelector('.account-controls').textContent.includes('@alice')`), true);
         });
         await check('Online games allow mixed tables with fixed Hard automated opponents', async () => {
@@ -243,7 +301,7 @@ export async function checkHosted(page, web, artifacts) {
             account = registeredAccount;
             await page.click('Sign in with Google');
             await page.evaluate(`window.firebaseTest.finishPopup()`);
-            await page.wait(`document.querySelector('.game-header .account-controls')`, 'Account controls in the game header');
+            await page.wait(`document.querySelector('.game-header .account-controls')?.textContent.includes('@alice')`, 'Account controls in the game header');
             assert.equal(await page.evaluate(`document.querySelectorAll('.account-controls').length`), 1, 'One account navigation surface');
             assert.equal(await page.evaluate(`document.querySelector('.game-header .account-controls a')`), null,
                 'The logo owns game-list navigation without an explicit My games link');
@@ -274,7 +332,7 @@ export async function checkHosted(page, web, artifacts) {
                     document.querySelector('.game-header .account-controls button').checkVisibility();
             })()`), true, 'The logo, game title, user and sign out share the top phone header row without overlap');
             await page.click('Sign out');
-            await page.wait(`document.querySelector('.google-sign-in')`, 'In-game sign out');
+            await page.wait(`document.querySelector('.spectator-table') && !document.querySelector('#bid, .table-hand')`, 'In-game sign out clears private controls and returns to spectating');
             await page.send('Emulation.clearDeviceMetricsOverride');
         }, `/games/${gameId}`);
         await check('Identity changes clear drafts and ignore older session responses', async () => {
@@ -300,7 +358,7 @@ export async function checkHosted(page, web, artifacts) {
         await check('Google users can sign out', async () => {
             await page.click('Sign in with Google');
             await page.evaluate(`window.firebaseTest.finishPopup()`);
-            await page.wait(`document.querySelector('.account-controls')`, 'Signed-in user');
+            await page.wait(`document.querySelector('.account-pending')`, 'Signed-in user');
 
             await page.click('Sign out');
 
@@ -320,7 +378,7 @@ export async function checkHosted(page, web, artifacts) {
             await page.fill('input[type=email]', 'player@example.com');
             await page.fill('input[type=password]', 'fixture-password');
             await page.evaluate(`document.querySelector('form').requestSubmit()`);
-            await page.wait(`document.querySelector('.portal')`, 'Email and password sign-in');
+            await page.wait(`document.querySelector('.portal-header .account-controls')`, 'Email and password sign-in');
             assert.equal(await page.evaluate(`window.firebaseTest.calls.filter(call => call.method === 'signInWithEmailAndPassword').length`), 1);
         });
         await check('Sign-in fits a phone with a usable Google touch target', async () => {

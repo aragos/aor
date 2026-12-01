@@ -17,6 +17,8 @@ enum class AdministrativeAction {
 }
 
 internal sealed interface GameAccess {
+    data object Guest : GameAccess
+
     data class SeatToken(val token: String) : GameAccess
 
     data class Account(val id: AccountId) : GameAccess

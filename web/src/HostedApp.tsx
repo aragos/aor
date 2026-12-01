@@ -15,6 +15,7 @@ import {t} from './messages';
 import {useTurnFavicon} from './favicon';
 import {HelpLink} from './HelpLink';
 import {AppLogo} from './AppLogo';
+import {HomeFooter, PublicIntro} from './PublicHome';
 import {AccountContext, AccountControls} from './AccountControls';
 import {startPolling} from './polling';
 
@@ -92,34 +93,38 @@ function SignIn({auth}: {auth: Auth}) {
         catch (failure) {setError(message(failure));}
         finally {setBusy(false);}
     }
-    return <main className="auth-page">
-        <header className="auth-brand">
-            <div className="auth-wordmark"><AppLogo/><h1>{t('hosted.brand')}</h1></div>
-            <p>{t('hosted.about')}</p>
-        </header>
-        <section className="auth-card" aria-label={t('hosted.account')}>
-            <ChoiceButtons id="auth-mode" label={t('hosted.account')} value={mode} onChange={value => {
-                setMode(value); setError(''); setNotice('');
-            }} disabled={busy} choices={[{value: 'sign-in', label: t('hosted.sign-in')}, {value: 'sign-up', label: t('hosted.create-account')}]}/>
-            <Problem value={error}/><p className="auth-notice" role="status">{notice}</p>
-            <button type="button" className="google-sign-in" disabled={busy} aria-busy={busy} onClick={() => {void google();}}>
-                <img src={googleSignInButton} alt="" width={198} height={44}/><span className="sr-only">{t('hosted.sign-in-with-google')}</span>
-            </button>
-            <p className="auth-divider">{t('hosted.or-use-email')}</p>
-            <form onSubmit={submit} className="account-form">
-                <label htmlFor="auth-email">{t('hosted.email')}</label>
-                <input id="auth-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} disabled={busy}/>
-                <div className="auth-password-label">
-                    <label htmlFor="auth-password">{t('hosted.password')}</label>
-                    {mode === 'sign-in' && <button type="button" className="auth-reset" disabled={busy || !email.trim()} onClick={() => {void reset();}}>{t('hosted.reset-password')}</button>}
-                </div>
-                <input id="auth-password" type="password" autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} required minLength={mode === 'sign-up' ? 12 : undefined} maxLength={128} aria-describedby={mode === 'sign-up' ? 'auth-password-hint' : undefined} disabled={busy}/>
-                {mode === 'sign-up' && <p id="auth-password-hint">{t('hosted.use-at-least-12-characters')}</p>}
-                <button className="auth-submit" disabled={busy}>{busy ? t('hosted.working') : mode === 'sign-up' ? t('hosted.create-account') : t('hosted.sign-in')}</button>
-            </form>
-        </section>
-        <footer className="privacy-footer"><a href="/privacy.html">{t('hosted.privacy-policy')}</a></footer>
-    </main>;
+    return <section className="auth-card" aria-label={t('hosted.account')}>
+        <ChoiceButtons id="auth-mode" label={t('hosted.account')} value={mode} onChange={value => {
+            setMode(value); setError(''); setNotice('');
+        }} disabled={busy} choices={[{value: 'sign-in', label: t('hosted.sign-in')}, {value: 'sign-up', label: t('hosted.create-account')}]}/>
+        <Problem value={error}/><p className="auth-notice" role="status">{notice}</p>
+        <button type="button" className="google-sign-in" disabled={busy} aria-busy={busy} onClick={() => {void google();}}>
+            <img src={googleSignInButton} alt="" width={198} height={44}/><span className="sr-only">{t('hosted.sign-in-with-google')}</span>
+        </button>
+        <p className="auth-divider">{t('hosted.or-use-email')}</p>
+        <form onSubmit={submit} className="account-form">
+            <label htmlFor="auth-email">{t('hosted.email')}</label>
+            <input id="auth-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required maxLength={254} disabled={busy}/>
+            <div className="auth-password-label">
+                <label htmlFor="auth-password">{t('hosted.password')}</label>
+                {mode === 'sign-in' && <button type="button" className="auth-reset" disabled={busy || !email.trim()} onClick={() => {void reset();}}>{t('hosted.reset-password')}</button>}
+            </div>
+            <input id="auth-password" type="password" autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} required minLength={mode === 'sign-up' ? 12 : undefined} maxLength={128} aria-describedby={mode === 'sign-up' ? 'auth-password-hint' : undefined} disabled={busy}/>
+            {mode === 'sign-up' && <p id="auth-password-hint">{t('hosted.use-at-least-12-characters')}</p>}
+            <button className="auth-submit" disabled={busy}>{busy ? t('hosted.working') : mode === 'sign-up' ? t('hosted.create-account') : t('hosted.sign-in')}</button>
+        </form>
+    </section>;
+}
+
+function GuestGame({auth, game}: {auth: Auth; game: ReactNode}) {
+    const signIn = useRef<HTMLDialogElement>(null);
+    return <AccountContext.Provider value={{openSignIn: () => signIn.current?.showModal()}}>
+        {game}
+        <dialog ref={signIn} className="game-sign-in" aria-label={t('hosted.sign-in-to-play')}>
+            <button className="secondary" onClick={() => signIn.current?.close()}>{t('hosted.back-to-game')}</button>
+            <SignIn auth={auth}/>
+        </dialog>
+    </AccountContext.Provider>;
 }
 
 function Register({refresh}: {refresh: () => Promise<void>}) {
@@ -312,28 +317,28 @@ function GameRow({game}: {game: GameSummary}) {
         <span className="game-row-stage">{game.stage && t(`stage.${game.stage}`)}</span></>;
 }
 
-export function Dashboard({me, automataVersion}: {me: Account; automataVersion?: string}) {
+export function Dashboard({me, automataVersion, signIn}: {me?: Account; automataVersion?: string; signIn?: ReactNode}) {
     const [hasTurn, setHasTurn] = useState(false);
     useTurnFavicon(hasTurn);
-    useEffect(() => startPolling({intervalMs: 30000, backgroundIntervalMs: 30000,
+    useEffect(() => me && startPolling({intervalMs: 30000, backgroundIntervalMs: 30000,
         paused: () => false, onError: () => {},
         poll: async signal => {
             const result = await request<GamePage>('/api/games?status=my-move&limit=1', undefined, undefined, signal);
             if (!signal.aborted) setHasTurn(result.games.length > 0);
         },
-    }), [me.id]);
-    const [scope, setScope] = useState('mine');
+    }), [me?.id]);
+    const [scope, setScope] = useState(me ? 'mine' : 'public');
     const [ownFilter, setOwnFilter] = useStoredSetting('game-filter', 'ongoing', isGameFilter);
     const [browseFilter, setBrowseFilter] = useState('ongoing');
     const [page, setPage] = useState<GamePage>({games: [], nextCursor: null});
     const [error, setError] = useState('');
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState(true);
     const [refresh, setRefresh] = useState(0);
     const [cursor, setCursor] = useState<string | null>(null);
-    const all = scope === 'admin' && me.admin;
+    const all = scope === 'admin' && me?.admin;
     const selectedFilter = scope === 'mine' ? ownFilter : browseFilter;
     const filter = selectedFilter === 'unavailable' && !all ? 'ongoing' : selectedFilter;
-    const scopes = ['mine', 'other', ...(me.admin ? ['admin'] : [])];
+    const scopes = ['mine', 'other', ...(me?.admin ? ['admin'] : [])];
     const scopeLabel = (value: string) => t(`hosted.${value === 'mine' ? 'own-games' : value === 'other' ? 'other-games' : 'administration'}`);
     function selectScope(value: string) {
         if (scope === value) return;
@@ -348,7 +353,7 @@ export function Dashboard({me, automataVersion}: {me: Account; automataVersion?:
         poll: async signal => {
             setBusy(true);
             try {
-                const next = await request<GamePage>(`${all ? '/api/admin/games' : '/api/games'}?scope=${scope === 'other' ? 'other' : 'own'}&status=${encodeURIComponent(filter)}${cursor ? `&after=${encodeURIComponent(cursor)}` : ''}`, undefined, undefined, signal);
+                const next = await request<GamePage>(`${all ? '/api/admin/games' : '/api/games'}?scope=${scope === 'mine' || all ? 'own' : scope}&status=${encodeURIComponent(filter)}${cursor ? `&after=${encodeURIComponent(cursor)}` : ''}`, undefined, undefined, signal);
                 if (!signal.aborted) {setPage(next); setError('');}
             } finally {if (!signal.aborted) setBusy(false);}
         },
@@ -364,10 +369,13 @@ export function Dashboard({me, automataVersion}: {me: Account; automataVersion?:
             download('aor-game-logs.json', {exportedAt: new Date().toISOString(), games});
         } catch (failure) {setError(message(failure));} finally {setBusy(false);}
     }
-    return <main className="portal"><header className="portal-header"><div><p className="eyebrow"><AppLogo/></p><h1>{t('hosted.games')}</h1></div><AccountControls showGames={false}/></header>
-        <section className="panel games-panel">
+    return <main className={me ? 'portal' : 'portal public-portal'}>
+        {me ? <header className="portal-header"><div><p className="eyebrow"><AppLogo/></p><h1>{t('hosted.games')}</h1></div><AccountControls showGames={false}/></header>
+            : <PublicIntro showSignIn/>}
+        <section className="panel games-panel" aria-labelledby={me ? undefined : 'public-games-title'}>
             <div className="game-list-toolbar">
-                <nav className="game-list-tabs" role="tablist" aria-label={t('hosted.games')}>
+                {!me && <h2 id="public-games-title">{t('hosted.watch-games')}</h2>}
+                {me && <nav className="game-list-tabs" role="tablist" aria-label={t('hosted.games')}>
                     {scopes.map(value => <button key={value} type="button" role="tab" id={`games-tab-${value}`}
                         aria-selected={scope === value} aria-controls="games-list" tabIndex={scope === value ? 0 : -1}
                         onClick={() => selectScope(value)} onKeyDown={event => {
@@ -378,7 +386,7 @@ export function Dashboard({me, automataVersion}: {me: Account; automataVersion?:
                                 selectScope(next); document.getElementById(`games-tab-${next}`)?.focus();
                             }
                         }}>{scopeLabel(value)}</button>)}
-                </nav>
+                </nav>}
                 <label className="game-list-filter">{t('hosted.status-filter')}
                     <select value={filter} onChange={event => selectFilter(event.target.value)}>
                         {['ongoing', ...(scope === 'mine' ? ['my-move'] : []), 'finished', 'cancelled', 'abandoned', ...(all ? ['unavailable'] : []), 'all'].map(value =>
@@ -386,11 +394,12 @@ export function Dashboard({me, automataVersion}: {me: Account; automataVersion?:
                     </select>
                 </label>
             </div>
-            <div id="games-list" role="tabpanel" aria-labelledby={`games-tab-${scope}`} aria-busy={busy}>
+            <div id="games-list" role={me ? "tabpanel" : undefined} aria-labelledby={me ? `games-tab-${scope}` : undefined} aria-busy={busy}>
                 {scope === 'other' && <p className="muted spectator-list-note">{t('hosted.spectator-list-note')}</p>}
+                {!me && <p className="muted spectator-list-note">{t('hosted.watch-note')}</p>}
                 {all && <div className="button-row"><button className="secondary" disabled={busy} onClick={() => {void exportAll();}}>{t('hosted.export-all-command-logs')}</button></div>}
                 <Problem value={error}/>{busy && !page.games.length && <p role="status">{t('hosted.loading')}</p>}
-                {!busy && !page.games.length && <p>{t('hosted.no-games-match-this-filter')}</p>}
+                {!busy && !error && !page.games.length && <p>{t('hosted.no-games-match-this-filter')}</p>}
                 <ul className="game-directory">{page.games.map(game => <li key={game.id}>
                     {all ? <AdminGame game={game} refresh={() => setRefresh(value => value + 1)}/>
                         : <a className={`game-row ${game.myMove ? 'needs-action' : 'waiting'}`} href={`/games/${game.id}`}><GameRow game={game}/></a>}
@@ -399,9 +408,14 @@ export function Dashboard({me, automataVersion}: {me: Account; automataVersion?:
                     {page.nextCursor && <button className="secondary" disabled={busy} onClick={() => setCursor(page.nextCursor)}>{t('hosted.next-page')}</button>}</div>
             </div>
         </section>
-        <RegisteredGameForm me={me} automataVersion={automataVersion}/>
+        {me ? <RegisteredGameForm me={me} automataVersion={automataVersion}/> :
+            <section className="public-account" id="sign-in" tabIndex={-1} aria-labelledby="public-account-title">
+                <h2 id="public-account-title">{t('hosted.sign-in-to-play')}</h2>
+                <p>{t('hosted.join-note')}</p>
+                {signIn}
+            </section>}
         {all && <AdminPlayers/>}
-        <footer className="privacy-footer"><a href="/privacy.html">{t('hosted.privacy-policy')}</a></footer>
+        <HomeFooter publicInfo={!me}/>
     </main>;
 }
 
@@ -442,14 +456,19 @@ export default function HostedApp({config, game}: {config: ApplicationConfig; ga
         void setPersistence(auth, browserLocalPersistence).catch(() => { /* Firebase retains an in-memory session when storage is unavailable. */ });
         return () => {++refreshSequence.current; unsubscribe(); setAuthentication();};
     }, [auth, refresh]);
-    const ready = !loading && !error && user && session?.emailVerified && session.account;
+    const loadingAccount = <main className="landing panel"><p>{t('hosted.loading-your-account')}</p></main>;
+    if (loading && !user) return loadingAccount;
+    if (!user) return game ? <GuestGame auth={auth} game={game}/> : <Dashboard signIn={<SignIn auth={auth}/>}/>;
+
+    const ready = !loading && !error && session?.emailVerified && session.account;
     const logOut = () => {void signOut(auth).catch(failure => setError(message(failure)));};
     return <AccountContext.Provider value={ready ? {handle: ready.handle, signOut: logOut} : null}>
-        {user && !ready && <nav className="account-controls account-pending" aria-label={t('hosted.account')}><a href="/play">{t('hosted.my-games')}</a>
+        {!ready && <nav className="account-controls account-pending" aria-label={t('hosted.account')}><a href="/play">{t('hosted.my-games')}</a>
             <button className="secondary" onClick={logOut}>{t('hosted.sign-out')}</button></nav>}
-        {loading ? <main className="landing panel"><p>{t('hosted.loading-your-account')}</p></main> : !user ? <SignIn auth={auth}/>
+        {loading ? loadingAccount
             : error ? <main className="landing panel"><Problem value={error}/><button onClick={() => {void refresh();}}>{t('hosted.retry')}</button></main>
             : !session?.emailVerified ? <VerifyEmail key={user.uid} user={user} refresh={refresh}/>
             : !session.account ? <Register refresh={() => refresh()}/>
-            : <div key={user.uid}>{game ?? <Dashboard me={session.account} automataVersion={config.automataVersion}/>}</div>}</AccountContext.Provider>;
+            : <div key={user.uid}>{game ?? <Dashboard me={session.account} automataVersion={config.automataVersion}/>}</div>}
+    </AccountContext.Provider>;
 }

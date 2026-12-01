@@ -17,6 +17,7 @@ enum class GameListStatus {
 enum class GameListScope {
     OWN,
     OTHER,
+    PUBLIC,
     ALL,
 }
 
@@ -68,7 +69,7 @@ class GameAdministration(
     private val transactions: StorageTransactions = FileTransactions,
 ) {
     fun list(
-        viewer: AccountId,
+        viewer: AccountId?,
         scope: GameListScope,
         filter: String?,
         after: String?,

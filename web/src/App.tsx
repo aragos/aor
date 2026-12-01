@@ -9,6 +9,7 @@ import {isUndoPolicy, useStoredSetting} from './preferences';
 import {ChoiceButtons} from './DecisionControls';
 import {HelpLink} from './HelpLink';
 import {AppLogo} from './AppLogo';
+import {HomeFooter, PublicIntro} from './PublicHome';
 import {GameTable} from './GameTable';
 import type {PurchaseQuote} from './GameTable';
 import {MapSelectionProvider} from './map/MapSelection';
@@ -21,7 +22,7 @@ import './app.css';
 const HostedApp = lazy(() => import('./HostedApp'));
 
 function ErrorMessage({code}: {code: string}) { return <p className="error" role="alert">{t(`error.${code}`)}</p>; }
-function isAccessFailure(code: string) { return ['UNAUTHORIZED', 'GAME_MEMBERSHIP_REQUIRED'].includes(code); }
+function isAccessFailure(code: string) { return ['UNAUTHORIZED', 'GAME_MEMBERSHIP_REQUIRED', 'EMAIL_NOT_VERIFIED', 'GAME_NOT_FOUND'].includes(code); }
 
 function CreateGame({automataVersion}: {automataVersion?: string}) {
     const [name, setName] = useState('');
@@ -40,33 +41,35 @@ function CreateGame({automataVersion}: {automataVersion?: string}) {
         catch (failure) { setError(errorCode(failure)); }
         finally { setBusy(false); }
     }
-    return <main className="landing panel">
-        <p className="eyebrow">{t('app.subtitle')}</p>
-        <h1><AppLogo/></h1>
-        {created ? <>
-            <h2 className="created-game-name">{created.name}</h2>
-            <h2>{t('links.title')}</h2><p className="muted">{t('links.description')}</p>
-            <ul className="seat-links">{created.links.map(link => <li key={link.id}>
-                <strong>{link.name}</strong><a className="button" href={link.path} target="_blank" rel="noreferrer" aria-label={t('links.openFor').replace('{name}', link.name)}>{t('links.open')}</a>
-            </li>)}</ul>
-            <button className="secondary" onClick={() => setCreated(null)}>{t('links.new')}</button>
-        </> : <form onSubmit={create}>
-            <h2>{t('create.title')}</h2><p className="muted">{t('create.description')}</p>
-            <label htmlFor="game-name">{t('create.gameName')}</label>
-            <input id="game-name" value={name} onChange={event => setName(event.target.value)} maxLength={80} required disabled={busy}/>
-            <label htmlFor="names">{t('create.players')}</label>
-            <textarea id="names" rows={6} value={names} onChange={event => setNames(event.target.value)} required/>
-            <AutomatedOpponents count={botCount} onChange={setBotCount}
-                pauseAfterPhase={pauseAfterPhase} onPauseAfterPhaseChange={setPauseAfterPhase} version={automataVersion} humanCount={humanNames.length} disabled={busy}/>
-            <p className="muted small">{t('create.threeEpochs')}</p>
-            <details className="creation-settings"><summary>{t('table.configuration')}</summary>
-            <Variants value={variants} onChange={setVariants} disabled={busy}/>
-            <p>{t('history.policy')} <HelpLink topic="history" label="Undo policies"/></p><ChoiceButtons label={t('history.policy')} id="undo-policy" value={undoPolicy} onChange={setUndoPolicy} disabled={busy}
-                choices={['regular-turn', 'competitive', 'friendly-turn', 'linear-game'].map(value => ({value, label: t(`undoPolicy.${value}`)}))}/>
-            {undoPolicy === 'linear-game' && <p className="small">{t('history.linearDescription')}</p>}</details>
-            {error && <ErrorMessage code={error}/>}
-            <button disabled={busy || humanNames.length < 1 || humanNames.length + botCount < 3 || humanNames.length + botCount > 6}>{t(busy ? 'status.working' : 'create.submit')}</button>
-        </form>}
+    return <main className="portal local-portal">
+        <PublicIntro/>
+        <section className="panel local-creation">
+            {created ? <>
+                <h2 className="created-game-name">{created.name}</h2>
+                <h2>{t('links.title')}</h2><p className="muted">{t('links.description')}</p>
+                <ul className="seat-links">{created.links.map(link => <li key={link.id}>
+                    <strong>{link.name}</strong><a className="button" href={link.path} target="_blank" rel="noreferrer" aria-label={t('links.openFor').replace('{name}', link.name)}>{t('links.open')}</a>
+                </li>)}</ul>
+                <button className="secondary" onClick={() => setCreated(null)}>{t('links.new')}</button>
+            </> : <form onSubmit={create}>
+                <h2>{t('create.title')}</h2><p className="muted">{t('create.description')}</p>
+                <label htmlFor="game-name">{t('create.gameName')}</label>
+                <input id="game-name" value={name} onChange={event => setName(event.target.value)} maxLength={80} required disabled={busy}/>
+                <label htmlFor="names">{t('create.players')}</label>
+                <textarea id="names" rows={6} value={names} onChange={event => setNames(event.target.value)} required/>
+                <AutomatedOpponents count={botCount} onChange={setBotCount}
+                    pauseAfterPhase={pauseAfterPhase} onPauseAfterPhaseChange={setPauseAfterPhase} version={automataVersion} humanCount={humanNames.length} disabled={busy}/>
+                <p className="muted small">{t('create.threeEpochs')}</p>
+                <details className="creation-settings"><summary>{t('table.configuration')}</summary>
+                <Variants value={variants} onChange={setVariants} disabled={busy}/>
+                <p>{t('history.policy')} <HelpLink topic="history" label="Undo policies"/></p><ChoiceButtons label={t('history.policy')} id="undo-policy" value={undoPolicy} onChange={setUndoPolicy} disabled={busy}
+                    choices={['regular-turn', 'competitive', 'friendly-turn', 'linear-game'].map(value => ({value, label: t(`undoPolicy.${value}`)}))}/>
+                {undoPolicy === 'linear-game' && <p className="small">{t('history.linearDescription')}</p>}</details>
+                {error && <ErrorMessage code={error}/>}
+                <button disabled={busy || humanNames.length < 1 || humanNames.length + botCount < 3 || humanNames.length + botCount > 6}>{t(busy ? 'status.working' : 'create.submit')}</button>
+            </form>}
+        </section>
+        <HomeFooter publicInfo/>
     </main>;
 }
 

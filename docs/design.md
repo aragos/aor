@@ -43,7 +43,9 @@ Static shipping adjacency is keyed by exact map/count; advances, ownership and c
 
 Hosted Firebase UIDs map to game-local seat IDs through memberships; creator/admin roles are explicit.
 Current handles may change, but recorded names/capital symbols retain entry-time identity. Admins do
-not impersonate seats. Spectators receive public projections without hands, choices or edit access.
+not impersonate seats. Anyone can browse hosted games and spectate live or historical positions without an account.
+Spectators receive public projections without hands, private choices or edit access. Local games
+continue to require a private seat link.
 Master Art discards reveal the card identity to all players and spectators, including when replaying
 existing histories; automatic hand losses remain private. Apply audiences to outcomes, diagnostics,
 plans and historical reads too. Only administrative exports include complete hidden outcomes; public

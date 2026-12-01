@@ -16,9 +16,11 @@ def verify_public_homepage(origin):
         html = response.read().decode()
     if "Age of Renaissance" not in html or "strategy board game" not in html:
         raise RuntimeError("The public homepage must describe the application in its HTML.")
-    for path in ["/play", "/privacy.html"]:
-        if not re.search(r'''href=["']''' + re.escape(path) + r'''["']''', html):
-            raise RuntimeError(f"The public homepage must link to {path}.")
+    if not re.search(r"""href=["']/privacy\.html["']""", html):
+        raise RuntimeError("The public homepage must link to /privacy.html.")
+    with urlopen(origin + "/play", timeout=5) as response:
+        if response.read().decode() != html:
+            raise RuntimeError("The homepage and existing play links must load the same client.")
 
 
 def verify_built_client(origin):

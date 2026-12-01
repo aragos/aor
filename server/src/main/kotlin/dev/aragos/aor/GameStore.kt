@@ -43,7 +43,7 @@ interface ManagedGameStore : GameStore {
 
     /** Lists use rebuildable engine projections; authorization scope is supplied by the service. */
     fun listGames(
-        viewer: AccountId,
+        viewer: AccountId?,
         scope: GameListScope,
         status: GameListStatus?,
         after: String?,

@@ -549,14 +549,88 @@ class HostedApplicationTest(private val postgres: Boolean) {
     }
 
     @Test
-    fun spectatorReadsRequireARegisteredAuthenticatedAccount() = withHosted {
+    fun guestReadsMatchSpectatorProjectionAndKeepSeatValidatorsSeparate() = withHosted {
         val game = game()
+        command(game.gameId, "alice", 2, "bid-capital 17")
+        val path = "/api/games/${game.gameId}"
 
-        val unauthenticated = client.get("/api/games/${game.gameId}")
-        val unregistered = get("/api/games/${game.gameId}", "new-user")
+        val guest = client.get(path)
+        val member = get(path, "alice")
+        val guestWithMemberValidator =
+            client.get(path) {
+                header(
+                    HttpHeaders.IfNoneMatch,
+                    checkNotNull(member.headers[HttpHeaders.ETag]) {
+                        "A member snapshot should have an ETag."
+                    },
+                )
+            }
 
-        assertThat(unauthenticated.status).isEqualTo(HttpStatusCode.Unauthorized)
-        assertThat(unregistered.status).isEqualTo(HttpStatusCode.Forbidden)
+        assertThat(guest.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(guest.bodyAsText()).isEqualTo(get(path, "outsider").bodyAsText())
+        assertThat(guestWithMemberValidator.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(guestWithMemberValidator.headers[HttpHeaders.ETag])
+            .isNotEqualTo(member.headers[HttpHeaders.ETag])
+    }
+
+    @Test
+    fun guestsCanReadOnlyThePublicProjectionOfHistoricalRevisions() = withHosted {
+        val game = game()
+        val path = "/api/games/${game.gameId}/revisions/2"
+
+        val guest = client.get(path)
+
+        assertThat(guest.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(guest.bodyAsText()).isEqualTo(get(path, "outsider").bodyAsText())
+    }
+
+    @Test
+    fun suppliedCredentialsStillRequireARegisteredAuthenticatedAccount() = withHosted {
+        val game = game()
+        val path = "/api/games/${game.gameId}"
+
+        assertThat(get(path, "invalid").status).isEqualTo(HttpStatusCode.Unauthorized)
+        assertThat(get(path, "new-user").status).isEqualTo(HttpStatusCode.Forbidden)
+    }
+
+    @Test
+    fun publicGamesListRegisteredGamesWithoutAnAccountBeforePagination() = withHosted {
+        val first = game()
+        val second = game()
+        service.create(listOf("Alice", "Bob", "Carol"))
+        val path = "/api/games?scope=public&status=ongoing&limit=1"
+
+        val firstPage = json.readTree(client.get(path).bodyAsText())
+        val cursor = firstPage["nextCursor"].asText()
+        val secondPage = json.readTree(client.get("$path&after=$cursor").bodyAsText())
+
+        val games = firstPage["games"] + secondPage["games"]
+        assertThat(games.map { it["id"].asText() }).containsExactly(first.gameId, second.gameId)
+        assertThat(games.map { it["myMove"].asBoolean() }).containsExactly(false, false)
+        assertThat(secondPage["nextCursor"].isNull).isTrue()
+    }
+
+    @Test
+    fun guestsCannotReadGamesWithPrivateSeatTokens() = withHosted {
+        val game = service.create(listOf("Alice", "Bob", "Carol"))
+        val path = "/api/games/${game.gameId}"
+
+        assertThat(client.get(path).status).isEqualTo(HttpStatusCode.NotFound)
+        assertThat(client.get("$path/revisions/2").status).isEqualTo(HttpStatusCode.NotFound)
+    }
+
+    @Test
+    fun guestReadsDoNotGrantAccountOrCommandAccess() = withHosted {
+        val game = game()
+        val command =
+            client.post("/api/games/${game.gameId}/commands") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"expectedRevision":2,"command":"bid-capital 9"}""")
+            }
+
+        assertThat(command.status).isEqualTo(HttpStatusCode.Unauthorized)
+        assertThat(client.get("/api/games").status).isEqualTo(HttpStatusCode.Unauthorized)
+        assertThat(client.get("/api/admin/games").status).isEqualTo(HttpStatusCode.Unauthorized)
     }
 
     @Test

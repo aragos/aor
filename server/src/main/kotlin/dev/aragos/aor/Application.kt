@@ -224,7 +224,7 @@ fun Application.module(
                     withContext(Dispatchers.IO) {
                         gameService.read(
                             call.parameters["id"]!!,
-                            call.gameAccess(hosted),
+                            call.gameAccess(hosted, allowGuest = true),
                             call.request.headers[HttpHeaders.IfNoneMatch],
                         )
                     }
@@ -290,7 +290,7 @@ fun Application.module(
                     withContext(Dispatchers.IO) {
                         gameService.getRevision(
                             call.parameters["id"]!!,
-                            call.gameAccess(hosted),
+                            call.gameAccess(hosted, allowGuest = true),
                             revision,
                         )
                     }
@@ -408,8 +408,9 @@ fun Application.module(
         }
         System.getenv("AOR_WEB_DIR")?.let { directory ->
             val web = File(directory)
-            require(listOf("index.html", "home.html").all { File(web, it).isFile }) {
-                "AOR_WEB_DIR must contain the built game client and public homepage."
+            val client = File(web, "index.html")
+            require(client.isFile) {
+                "AOR_WEB_DIR must contain the built game client."
             }
             staticFiles("/assets", File(web, "assets")) {
                 modify { _, call ->
@@ -419,21 +420,11 @@ fun Application.module(
                     )
                 }
             }
-            get("/") {
-                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                call.respondFile(File(web, "home.html"))
-            }
-            get("/play") {
-                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                call.respondFile(File(web, "index.html"))
-            }
-            get("/games/{id}") {
-                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                call.respondFile(File(web, "index.html"))
-            }
-            get("/help") {
-                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                call.respondFile(File(web, "index.html"))
+            for (path in listOf("/", "/play", "/games/{id}", "/help")) {
+                get(path) {
+                    call.response.header(HttpHeaders.CacheControl, "no-cache")
+                    call.respondFile(client)
+                }
             }
             get("/privacy.html") {
                 call.response.header(HttpHeaders.CacheControl, "no-cache")
