@@ -11,6 +11,7 @@ class CheckpointPolicy(
     private val playerCount: Int,
     private val market: Boolean = false,
     private val profile: MarketProfile = MarketProfile(),
+    private val lateTokenFloor: Boolean = false,
 ) {
     init {
         require(playerCount in 3..6) { "Hard checkpoints support three through six players." }
@@ -128,6 +129,17 @@ class CheckpointPolicy(
                     ExpansionResponse.choose(observation, ordinary, profile.expansion)
                 else -> ordinary
             }
+        if (
+            lateTokenFloor &&
+                observation.decision == "buy-tokens" &&
+                (observation.context["turn"] ?: 0.0) >= 4 &&
+                (observation.context["stock"] ?: 0.0) >= 30 &&
+                observation.availableCash >= 50 &&
+                (selected.removePrefix("buy-tokens ").toIntOrNull() ?: 30) < 30 &&
+                observation.candidates.any { it.command == "buy-tokens 30" }
+        ) {
+            return "buy-tokens 30"
+        }
         return selected.takeIf { command -> observation.candidates.any { it.command == command } }
             ?: ordinary
     }

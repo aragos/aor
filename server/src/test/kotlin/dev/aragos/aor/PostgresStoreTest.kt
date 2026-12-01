@@ -34,6 +34,34 @@ class PostgresStoreTest {
         }
 
     @Test
+    fun invalidAppendedRevisionRollsBackWithoutPublishingItsState() =
+        PostgresFixture().use { fixture ->
+            val service = fixture.service()
+            val game = service.create(listOf("Alice", "Bob", "Carol"))
+            val before = fixture.store.read(game.gameId)
+            val invalid =
+                before.revisions
+                    .last()
+                    .copy(
+                        id = before.revision + 1,
+                        parent = before.revision,
+                        command = "pass",
+                        entries = listOf("p1: pass"),
+                    )
+
+            val failure =
+                assertFailsWith<ServiceFailure> {
+                    fixture.store.update(game.gameId) { current ->
+                        current.copy(revisions = current.revisions + invalid)
+                    }
+                }
+
+            assertThat(failure.code).isEqualTo("STORAGE_UNAVAILABLE")
+            assertThat(fixture.store.read(game.gameId)).isSameInstanceAs(before)
+            assertThat(fixture.reopened().store.read(game.gameId)).isEqualTo(before)
+        }
+
+    @Test
     fun evictedGamesReconstructTheirCommittedState() =
         PostgresFixture().use { fixture ->
             val service = fixture.service()

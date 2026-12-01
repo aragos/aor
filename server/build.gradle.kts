@@ -107,3 +107,20 @@ tasks.register<JavaExec>("exportRuleOptions") {
     mainClass.set("dev.aragos.aor.RuleOptionsExportKt")
     args(providers.gradleProperty("ruleOptionsOutput").get())
 }
+
+tasks.register<JavaExec>("automataBurst") {
+    group = "verification"
+    description = "Measure a long PostgreSQL game finishing with consecutive automata commands."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("dev.aragos.aor.AutomataBurstKt")
+    args(providers.gradleProperty("burstRefreshMillis").orElse("1000").get())
+    jvmArgs(
+        "-Xms64m",
+        "-Xmx256m",
+        "-XX:MaxMetaspaceSize=128m",
+        "-XX:MaxDirectMemorySize=32m",
+        "-XX:ReservedCodeCacheSize=48m",
+        "-XX:ActiveProcessorCount=2",
+        "-Xss512k",
+    )
+}

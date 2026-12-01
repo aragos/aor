@@ -28,6 +28,7 @@ export function startBotRunner(initialEpoch: number, dependencies: BotRunnerDepe
     let acquired = false;
     let pending: BotWork | undefined;
     let leaseUntil = 0;
+    let refreshAfter = 0;
     const status = (value: BotRunnerStatus) => {if (!signal.aborted) dependencies.status(value);};
     function wait(milliseconds: number) {
         return new Promise<void>(resolve => {
@@ -45,6 +46,7 @@ export function startBotRunner(initialEpoch: number, dependencies: BotRunnerDepe
     }
     async function publishChange() {
         if (signal.aborted) return;
+        refreshAfter = now() + 1000;
         try {await dependencies.changed();}
         catch { /* The table's regular authorized poll reconciles a missed refresh. */ }
     }
@@ -89,7 +91,11 @@ export function startBotRunner(initialEpoch: number, dependencies: BotRunnerDepe
                     pending = reconciled;
                 }
                 if (signal.aborted) return;
-                await publishChange();
+                // The submit response already carries the next authorized decision.
+                // Flush at a human handoff. A paused or finished response flushes above.
+                if (!pending.paused && (!pending.observations.length || now() >= refreshAfter)) {
+                    await publishChange();
+                }
             } catch (failure) {
                 if (signal.aborted) return;
                 const code = failureCode(failure);

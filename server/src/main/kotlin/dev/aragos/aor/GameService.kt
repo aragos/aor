@@ -1,7 +1,7 @@
 package dev.aragos.aor
 
 import dev.aragos.aor.ai.BotDifficulty
-import dev.aragos.aor.ai.HARD_AUTOMATA_VERSION
+import dev.aragos.aor.ai.hardAutomataVersion
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -129,7 +129,7 @@ class GameService(
                 )
                 .copy(
                     name = name,
-                    bots = botSeats(players.drop(names.size)),
+                    bots = botSeats(players.drop(names.size), players.size),
                     botRunner =
                         BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
                             bots.isNotEmpty()
@@ -193,7 +193,7 @@ class GameService(
                 .copy(
                     name = name,
                     memberships = seats.associate { (seat, account) -> seat to account.id.value },
-                    bots = botSeats(header.players.drop(players.size)),
+                    bots = botSeats(header.players.drop(players.size), header.players.size),
                     botRunner =
                         BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
                             bots.isNotEmpty()
@@ -813,12 +813,12 @@ class GameService(
     internal fun authenticate(stored: StoredGame, access: GameAccess): PlayerId =
         viewer(stored, access) ?: throw ServiceFailure(403, "GAME_MEMBERSHIP_REQUIRED")
 
-    private fun botSeats(players: List<Player>): Map<PlayerId, AutomatedPlayer> =
+    private fun botSeats(players: List<Player>, playerCount: Int): Map<PlayerId, AutomatedPlayer> =
         players.associate { player ->
             player.id to
                 AutomatedPlayer(
                     BotDifficulty.HARD,
-                    HARD_AUTOMATA_VERSION,
+                    hardAutomataVersion(playerCount),
                     credentialsRandom.nextInt(),
                 )
         }

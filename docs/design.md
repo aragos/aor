@@ -32,8 +32,10 @@ retries must not generate replacement outcomes. `PostgresDatabase.kt` and [Flywa
 own schema evolution: never edit applied migrations or use schema changes as game-engine upgrades.
 
 Warm SQL state reuse checks generation under the row lock and publishes only after its transaction
-commits; enclosing transactions bypass the cache. Restart/eviction replays and validates. Shared
-immutable histories contain public entry-time audit facts; private history is projected per reader.
+commits; enclosing transactions bypass the cache. Restart/eviction replays and validates. Ordinary
+SQL writes validate new revisions against the verified prefix and encode row metadata separately
+from the revision deltas. Shared immutable histories contain public entry-time audit facts; private
+history is projected per reader.
 Bounded replay checkpoints discard superseded suffixes and fall back to full replay after eviction.
 Static shipping adjacency is keyed by exact map/count; advances, ownership and capacity stay live.
 
@@ -126,7 +128,9 @@ decisions. Each new seat records its versioned policy in the game document.
 The [browser runner](../web/src/ai/botRunner.ts) runs decisions in a worker while the creator
 has the game open. The server supplies one automated seat's own observation, public information
 and authoritative quotes. The worker loads the recorded policy and chooses a canonical command.
-The server validates and records it, supplies actual randomness, and never runs model inference.
+The server validates and records it and supplies actual randomness. Each command response can
+carry the next automated decision. During consecutive moves the runner limits full table refreshes
+to once per second and refreshes immediately when it reaches a human decision, pauses or finishes.
 Writes atomically check lease epoch, revision, decision and private-submission version. UUID/hash
 receipts reconcile retries. Sealed amounts stay private from the other humans until ordinary reveal.
 The creator can inspect the automated seats' inputs and alter their commands.
@@ -149,8 +153,9 @@ action and holds those outcomes. Resume appends the outcomes in a new authority 
 keeps expansion bonus draws and analogous next-phase draws or rolls out of Activity until resume.
 
 [The worker](../web/src/ai/botWorker.ts) selects one hashed, immutable checkpoint model by
-policy version and player count. New three-, four- and five-player tables use their qualified November 22 expansion checkpoints.
-Six-player tables use the November 21 market and initiative settings. Saved seats select their recorded
+policy version and player count. New four- and five-player tables use the leader-timing
+checkpoints. Three-player tables use the November 22 expansion checkpoint and six-player tables
+use the November 21 market and initiative settings. Saved seats select their recorded
 controller and continue receiving initiative and finish quotes. Each worker downloads one
 model per applicable version and player count. HTTP caching reuses each immutable asset URL.
 Startup, setup, human-only games and read-only visits do not initialize the worker or fetch the
