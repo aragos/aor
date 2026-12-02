@@ -172,6 +172,7 @@ export interface BotJob {
     seat: string; difficulty: BotDifficulty; seed: number; decisionId: string;
     submissionVersion: string | null; observation: unknown;
     policyVersion?: string; initiative?: unknown; finish?: unknown;
+    commandResponses?: Record<string, string> | null;
 }
 export interface BotWork {
     revision: number; epoch: number; leaseUntil: number; paused: boolean;

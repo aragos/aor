@@ -156,9 +156,10 @@ action and holds those outcomes. Resume appends the outcomes in a new authority 
 keeps expansion bonus draws and analogous next-phase draws or rolls out of Activity until resume.
 
 [The worker](../web/src/ai/botWorker.ts) selects one hashed, immutable checkpoint model by
-policy version and player count. New four- and five-player tables use the leader-timing
-checkpoints. Three-player tables use the November 22 expansion checkpoint and six-player tables
-use the December 1 expansion checkpoint. Saved seats select their recorded
+policy version and player count. New three-player Hard seats use the qualified Genoa opening.
+New four-player Hard seats use the qualified paid Patronage guard and combined attack targeting.
+Five-player tables use the leader-timing checkpoint and six-player tables use the December 1
+expansion checkpoint. Saved seats select their recorded
 controller and continue receiving initiative and finish quotes. Each worker downloads one
 model per applicable version and player count. HTTP caching reuses each immutable asset URL.
 Startup, setup, human-only games and read-only visits do not initialize the worker or fetch the

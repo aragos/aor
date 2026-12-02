@@ -30,7 +30,7 @@ export function createBotWorkerClient() {
             const message = (event: MessageEvent<{id: string; command?: string; error?: string}>) => {
                 if (event.data.id !== id) return;
                 if (event.data.error || !event.data.command) {fail(); return;}
-                clean(); resolve(event.data.command);
+                clean(); resolve(job.commandResponses?.[event.data.command] ?? event.data.command);
             };
             const timer = setTimeout(fail, 10000);
             rejectPending = reason => {clean(); reject(reason);};

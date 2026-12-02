@@ -2,6 +2,7 @@ const originalVersion = 'aor-hard-2026-11-20-1';
 const marketVersion = 'aor-hard-2026-11-21-1';
 const expansionVersion = 'aor-hard-2026-11-22-1';
 const transferVersion = 'aor-hard-2026-11-22-2';
+const qualifiedVersion = 'aor-hard-2026-12-02-1';
 const timingVersion = 'aor-hard-2026-11-30-1';
 const sixPlayerExpansionVersion = 'aor-hard-2026-12-01-1';
 const threePlayer = {
@@ -49,6 +50,10 @@ const sixPlayerExpansion = {
 
 /** Stored seat identity and table size determine both controller behavior and immutable model. */
 export function hardCheckpoint(version: string, playerCount: number) {
+    if (version === qualifiedVersion) {
+        if (playerCount === 3) return {...threePlayerExpansion, market: true};
+        if (playerCount === 4) return fourPlayerTiming;
+    }
     if (version === timingVersion) {
         if (playerCount === 4) return fourPlayerTiming;
         if (playerCount === 5) return fivePlayerTiming;

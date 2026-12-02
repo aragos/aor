@@ -266,7 +266,8 @@ try {
     await page.wait(`document.querySelector('.bot-controls').textContent.includes('ended')`, 'terminal automation status');
     assert.equal(await page.evaluate(`document.querySelector('.bot-controls button') === null`), true, 'Closed games expose no automation mutation');
     for (const [count, version] of [
-        [4, 'aor-hard-2026-11-30-1'],
+        [3, 'aor-hard-2026-12-02-1'],
+        [4, 'aor-hard-2026-12-02-1'],
         [5, 'aor-hard-2026-11-30-1'],
         [6, 'aor-hard-2026-12-01-1'],
     ]) {
