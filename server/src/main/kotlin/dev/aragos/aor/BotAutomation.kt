@@ -5,6 +5,8 @@ import dev.aragos.aor.ai.BotObservation
 import dev.aragos.aor.ai.BotObservations
 import dev.aragos.aor.ai.PhaseInitiativeInput
 import dev.aragos.aor.ai.PhaseInitiativePolicy
+import dev.aragos.aor.ai.QUALIFIED_OPENING_AND_PATRONAGE_VERSION
+import dev.aragos.aor.ai.QualifiedHardPolicy
 import dev.aragos.aor.ai.hardCheckpointVersions
 import java.security.MessageDigest
 import java.util.UUID
@@ -120,6 +122,7 @@ data class BotDecisionWork(
     val policyVersion: String,
     val initiative: PhaseInitiativeInput? = null,
     val finish: FinalAdvanceOffer? = null,
+    val commandResponses: Map<String, String>? = null,
 )
 
 /** Creator-only work. Each observation belongs only to its acting automated seat. */
@@ -485,7 +488,37 @@ internal object BotAutomation {
                             }
                         val decision = decisionId(game, seat)
                         val state = game.state()
-                        val observation = BotObservations.from(state, seat)
+                        val baseline = BotObservations.from(state, seat)
+                        val qualified = bot.policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION
+                        val observation =
+                            when {
+                                qualified &&
+                                    state.header.players.size == 3 &&
+                                    baseline.decision == "buy-tokens" ->
+                                    QualifiedHardPolicy.genoaOpening(
+                                        baseline,
+                                        state.viewForDecision(seat),
+                                    )
+                                qualified &&
+                                    state.header.players.size == 4 &&
+                                    baseline.decision == "purchase-advances" ->
+                                    QualifiedHardPolicy.patronage(
+                                        baseline,
+                                        state.viewForDecision(seat),
+                                    )
+                                else -> baseline
+                            }
+                        val commandResponses =
+                            if (
+                                qualified &&
+                                    state.header.players.size == 4 &&
+                                    baseline.decision == "expand"
+                            ) {
+                                QualifiedHardPolicy.attackResponses(
+                                    baseline,
+                                    state.viewForDecision(seat),
+                                )
+                            } else null
                         val checkpoint = bot.policyVersion in hardCheckpointVersions
                         val initiative =
                             if (checkpoint && observation.decision == "buy-tokens") {
@@ -505,6 +538,7 @@ internal object BotAutomation {
                             policyVersion = bot.policyVersion,
                             initiative = initiative,
                             finish = finish,
+                            commandResponses = commandResponses?.takeIf { it.isNotEmpty() },
                         )
                     },
             operationReceipts = runner.receipts.map(BotOperationReceipt::operationId),
