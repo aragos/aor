@@ -5,7 +5,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
-import dev.aragos.aor.ai.HARD_AUTOMATA_VERSION
+import dev.aragos.aor.ai.MARKET_BID_VERSION
 import java.time.Clock
 import java.util.UUID
 
@@ -83,7 +83,7 @@ data class PublicApplicationConfig(
     val authMode: String,
     val firebase: Map<String, String>?,
     val pollIntervalMs: Int,
-    val automataVersion: String = HARD_AUTOMATA_VERSION,
+    val automataVersion: String = MARKET_BID_VERSION,
 )
 
 /** Application authorization uses verified UIDs; player-facing names never grant access. */

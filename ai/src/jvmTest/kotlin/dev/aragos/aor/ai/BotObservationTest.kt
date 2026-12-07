@@ -17,11 +17,13 @@ import dev.aragos.aor.CardTurnEffects
 import dev.aragos.aor.Entry
 import dev.aragos.aor.Epoch
 import dev.aragos.aor.EventId
+import dev.aragos.aor.ExpansionForecastView
 import dev.aragos.aor.GameHeader
 import dev.aragos.aor.GameState
 import dev.aragos.aor.HandCard
 import dev.aragos.aor.LeaderId
 import dev.aragos.aor.MarkerPlacementAftermath
+import dev.aragos.aor.PeacefulExpansionProspectView
 import dev.aragos.aor.Player
 import dev.aragos.aor.PlayerAdvances
 import dev.aragos.aor.PlayerId
@@ -108,6 +110,41 @@ class BotObservationTest {
                 "buy-tokens 10000",
             )
         assertCandidatesLegal(state, observation)
+    }
+
+    @Test
+    fun marketBidKeepsTheCheapestOfferedBidThatFundsTheSameMarket() {
+        val state = fixture().copy(stage = Stage.TOKEN_PURCHASE)
+        val view =
+            state
+                .viewForDecision(p1)
+                .copy(
+                    expansionForecast =
+                        ExpansionForecastView(
+                            peacefulMarkets =
+                                listOf(
+                                    PeacefulExpansionProspectView(
+                                        destination = ProvinceId("rome"),
+                                        requiredTokens = 2,
+                                        shipping = false,
+                                        usesOverseasSlot = false,
+                                    )
+                                ),
+                            overseasSlots = 0,
+                        )
+                )
+        val observation = BotObservations.from(state, p1)
+        val restricted =
+            observation.copy(
+                candidates =
+                    observation.candidates.filter {
+                        it.command in setOf("buy-tokens 8", "buy-tokens 10")
+                    }
+            )
+
+        val responses = MarketBidPolicy.responses(restricted, view)
+
+        assertThat(responses).containsExactly("buy-tokens 10", "buy-tokens 8")
     }
 
     @Test

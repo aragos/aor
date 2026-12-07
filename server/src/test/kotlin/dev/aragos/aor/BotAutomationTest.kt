@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import com.google.common.truth.Truth.assertThat
 import dev.aragos.aor.ai.BOT_POLICY_VERSION
 import dev.aragos.aor.ai.BotDifficulty
+import dev.aragos.aor.ai.MARKET_BID_VERSION
+import dev.aragos.aor.ai.MarketBidPolicy
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -54,6 +56,90 @@ class BotAutomationTest(private val postgres: Boolean) {
     @Test
     fun storedNovember22TransferSeatCanResumeAndSubmitItsSealedBid() =
         resumeStoredCheckpoint("aor-hard-2026-11-22-2")
+
+    @Test
+    fun fourPlayerMarketBidJobUsesTheActingSeatsLegalTokenQuotes() =
+        AutomationFixture(
+                postgres,
+                bots = 3,
+                rules = RuleOptions(map = MapRule.EUROPEAN),
+                version = null,
+            )
+            .use { fixture ->
+                fixture.prepareTokenPurchase()
+                val job = fixture.claim().observations.single()
+                val state = fixture.service.store.read(fixture.game.gameId).state()
+                val expected =
+                    MarketBidPolicy.responses(job.observation, state.viewForDecision(job.seat))
+
+                assertThat(job.policyVersion).isEqualTo(MARKET_BID_VERSION)
+                assertThat(expected).isNotEmpty()
+                assertThat(job.commandResponses).isEqualTo(expected)
+            }
+
+    @Test
+    fun marketBidControllerUsesItsCheckpointWhenTheEffectiveSetupIsOutsideQualification() =
+        AutomationFixture(
+                postgres,
+                bots = 3,
+                rules = RuleOptions(deckModification = true),
+                version = MARKET_BID_VERSION,
+            )
+            .use { fixture ->
+                fixture.prepareTokenPurchase()
+                val job = fixture.claim().observations.single()
+                val state = fixture.service.store.read(fixture.game.gameId).state()
+
+                assertThat(
+                        MarketBidPolicy.responses(job.observation, state.viewForDecision(job.seat))
+                    )
+                    .isNotEmpty()
+                assertThat(job.commandResponses).isNull()
+            }
+
+    @Test
+    fun savedFourPlayerCheckpointContinuesItsPartiallySubmittedTokenPurchase() =
+        AutomationFixture(postgres, bots = 3, version = "aor-hard-2026-12-02-1").use { fixture ->
+            fixture.prepareTokenPurchase()
+            fixture.humanCommand("buy-tokens 5")
+            val claimed = fixture.claim()
+            val restarted = fixture.reopened()
+            val work =
+                BotAutomation.read(
+                    restarted,
+                    fixture.game.gameId,
+                    fixture.access(),
+                    fixture.runnerId,
+                    claimed.epoch,
+                    now = 1100,
+                )
+            val job = work.observations.single()
+
+            BotAutomation.submit(
+                restarted,
+                fixture.game.gameId,
+                fixture.access(),
+                fixture.runnerId,
+                work.epoch,
+                work.revision,
+                job.submissionVersion,
+                job.seat,
+                job.decisionId,
+                "buy-tokens 4",
+                UUID.randomUUID().toString(),
+                now = 1200,
+            )
+
+            val continued = restarted.store.read(fixture.game.gameId)
+            assertThat(job).isEqualTo(claimed.observations.single())
+            assertThat(job.observation.decision).isEqualTo("buy-tokens")
+            assertThat(job.commandResponses).isNull()
+            assertThat(job.policyVersion).isEqualTo("aor-hard-2026-12-02-1")
+            assertThat(continued.bots.values.map(AutomatedPlayer::policyVersion).distinct())
+                .containsExactly(job.policyVersion)
+            assertThat(continued.pendingBids).containsExactly(PlayerId("p1"), 5, job.seat, 4)
+            assertThat(continued.revision).isEqualTo(work.revision)
+        }
 
     private fun resumeStoredCheckpoint(version: String) {
         AutomationFixture(postgres, version = version).use { fixture ->
@@ -905,7 +991,8 @@ private class AutomationFixture(
     bots: Int = 2,
     pauseAfterPhase: Boolean = false,
     policy: UndoPolicy = UndoPolicy.LINEAR_GAME,
-    version: String = BOT_POLICY_VERSION,
+    version: String? = BOT_POLICY_VERSION,
+    rules: RuleOptions = RuleOptions(),
 ) : AutoCloseable {
     private val directory = Files.createTempDirectory("aor-bot-test-")
     private val database = if (postgres) PostgresFixture() else null
@@ -913,6 +1000,7 @@ private class AutomationFixture(
     private val legacyCreation =
         object : ManagedGameStore by storage {
             override fun create(game: StoredGame) {
+                if (version == null) return storage.create(game)
                 val legacy =
                     game.bots.entries
                         .mapIndexed { index, (seat, bot) ->
@@ -933,6 +1021,7 @@ private class AutomationFixture(
     val game =
         service.create(
             names = List(humans) { "Human ${it + 1}" },
+            rules = rules,
             bots =
                 List(bots) { index ->
                     AutomatedPlayerRequest("Automated ${index + 1}")

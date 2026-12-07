@@ -3,6 +3,8 @@ package dev.aragos.aor
 import dev.aragos.aor.ai.BotDifficulty
 import dev.aragos.aor.ai.BotObservation
 import dev.aragos.aor.ai.BotObservations
+import dev.aragos.aor.ai.MARKET_BID_VERSION
+import dev.aragos.aor.ai.MarketBidPolicy
 import dev.aragos.aor.ai.PhaseInitiativeInput
 import dev.aragos.aor.ai.PhaseInitiativePolicy
 import dev.aragos.aor.ai.QUALIFIED_OPENING_AND_PATRONAGE_VERSION
@@ -422,7 +424,7 @@ internal object BotAutomation {
                     throw ServiceFailure(409, "STALE_REVISION")
                 val closed = GameAbandonment.abandonForChaos(current)
                 if (closed !== current) return@update closed
-                if (seat !in current.bots || seat !in readySeats(current)) {
+                if (seat !in current.bots || seat !in readyChoices(current)) {
                     throw ServiceFailure(409, "BOT_DECISION_CHANGED")
                 }
                 if (decisionId != decisionId(current, seat)) {
@@ -471,25 +473,36 @@ internal object BotAutomation {
     private fun work(game: StoredGame, now: Long): BotWork {
         val runner = requireRunner(game)
         val paused = runner.paused || !active(game)
-        val seats = if (!paused && runner.leaseUntil > now) readySeats(game) else emptyList()
+        val choices = if (!paused && runner.leaseUntil > now) readyChoices(game) else emptyMap()
         return BotWork(
             revision = game.revision,
             epoch = runner.epoch,
             leaseUntil = runner.leaseUntil,
             paused = paused,
             observations =
-                seats
-                    .filter { it in game.bots }
+                choices.entries
+                    .filter { it.key in game.bots }
                     .take(1)
-                    .map { seat ->
+                    .map { (seat, choice) ->
                         val bot =
                             checkNotNull(game.bots[seat]) {
                                 "A ready automated seat requires its controller."
                             }
                         val decision = decisionId(game, seat)
                         val state = game.state()
-                        val baseline = BotObservations.from(state, seat)
-                        val qualified = bot.policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION
+                        val view = state.viewForDecision(seat)
+                        val baseline =
+                            BotObservations.from(
+                                view,
+                                state.legalChoices(seat),
+                                seat,
+                                choice,
+                                state.header.rulesVersion,
+                            )
+                        val marketBids = bot.policyVersion == MARKET_BID_VERSION
+                        val qualified =
+                            bot.policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION ||
+                                marketBids
                         val observation =
                             when {
                                 qualified &&
@@ -497,36 +510,43 @@ internal object BotAutomation {
                                     baseline.decision == "buy-tokens" ->
                                     QualifiedHardPolicy.genoaOpening(
                                         baseline,
-                                        state.viewForDecision(seat),
+                                        view,
                                     )
                                 qualified &&
                                     state.header.players.size == 4 &&
                                     baseline.decision == "purchase-advances" ->
                                     QualifiedHardPolicy.patronage(
                                         baseline,
-                                        state.viewForDecision(seat),
+                                        view,
                                     )
                                 else -> baseline
                             }
                         val commandResponses =
-                            if (
+                            when {
+                                marketBids &&
+                                    baseline.decision == "buy-tokens" &&
+                                    MarketBidQualification.includes(state) ->
+                                    MarketBidPolicy.responses(
+                                        observation,
+                                        view,
+                                    )
                                 qualified &&
                                     state.header.players.size == 4 &&
-                                    baseline.decision == "expand"
-                            ) {
-                                QualifiedHardPolicy.attackResponses(
-                                    baseline,
-                                    state.viewForDecision(seat),
-                                )
-                            } else null
+                                    baseline.decision == "expand" ->
+                                    QualifiedHardPolicy.attackResponses(
+                                        baseline,
+                                        view,
+                                    )
+                                else -> null
+                            }
                         val checkpoint = bot.policyVersion in hardCheckpointVersions
                         val initiative =
                             if (checkpoint && observation.decision == "buy-tokens") {
-                                PhaseInitiativePolicy.project(state.viewForDecision(seat), seat)
+                                PhaseInitiativePolicy.project(view, seat)
                             } else null
                         val finish =
                             if (checkpoint && observation.decision == "purchase-advances") {
-                                FinalAdvancePlan.quote(state, state.viewForDecision(seat), seat)
+                                FinalAdvancePlan.quote(state, view, seat)
                             } else null
                         BotDecisionWork(
                             seat = seat,
@@ -545,11 +565,12 @@ internal object BotAutomation {
         )
     }
 
-    private fun readySeats(game: StoredGame): List<PlayerId> =
+    private fun readyChoices(game: StoredGame): Map<PlayerId, String> =
         when (val prompt = game.state().prompts().singleOrNull()) {
-            is Prompt.SinglePlayer -> listOf(prompt.player)
-            is Prompt.MultiPlayer -> prompt.players.filterNot { it in game.pendingBids }
-            else -> emptyList()
+            is Prompt.SinglePlayer -> mapOf(prompt.player to prompt.choice)
+            is Prompt.MultiPlayer ->
+                prompt.players.filterNot { it in game.pendingBids }.associateWith { prompt.choice }
+            else -> emptyMap()
         }
 
     private fun decisionId(game: StoredGame, seat: PlayerId): String =

@@ -15,11 +15,14 @@ const val BOT_POLICY_VERSION = "aor-policy-1"
 /** Controller identity stored with each seat using the evaluated browser checkpoint. */
 const val HARD_AUTOMATA_VERSION = "aor-hard-2026-11-30-1"
 
+/** Stored seat version for the qualified token-purchase response to its predecessor's bid. */
+const val MARKET_BID_VERSION = "aor-hard-2026-12-07-1"
+
 const val QUALIFIED_OPENING_AND_PATRONAGE_VERSION = "aor-hard-2026-12-02-1"
 
 private const val SIX_PLAYER_EXPANSION_VERSION = "aor-hard-2026-12-01-1"
 
-/** New tables use the latest controller qualified for their total seat count. */
+/** Count-specific incumbent used wherever a newer setup-specific policy is unavailable. */
 fun hardAutomataVersion(playerCount: Int): String =
     when (playerCount) {
         3,
@@ -39,6 +42,7 @@ val hardCheckpointVersions: Set<String> =
         HARD_AUTOMATA_VERSION,
         SIX_PLAYER_EXPANSION_VERSION,
         QUALIFIED_OPENING_AND_PATRONAGE_VERSION,
+        MARKET_BID_VERSION,
     )
 
 /** Controller strength is independent of the rules and the engine's player identity. */

@@ -1,0 +1,281 @@
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.aragos.aor.*;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.stream.IntStream;
+
+/** Offline referee. Each input line produces exactly one terminal-game receipt. */
+public final class CampaignArena {
+    static final ObjectMapper JSON = JsonKt.getJson();
+    private final List<Player> players;
+    private final GameHeader header;
+    private final ReleasedHard policy;
+    private final int count;
+
+    public CampaignArena(int count, Path assets) throws Exception {
+        this.count = count;
+        this.policy = new ReleasedHard(count, assets);
+        players = IntStream.rangeClosed(1, count)
+            .mapToObj(i -> new Player(new PlayerId("p" + i), "Seat " + i)).toList();
+        header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1);
+    }
+
+    public interface Controller {
+        String choose(int seat, ReleasedHard.Decision decision, String baseline);
+    }
+
+    /** The history digest covers UTF-8 canonical actions and actual chance entries, LF-terminated. */
+    private final class History {
+        final boolean trace;
+        final MessageDigest digest;
+        final List<String> entries = new ArrayList<>();
+        GameState state = TextCodecKt.replay(header, List.of());
+
+        History(boolean trace) throws Exception {
+            this.trace = trace;
+            this.digest = MessageDigest.getInstance("SHA-256");
+        }
+
+        void apply(Entry entry) {
+            state = state.step(entry);
+            String text = entry.toText();
+            digest.update(text.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) '\n');
+            if (trace) entries.add(text);
+        }
+
+        String prefix() throws CloneNotSupportedException {
+            return HexFormat.of().formatHex(((MessageDigest) digest.clone()).digest());
+        }
+
+        // Mirrors GameDriver.resolveOutcomes, including uniform random hand selection on trades.
+        void resolve(Random random) {
+            while (state.prompts().stream().findFirst().orElse(null) instanceof Prompt.System p) {
+                apply(switch (p.getNeed()) {
+                    case SystemNeed.Shuffle need -> new Entry.Shuffle(shuffle(need.getCards(), random));
+                    case SystemNeed.Draw need -> new GameOutcome.Draw(need.getPlayer(), need.getReference(), need.getCard());
+                    case SystemNeed.GameRoll need -> new GameOutcome.Roll(need.getKind(),
+                        IntStream.range(0, need.getDiceCount()).mapToObj(i -> new DieRoll(1 + random.nextInt(6))).toList(),
+                        need.getPlayers());
+                    case SystemNeed.Trade need -> new GameOutcome.Trade(need.getOwner(), need.getRecipient(),
+                        shuffle(state.playerState(need.getOwner()).getHand().stream().map(HandCard::getReference).toList(),
+                            random).getFirst());
+                });
+            }
+        }
+    }
+
+    private static <T> List<T> shuffle(List<T> items, Random random) {
+        var copy = new ArrayList<>(items);
+        Collections.shuffle(copy, random);
+        return copy;
+    }
+
+    private static boolean flag(JsonNode request, String key) {
+        var value = request.required(key);
+        if (!value.isBoolean()) throw new IllegalArgumentException(key + " must be boolean");
+        return value.booleanValue();
+    }
+
+    public Map<String, Object> play(JsonNode request) throws Exception {
+        return play(request, null);
+    }
+
+    public Map<String, Object> play(JsonNode request, Controller controller) throws Exception {
+        var seedNode = request.required("seed");
+        var seatNode = request.required("seat");
+        if (!seedNode.isIntegralNumber() || !seedNode.canConvertToLong() || !seatNode.isInt())
+            throw new IllegalArgumentException("A game requires an integer seed and seat.");
+        long seed = seedNode.longValue();
+        int focal = seatNode.intValue();
+        if (focal < 0 || focal >= count || count != request.required("count").intValue())
+            throw new IllegalArgumentException("Focal seat and table size must agree with the arena.");
+        boolean drawThree = flag(request, "drawThree");
+        boolean deck = flag(request, "deckModification");
+        boolean discard = flag(request, "immediateMasterArtDiscard");
+        boolean trace = request.path("trace").asBoolean(false);
+        MapRule map = MapRule.valueOf(request.required("map").asText().toUpperCase(Locale.ROOT));
+        var initial = Arrays.stream(InitialCardRule.values())
+            .filter(rule -> rule.getCommandValue().equals(request.required("initialCard").asText())).findFirst().orElseThrow();
+        if (!request.path("rebuiltMarkerBonus").asText("exclude").equals("exclude"))
+            throw new IllegalArgumentException("The released public command language fixes rebuilt-marker bonus at exclude.");
+        var options = new RuleOptions(deck, initial, discard, map, drawThree);
+        if (!options.supportsInitialDeal(count)) throw new IllegalArgumentException("Unsupported opening deal.");
+        var plans = new FourPlayerPlan[count];
+        var adopters = request.required("adopters");
+        if (!adopters.isArray()) throw new IllegalArgumentException("adopters must be a seat array");
+        for (var adopter : adopters) {
+            int i = adopter.asInt(-1);
+            if (!adopter.isInt() || i < 0 || i >= count || plans[i] != null)
+                throw new IllegalArgumentException("Each adopter must name a unique zero-based seat.");
+            plans[i] = new FourPlayerPlan("bold", true, false);
+        }
+        var random = new Random(seed);
+        var history = new History(trace);
+        for (var option : options.configurationCommands())
+            history.apply(TextCodec.INSTANCE.parseAction(option.toText(), history.state, header.getCreatorId()));
+        if (!history.state.getRules().equals(options) || history.state.getRebuiltMarkerBonus() != RebuiltMarkerBonus.EXCLUDE)
+            throw new IllegalStateException("Effective setup differs from request");
+        history.apply(TextCodec.INSTANCE.parseAction("start", history.state, header.getCreatorId()));
+        history.resolve(random);
+
+        String initialDealDigest = history.prefix();
+        String capitalSetupDigest = null;
+        List<String> firstTurnOrder = List.of();
+        int[] bidOpportunities = new int[count];
+        int[] changedBids = new int[count];
+        Map<String,Object> firstChange = null;
+        var batches = new ArrayList<Map<String,Object>>();
+        int step = 0;
+        while (history.state.getStage() != Stage.FINISHED) {
+            if (step >= 12000) throw new IllegalStateException("Game failed to finish within 12000 decisions");
+            GameState state = history.state;
+            if (firstTurnOrder.isEmpty() && state.getTurnNumber() != null && !state.getTurnOrder().isEmpty())
+                firstTurnOrder = state.getTurnOrder().stream().map(PlayerId::getValue).toList();
+            var prompt = state.prompts().getFirst();
+            List<PlayerId> actors = switch (prompt) {
+                case Prompt.SinglePlayer p -> List.of(p.getPlayer());
+                case Prompt.MultiPlayer p -> p.getPlayers();
+                default -> throw new IllegalStateException("Encountered unresolved authority prompt");
+            };
+            var actions = new ArrayList<Entry.Action>();
+            var moves = new ArrayList<Map<String,Object>>();
+            String decision = null;
+            for (var actor : actors) {
+                int seat = state.getPlayerIds().indexOf(actor);
+                int choiceSeed = (int)(seed ^ seed >>> 32) ^ (step * 65537 + seat * 8191);
+                var work = policy.decide(state, actor, choiceSeed);
+                decision = work.observation().getDecision();
+                String hard = work.command();
+                String chosen = hard;
+                if (decision.equals("buy-tokens")) {
+                    if (capitalSetupDigest == null) capitalSetupDigest = history.prefix();
+                    bidOpportunities[seat]++;
+                    if (plans[seat] != null) chosen = plans[seat].choose(work.view(), work.observation(), hard);
+                }
+                if (controller != null) chosen = controller.choose(seat, work, chosen);
+                if (!chosen.equals(hard)) {
+                    if (decision.equals("buy-tokens")) changedBids[seat]++;
+                    if (firstChange == null) firstChange = Map.of("step", step, "seat", seat, "decision", decision,
+                        "preDigest", history.prefix(), "baseline", hard, "selected", chosen);
+                }
+                // Verify canonical commands against the same pre-batch state for all sealed actors.
+                var action = TextCodec.INSTANCE.parseAction(chosen, state, actor);
+                if (!action.getCommand().toText().equals(chosen))
+                    throw new IllegalStateException("Policy returned a noncanonical command: " + chosen);
+                actions.add(action);
+                if (trace) moves.add(Map.of("seat",seat,"hard",hard,"selected",chosen));
+            }
+            if (trace) {
+                var batch = new LinkedHashMap<String,Object>();
+                batch.put("step", step);
+                batch.put("turn", state.getTurnNumber());
+                batch.put("decision", decision);
+                batch.put("preDigest", history.prefix());
+                batch.put("moves", moves);
+                batches.add(batch);
+            }
+            for (var action : actions) history.apply(action);
+            step += actions.size();
+            history.resolve(random);
+        }
+
+        var scores = ScoreView.Companion.from(history.state);
+        var winners = IntStream.range(0, count).filter(i -> scores.get(i).getWinner()).boxed().toList();
+        var score = scores.get(focal).getTotal();
+        var opponent = scores.stream().filter(s -> !s.getPlayer().equals(players.get(focal).getId()))
+            .map(ScoreView::getTotal).filter(Objects::nonNull).max(Integer::compareTo);
+        var result = new LinkedHashMap<String,Object>();
+        result.put("seed", seed);
+        result.put("seat", focal);
+        result.put("map", map.getCommandValue());
+        result.put("drawThree", drawThree);
+        result.put("count", count);
+        result.put("deckModification", deck);
+        result.put("initialCard", initial.getCommandValue());
+        result.put("immediateMasterArtDiscard", discard);
+        result.put("rebuiltMarkerBonus", history.state.getRebuiltMarkerBonus().getCommandValue());
+        result.put("seatIds", players.stream().map(p -> p.getId().getValue()).toList());
+        result.put("capitals", players.stream().map(p -> history.state.playerState(p.getId()).getCapital()).toList());
+        result.put("capitalOrder", history.state.getCapitalOrder().stream().map(PlayerId::getValue).toList());
+        result.put("firstTurnOrder", firstTurnOrder);
+        result.put("initialDealDigest", initialDealDigest);
+        result.put("capitalSetupDigest", capitalSetupDigest);
+        verifyPhysicalInventory(history.state);
+        result.put("physicalInventoryVerified", true);
+        result.put("adopters", adopters);
+        result.put("stage", history.state.getStage().name());
+        result.put("trace", trace);
+        result.put("firstChange", firstChange);
+        result.put("policyVersion", ReleasedHard.model(count).version());
+        result.put("winShare", winners.contains(focal) ? 1.0 / winners.size() : 0.0);
+        result.put("score", score);
+        result.put("scores", scores.stream().map(ScoreView::getTotal).toList());
+        result.put("winners", winners);
+        result.put("margin", score != null && opponent.isPresent() ? score - opponent.get() : null);
+        result.put("steps", step);
+        result.put("turns", history.state.getTurnNumber());
+        result.put("bidOpportunities", bidOpportunities);
+        result.put("changedBids", changedBids);
+        result.put("commandDigest", history.prefix());
+        if (trace) {
+            if (!TextCodecKt.replay(header,history.entries).equals(history.state))
+                throw new IllegalStateException("Canonical replay did not reproduce the terminal state");
+            result.put("batches", batches);
+            result.put("replay", history.entries);
+            result.put("replayVerified", true);
+        }
+        return result;
+    }
+
+    /** Account for cards still assigned to future epochs and square tokens on boards, mats and in pools. */
+    private static void verifyPhysicalInventory(GameState state) {
+        var locations = new ArrayList<String>(state.getDeck());
+        locations.addAll(state.getDeckHistory().getDiscarded());
+        locations.addAll(state.getDeckHistory().getRemoved());
+        for (var owner : state.getPlayers().values()) {
+            var id = owner.getPlayer().getId();
+            if (owner.getStockTokens() + owner.getPoolTokens() + state.getBoard().tokenCount(id) != 36)
+                throw new IllegalStateException("Terminal token inventory differs for " + id);
+            for (var card : owner.getHand()) locations.add(card.getDefinition().getId());
+        }
+        for (var epoch : Epoch.values()) if (epoch.ordinal() > state.getCurrentEpoch().ordinal())
+            locations.addAll(state.getRules().cardsForEpoch(epoch));
+        var catalog = CardData.INSTANCE.getAll();
+        if (locations.size() != catalog.size()
+            || !new HashSet<>(locations).equals(new HashSet<>(catalog.stream().map(CardDefinition::getId).toList())))
+            throw new IllegalStateException("Terminal physical card inventory differs from catalog.");
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args[0].equals("inventory")) {
+            for (int count = 3; count <= 6; count++)
+                for (var map : MapRule.values()) for (boolean draw : List.of(false, true))
+                    for (boolean deck : List.of(false, true)) for (var initial : InitialCardRule.values())
+                        for (boolean discard : List.of(false, true)) {
+                            var rules = new RuleOptions(deck, initial, discard, map, draw);
+                            for (var option : rules.configurationCommands())
+                                if (!TextCodec.INSTANCE.parseCommand(option.toText()).equals(option))
+                                    throw new IllegalStateException("Setup command does not round-trip: " + option);
+                            System.out.println(JSON.writeValueAsString(Map.of("count", count, "map", map.getCommandValue(),
+                                "drawThree", draw, "deckModification", deck, "initialCard", initial.getCommandValue(),
+                                "immediateMasterArtDiscard", discard, "rebuiltMarkerBonus", "exclude",
+                                "supported", rules.supportsInitialDeal(count))));
+                        }
+            return;
+        }
+        var arenas = new HashMap<Integer,CampaignArena>();
+        var reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        for (String line; (line = reader.readLine()) != null;) {
+            var request = JSON.readTree(line);
+            int count = request.required("count").intValue();
+            if (!arenas.containsKey(count)) arenas.put(count, new CampaignArena(count, Path.of(args[0])));
+            System.out.println(JSON.writeValueAsString(arenas.get(count).play(request)));
+        }
+    }
+}

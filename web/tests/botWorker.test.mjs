@@ -33,6 +33,17 @@ test('worker receives only policy input and never authentication or transport re
     assert.equal(await result, 'choose-capital genoa');
 });
 
+test('the pinned decision response applies once to the completed token choice', async context => {
+    const {client, workers} = fixture(context);
+    const result = client.think({...job, commandResponses: {
+        'buy-tokens 30': 'buy-tokens 24',
+        'buy-tokens 24': 'buy-tokens 12',
+    }}, new AbortController().signal);
+    workers[0].answer('buy-tokens 30');
+
+    assert.equal(await result, 'buy-tokens 24');
+});
+
 test('canceling a decision terminates synchronous work and discards its later answer', async context => {
     const {client, workers} = fixture(context);
     const signal = new AbortController();
@@ -127,4 +138,25 @@ test('the six-player expansion version selects its qualified asset only for six 
     assert.equal(model.market, true);
     assert.notEqual(model.sha256, hardCheckpoint(transfer, 6).sha256);
     for (const count of [3, 4, 5]) assert.throws(() => hardCheckpoint(version, count));
+});
+
+test('market bidding reuses the pinned predecessor checkpoint for each supported count', async () => {
+    const version = 'aor-hard-2026-12-07-1';
+    const table = new URL('../../server/src/main/resources/automata/market-bids-2026-12-07.json', import.meta.url);
+    const supported = new Set(JSON.parse(await readFile(table, 'utf8')).map(setup => setup.count));
+    for (const [count, incumbent] of [
+        [3, 'aor-hard-2026-12-02-1'],
+        [4, 'aor-hard-2026-12-02-1'],
+        [5, 'aor-hard-2026-11-30-1'],
+        [6, 'aor-hard-2026-12-01-1'],
+    ]) {
+        if (!supported.has(count)) {
+            assert.throws(() => hardCheckpoint(version, count));
+            continue;
+        }
+        const model = hardCheckpoint(version, count);
+        assert.deepEqual(model, hardCheckpoint(incumbent, count));
+        const bytes = await readFile(new URL('../public' + model.url, import.meta.url));
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), model.sha256);
+    }
 });
