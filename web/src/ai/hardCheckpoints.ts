@@ -51,7 +51,10 @@ const sixPlayerExpansion = {
 
 /** Stored seat identity and table size determine both controller behavior and immutable model. */
 export function hardCheckpoint(version: string, playerCount: number) {
-    if (version === marketBidVersion && playerCount === 4) return fourPlayerTiming;
+    if (version === marketBidVersion) {
+        if (playerCount === 4) return fourPlayerTiming;
+        if (playerCount === 6) return sixPlayerExpansion;
+    }
     if (version === qualifiedVersion) {
         if (playerCount === 3) return {...threePlayerExpansion, market: true};
         if (playerCount === 4) return fourPlayerTiming;

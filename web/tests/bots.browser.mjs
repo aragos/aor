@@ -34,7 +34,25 @@ async function send(command) {
 }
 const click = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 
-async function verifyOpeningTokenPurchases() {
+async function openBotRoom(count, version, options = {}) {
+    const response = await fetch(api + '/api/games', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({players: ['Ada'], bots: Array.from({length: count - 1}, () => ({})), options}),
+    });
+    assert.equal(response.status, 201);
+    const created = await response.json();
+    gameId = created.gameId;
+    const playerPath = created.links[0].path;
+    token = new URLSearchParams(playerPath.split('#')[1]).get('token');
+    await page.send('Page.navigate', {url: web + playerPath});
+    const opening = await waitState(snapshot => snapshot.submitted.length === count - 1,
+        'the released ' + count + '-player worker submits the private opening bids');
+    assert(opening.automation.players.every(bot => bot.policyVersion === version));
+    assert.equal(opening.game.rules.map, options.map === 'european' ? 'EUROPEAN' : 'STANDARD');
+}
+
+async function verifyOpeningTokenPurchases(marketBids) {
     await page.evaluate(`window.observeTokenBids = true`);
     await send('bid-capital 40');
     const choosing = await waitState(snapshot => snapshot.legalChoices.commands.includes('choose-capital venice'),
@@ -46,6 +64,8 @@ async function verifyOpeningTokenPurchases() {
     assert.deepEqual(sealed.game.revealedTokenPurchases, {});
     const revealed = await send('buy-tokens 0');
     const bids = await page.evaluate('window.observedTokenBids');
+    assert.equal(Object.values(bids.jobs).some(job => Object.keys(job.responses).length > 0), marketBids,
+        'The live setup determines whether workers receive market bid replacements');
     for (const bot of sealed.automation.players) {
         const job = bids.jobs[bot.id];
         const baseline = bids.workers[bot.id];
@@ -309,26 +329,15 @@ try {
     assert.equal(await page.evaluate(`document.querySelector('.bot-controls button') === null`), true, 'Closed games expose no automation mutation');
     for (const [count, version] of [
         [3, 'aor-hard-2026-12-02-1'],
-        [4, 'aor-hard-2026-12-07-1'],
+        [4, 'aor-hard-2026-12-02-1'],
         [5, 'aor-hard-2026-11-30-1'],
         [6, 'aor-hard-2026-12-01-1'],
     ]) {
-        const response = await fetch(api + '/api/games', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({players: ['Ada'], bots: Array.from({length: count - 1}, () => ({}))}),
-        });
-        assert.equal(response.status, 201);
-        const created = await response.json();
-        gameId = created.gameId;
-        const playerPath = created.links[0].path;
-        token = new URLSearchParams(playerPath.split('#')[1]).get('token');
-        await page.send('Page.navigate', {url: web + playerPath});
-        const opening = await waitState(snapshot => snapshot.submitted.length === count - 1,
-            'the released ' + count + '-player worker submits the private opening bids');
-        assert(opening.automation.players.every(bot => bot.policyVersion === version));
-        if (count === 4) await verifyOpeningTokenPurchases();
+        await openBotRoom(count, version);
+        if (count === 4) await verifyOpeningTokenPurchases(false);
     }
+    await openBotRoom(4, 'aor-hard-2026-12-07-1', {map: 'european'});
+    await verifyOpeningTokenPurchases(true);
     console.log('Local automated opponents passed: fixed-Hard creation, versioned worker decisions, private bids, draft preservation, single-tab lease/takeover, setup and token flow, pending-worker rewind, explicit resume, phone layout and final abandonment.');
 } finally {
     page.ws.close();

@@ -59,24 +59,30 @@ class BotAutomationTest(private val postgres: Boolean) {
 
     @Test
     fun fourPlayerMarketBidJobUsesTheActingSeatsLegalTokenQuotes() =
-        AutomationFixture(postgres, bots = 3, version = null).use { fixture ->
-            fixture.prepareTokenPurchase()
-            val job = fixture.claim().observations.single()
-            val state = fixture.service.store.read(fixture.game.gameId).state()
-            val expected =
-                MarketBidPolicy.responses(job.observation, state.viewForDecision(job.seat))
+        AutomationFixture(
+                postgres,
+                bots = 3,
+                rules = RuleOptions(map = MapRule.EUROPEAN),
+                version = null,
+            )
+            .use { fixture ->
+                fixture.prepareTokenPurchase()
+                val job = fixture.claim().observations.single()
+                val state = fixture.service.store.read(fixture.game.gameId).state()
+                val expected =
+                    MarketBidPolicy.responses(job.observation, state.viewForDecision(job.seat))
 
-            assertThat(job.policyVersion).isEqualTo(MARKET_BID_VERSION)
-            assertThat(expected).isNotEmpty()
-            assertThat(job.commandResponses).isEqualTo(expected)
-        }
+                assertThat(job.policyVersion).isEqualTo(MARKET_BID_VERSION)
+                assertThat(expected).isNotEmpty()
+                assertThat(job.commandResponses).isEqualTo(expected)
+            }
 
     @Test
     fun marketBidControllerUsesItsCheckpointWhenTheEffectiveSetupIsOutsideQualification() =
         AutomationFixture(
                 postgres,
                 bots = 3,
-                rules = RuleOptions(initialCard = InitialCardRule.NO_CRUSADES),
+                rules = RuleOptions(deckModification = true),
                 version = MARKET_BID_VERSION,
             )
             .use { fixture ->

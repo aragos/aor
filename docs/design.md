@@ -159,14 +159,16 @@ keeps expansion bonus draws and analogous next-phase draws or rolls out of Activ
 policy version and player count. New three-player Hard seats use the qualified Genoa opening.
 New four-player Hard seats use the qualified paid Patronage guard and combined attack targeting.
 Five-player tables use the leader-timing checkpoint and six-player tables use the December 1
-expansion checkpoint. New four-player seats price potential expansion markets when buying tokens
-on either map, with either opening draw, the printed deck, unrestricted opening cards, ordinary
-Master Art discard timing and rebuilt markers excluded from the bonus. The server checks the
-effective setup at each token purchase. An eligible seat can replace its checkpoint bid with
-another legal amount that funds more valuable markets. All other setups use the checkpoint bid.
-Saved seats select their recorded controller and continue receiving initiative and finish quotes.
-Each worker downloads one
-model per applicable version and player count. HTTP caching reuses each immutable asset URL.
+expansion checkpoint. New games receive the December 7 controller in 52 four-player and 35
+six-player [qualified setups](../server/src/main/resources/automata/market-bids-2026-12-07.json).
+It uses the same model as its count-specific predecessor and can adjust a sealed token bid to
+fund a more valuable set of expansion markets. The route checks
+the seat count, map, opening draw, deck modification, initial-card filter and Master Art discard
+timing. Other new games record their previous controller. The server checks the effective setup
+again at each token purchase so history edits to a December 7 game use the appropriate bid.
+Saved seats retain their recorded controller and receive initiative and finish quotes. Each worker
+downloads one model per applicable version and player count. HTTP caching reuses each immutable
+asset URL.
 Startup, setup, human-only games and read-only visits do not initialize the worker or fetch the
 models. Replays use recorded commands and outcomes. Keep older policy files available while
 saved games reference them. [Training](contributing.md#opponent-training) runs independently of

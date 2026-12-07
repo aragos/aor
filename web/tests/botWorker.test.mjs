@@ -140,10 +140,23 @@ test('the six-player expansion version selects its qualified asset only for six 
     for (const count of [3, 4, 5]) assert.throws(() => hardCheckpoint(version, count));
 });
 
-test('four-player market bidding reuses its pinned predecessor checkpoint', () => {
+test('market bidding reuses the pinned predecessor checkpoint for each supported count', async () => {
     const version = 'aor-hard-2026-12-07-1';
-    const predecessor = hardCheckpoint('aor-hard-2026-12-02-1', 4);
-    assert.deepEqual(hardCheckpoint(version, 4), predecessor);
-    assert.equal(predecessor.sha256, '12b7cef88c5e98b7b55c7feb0d306f69070b8864f52d8c717166329b1778ed2e');
-    for (const count of [3, 5, 6]) assert.throws(() => hardCheckpoint(version, count));
+    const table = new URL('../../server/src/main/resources/automata/market-bids-2026-12-07.json', import.meta.url);
+    const supported = new Set(JSON.parse(await readFile(table, 'utf8')).map(setup => setup.count));
+    for (const [count, incumbent] of [
+        [3, 'aor-hard-2026-12-02-1'],
+        [4, 'aor-hard-2026-12-02-1'],
+        [5, 'aor-hard-2026-11-30-1'],
+        [6, 'aor-hard-2026-12-01-1'],
+    ]) {
+        if (!supported.has(count)) {
+            assert.throws(() => hardCheckpoint(version, count));
+            continue;
+        }
+        const model = hardCheckpoint(version, count);
+        assert.deepEqual(model, hardCheckpoint(incumbent, count));
+        const bytes = await readFile(new URL('../public' + model.url, import.meta.url));
+        assert.equal(createHash('sha256').update(bytes).digest('hex'), model.sha256);
+    }
 });
