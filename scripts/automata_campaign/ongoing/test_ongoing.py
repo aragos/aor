@@ -1,5 +1,6 @@
 """Small ledger regressions for paused and resumed campaigns. No games or network are needed."""
 
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -78,6 +79,99 @@ class ResearchLedgerTest(unittest.TestCase):
         self.assertEqual(replication["goal"], 1680)
         self.assertEqual(json.loads(spec)["gain"], 0.01)
         self.assertNotEqual(ongoing.reserve_seed(self.db, replication["id"], 0), seed)
+
+    def test_new_release_does_not_recycle_a_retired_discovery(self):
+        prior = self.discovery()
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET closed=1, verdict='retire' WHERE id=?", (prior["id"],)
+            )
+        self.assertIsNone(
+            ongoing.choose_trial(self.db, "ui-release", "different-pack", self.policies)
+        )
+
+    def test_entirely_new_mechanism_precedes_new_strength_and_requested_retest(self):
+        prior = self.discovery()
+        with patch("runtime.incumbent_inputs", side_effect=["new-behavior", "old-behavior"]):
+            ongoing.request_retest(
+                self.db,
+                self.home,
+                "new-release",
+                "new-pack",
+                self.policies,
+                prior["id"],
+                "Cash now covers a different purchase",
+                "reviewed rules diff",
+            )
+        self.propose(41, priority=9)
+        ongoing.submit(
+            self.db,
+            {"family": "cash-card-surplus", "threshold": 22},
+            self.setup,
+            "Buy surplus cash cards",
+            set(self.policies),
+            priority=0,
+        )
+        first = ongoing.choose_trial(self.db, "new-release", "new-pack", self.policies)
+        self.assertEqual(json.loads(first["rule"])["family"], "cash-card-surplus")
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET closed=1, verdict='retire' WHERE id=?", (first["id"],)
+            )
+        second = ongoing.choose_trial(self.db, "new-release", "new-pack", self.policies)
+        self.assertEqual(json.loads(second["rule"])["threshold"], 41)
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET closed=1, verdict='retire' WHERE id=?", (second["id"],)
+            )
+        retest = ongoing.choose_trial(self.db, "new-release", "new-pack", self.policies)
+        self.assertEqual(retest["proposal"], prior["proposal"])
+        self.assertEqual(retest["runtime"], "new-pack")
+
+    def test_matching_behavioral_inputs_block_even_an_explicit_retest(self):
+        def pack(release):
+            root = self.home / "runtimes" / release
+            settings = {
+                ongoing.wire(self.setup): {
+                    "version": "same-release-policy",
+                    "market": False,
+                    "asset": "checkpoint",
+                }
+            }
+            raw = json.dumps(settings).encode()
+            manifest = {
+                "release": release,
+                "files": {
+                    "lib/core.jar": "same-core",
+                    "classes/ResearchPair.class": "same-code",
+                    "setups.json": hashlib.sha256(raw).hexdigest(),
+                    "parity.json": release + "-proof",
+                },
+            }
+            serialized = json.dumps(manifest).encode()
+            identity = hashlib.sha256(serialized).hexdigest()
+            dest = root / identity
+            dest.mkdir(parents=True)
+            (dest / "setups.json").write_bytes(raw)
+            (dest / "manifest.json").write_bytes(serialized)
+            return identity
+
+        old = pack("original")
+        newer = pack("ui-release")
+        self.propose()
+        prior = ongoing.choose_trial(self.db, "original", old, self.policies)
+        with self.assertRaisesRegex(ValueError, "already been attempted"):
+            ongoing.request_retest(
+                self.db,
+                self.home,
+                "ui-release",
+                newer,
+                self.policies,
+                prior["id"],
+                "Possible change",
+                "release notes",
+            )
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM retests").fetchone()[0], 0)
 
     def test_partial_bank_cannot_publish_outcomes(self):
         bank = self.discovery()

@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS trials (
  runtime TEXT NOT NULL, version TEXT NOT NULL, stage TEXT NOT NULL, goal INTEGER NOT NULL,
  created REAL NOT NULL, closed REAL, verdict TEXT, stats TEXT,
  UNIQUE(proposal,release,stage));
+CREATE TABLE IF NOT EXISTS retests (
+ proposal INTEGER NOT NULL REFERENCES proposals, release TEXT NOT NULL, runtime TEXT NOT NULL,
+ prior_trial INTEGER NOT NULL REFERENCES trials, requested REAL NOT NULL, reason TEXT NOT NULL,
+ evidence TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY(proposal,release,runtime));
 CREATE TABLE IF NOT EXISTS protocols(trial INTEGER PRIMARY KEY REFERENCES trials, specification TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS intentions(trial INTEGER NOT NULL REFERENCES trials, idx INTEGER NOT NULL, seed INTEGER UNIQUE NOT NULL, PRIMARY KEY(trial,idx));
 CREATE TABLE IF NOT EXISTS pairs (
@@ -146,12 +150,22 @@ def choose_trial(db, release, fingerprint, policies):
             query += """ AND EXISTS(SELECT 1 FROM trials t WHERE t.proposal=p.id AND t.release=?
                 AND t.stage='discovery' AND t.verdict='advance')"""
             params.append(release)
+        if stage == "discovery":
+            # 1. Untested mechanism and exact setup, 2. untouched strength, 3. documented retest.
+            # Trials on previous releases count toward novelty. Replications and open banks stay pinned.
+            query += """ AND (
+                 NOT EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id)
+                 OR EXISTS(SELECT 1 FROM retests r WHERE r.proposal=p.id AND r.release=? AND r.runtime=?))
+                 ORDER BY
+                   EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id),
+                   EXISTS(SELECT 1 FROM trials past JOIN proposals old ON old.id=past.proposal
+                       WHERE old.setup=p.setup AND json_extract(old.rule,'$.family')=json_extract(p.rule,'$.family')),
+                   p.priority DESC,p.id"""
+            params.extend((release, fingerprint))
+        else:
+            query += " ORDER BY p.priority DESC,p.id"
         proposal = next(
-            (
-                p
-                for p in db.execute(query + " ORDER BY p.priority DESC,p.id", params)
-                if p["setup"] in policies
-            ),
+            (p for p in db.execute(query, params) if p["setup"] in policies),
             None,
         )
         if proposal:
@@ -246,6 +260,48 @@ def import_queue(home, db, supported):
             path.replace(path.with_suffix(".rejected"))
         else:
             path.replace(path.with_suffix(".accepted"))
+
+
+def request_retest(db, home, release, fingerprint, policies, trial_id, reason, evidence):
+    """Authorize one previously attempted hypothesis on a changed release with an auditable reason."""
+    if not reason.strip() or not evidence.strip():
+        raise ValueError(
+            "A causal reason and a specific supporting evidence reference are required"
+        )
+    prior = db.execute(
+        """SELECT t.*,p.setup FROM trials t JOIN proposals p ON p.id=t.proposal
+                          WHERE t.id=?""",
+        (trial_id,),
+    ).fetchone()
+    if not prior or prior["release"] == release or prior["setup"] not in policies:
+        raise ValueError(
+            "Select a previously attempted trial on a different release and supported setup"
+        )
+    current = runtime.incumbent_inputs(home, release, fingerprint, prior["setup"])
+    history = db.execute(
+        "SELECT DISTINCT release,runtime FROM trials WHERE proposal=?", (prior["proposal"],)
+    )
+    for old_release, old_pack in history:
+        if old_release == release:
+            raise ValueError("This proposal already has a bank on the current release")
+        if runtime.incumbent_inputs(home, old_release, old_pack, prior["setup"]) == current:
+            raise ValueError(
+                "This proposal has already been attempted on these exact registered executable and policy inputs"
+            )
+    with db:
+        db.execute(
+            """INSERT OR IGNORE INTO retests VALUES(?,?,?,?,?,?,?,?)""",
+            (
+                prior["proposal"],
+                release,
+                fingerprint,
+                trial_id,
+                time.time(),
+                reason,
+                evidence,
+                current,
+            ),
+        )
 
 
 def reserve_seed(db, trial_id, index):
@@ -385,7 +441,7 @@ def report(home, cutoff=None):
             options = ", ".join(f"{k}={v}" for k, v in setup.items() if k != "count")
             lines.append(
                 f"{setup['count']} players, {options}. {rule['family']} at {rule['threshold']} "
-                f"against released {t['version']} ({t['release'][:8]}), {t['stage']}: "
+                f"(trial {t['id']}) against released {t['version']} ({t['release'][:8]}), {t['stage']}: "
                 f"{s['gain_pp']:+.2f} percentage points on {s['pairs']} paired deals "
                 f"({s['actual_interventions']} with a changed command), {t['verdict']}."
             )
@@ -438,6 +494,10 @@ def main():
     note.add_argument(
         "--evidence", required=True, help="Durable qualification report, PR or deployment reference"
     )
+    retest = sub.add_parser("request-retest")
+    retest.add_argument("--trial", required=True, type=int)
+    retest.add_argument("--reason", required=True)
+    retest.add_argument("--evidence", required=True)
     add = sub.add_parser("enqueue")
     add.add_argument("file", type=Path)
     args = parser.parse_args()
@@ -487,14 +547,26 @@ def main():
                 for key in ("rule", "setup", "stats"):
                     out[key] = json.loads(out[key])
                 print(wire(out))
-    elif args.action == "enqueue":
-        payload = json.loads(args.file.read_text())
+    elif args.action in ("enqueue", "request-retest"):
         repo = Path((args.home / "repository").read_text().strip())
         release = runtime.current_release(repo)
         pack, _ = runtime.manifest(args.home, release)
-        supported = set(json.loads((pack / "setups.json").read_text()))
+        policies = json.loads((pack / "setups.json").read_text())
         with closing(connect(args.home)) as db:
-            submit(db, payload["rule"], payload["setup"], payload["rationale"], supported)
+            if args.action == "request-retest":
+                request_retest(
+                    db,
+                    args.home,
+                    release,
+                    pack.name,
+                    policies,
+                    args.trial,
+                    args.reason,
+                    args.evidence,
+                )
+            else:
+                payload = json.loads(args.file.read_text())
+                submit(db, payload["rule"], payload["setup"], payload["rationale"], set(policies))
     else:
         if not 1 <= args.pairs <= 128:
             raise ValueError("Each worker tick accepts 1 to 128 paired deals")

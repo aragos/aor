@@ -78,6 +78,8 @@ def instructions(database):
         "Propose an executable, previously untested rule with a concrete cash, card or "
         "market mechanism. Submit it with a distinct rationale to the inbox; when current primitives cannot "
         "express a novel strategy, implement and smoke a new bounded candidate family on a feature branch. "
+        "Prefer a mechanism and setup that have never run. A new release alone cannot reopen old discoveries. "
+        "For a credible changed interaction, cite a replay or rules diff and use request-retest against the live runtime. "
         "Keep the qualifier informed of new leads. A positive discovery or ordinary replication alone is a "
         "lead. Promote a candidate only after independent formal qualification on the exact released rules, "
         "counts and variants, production parity, saved-game continuity, the project's normal PR/main CI and "

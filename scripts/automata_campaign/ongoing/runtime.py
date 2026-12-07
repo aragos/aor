@@ -247,6 +247,31 @@ def manifest(home, release, identity=None):
     return pack, m
 
 
+def incumbent_inputs(home, release, identity, setup):
+    """Compare registered executable inputs across releases without using release-specific proof bytes."""
+    if not re.fullmatch("[a-f0-9]{64}", identity):
+        raise ValueError("Invalid runtime identifier")
+    pack = home / "runtimes" / release / identity
+    manifest_file = pack / "manifest.json"
+    if sha256(manifest_file) != identity:
+        raise ValueError("Frozen runtime manifest has changed")
+    manifest = json.loads(manifest_file.read_text())
+    settings = pack / "setups.json"
+    if manifest["release"] != release or sha256(settings) != manifest["files"]["setups.json"]:
+        raise ValueError("Frozen release or setup inventory has changed")
+    policy = json.loads(settings.read_text())[setup]
+    executable = {
+        name: digest
+        for name, digest in manifest["files"].items()
+        if name.startswith("lib/") or name.startswith("classes/")
+    }
+    if not executable:
+        raise ValueError("Frozen runtime contains no executable inputs")
+    return hashlib.sha256(
+        setup_key([executable, policy["version"], policy["market"], policy["asset"]]).encode()
+    ).hexdigest()
+
+
 def current_release(repo):
     reference = "refs/heads/release"
     result = git(repo, "ls-remote", "--exit-code", "origin", reference).split()
