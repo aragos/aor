@@ -65,6 +65,10 @@ allocation pressure, while a container memory limit requires a separate Linux cg
 
 ## Opponent training
 
+The [ongoing paired strategy campaign](../scripts/automata_campaign/ongoing/OPERATIONS.md)
+compares executable interventions with the current released Hard controller on independent deals.
+Its operations guide covers registration, hypothesis intake, qualification and scheduler recovery.
+
 Build once; the complete distribution runs independently with JDK 21+ and Python 3.10+ on macOS/Linux.
 Keep `bin/` and `lib/` together; `:training:distZip` produces a portable zip.
 
