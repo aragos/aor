@@ -1,9 +1,12 @@
 """Small ledger regressions for paused and resumed campaigns. No games or network are needed."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import patch
 
@@ -172,6 +175,45 @@ class ResearchLedgerTest(unittest.TestCase):
                 "release notes",
             )
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM retests").fetchone()[0], 0)
+
+    def test_checkpoints_resume_the_same_qualification_study(self):
+        lead = self.discovery()
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET verdict='qualification-lead',closed=1 WHERE id=?", (lead["id"],)
+            )
+        for _ in range(2):
+            ongoing.record_qualification(
+                self.db, lead["id"], "qualifying", "closed-worlds/v1/manifest.json"
+            )
+        with self.assertRaisesRegex(ValueError, "Resume or review closed-worlds/v1/manifest.json"):
+            ongoing.record_qualification(
+                self.db, lead["id"], "qualifying", "duplicated/worlds.json"
+            )
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM dispositions").fetchone()[0], 1)
+
+    def test_concurrent_qualification_claims_share_one_study(self):
+        lead = self.discovery()
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET verdict='qualification-lead',closed=1 WHERE id=?", (lead["id"],)
+            )
+        ready = Barrier(2)
+
+        def claim(study):
+            with closing(ongoing.connect(self.home)) as connection:
+                ready.wait(timeout=10)
+                try:
+                    ongoing.record_qualification(connection, lead["id"], "qualifying", study)
+                except ValueError as error:
+                    return str(error)
+                return "claimed"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(claim, ("first/manifest.json", "second/manifest.json")))
+        self.assertEqual(results.count("claimed"), 1)
+        winner = self.db.execute("SELECT evidence FROM dispositions").fetchone()[0]
+        self.assertTrue(any(winner in message for message in results if message != "claimed"))
 
     def test_partial_bank_cannot_publish_outcomes(self):
         bank = self.discovery()

@@ -449,12 +449,12 @@ def report(home, cutoff=None):
             """SELECT t.release,t.version,p.rule,p.setup,t.stats FROM trials t JOIN proposals p ON p.id=t.proposal
             WHERE t.verdict='qualification-lead' AND t.closed<=? AND COALESCE(
                 (SELECT d.status FROM dispositions d WHERE d.trial=t.id AND d.time<=? ORDER BY d.time DESC LIMIT 1),
-                'awaiting-qualification') IN ('awaiting-qualification','qualified') ORDER BY t.closed DESC""",
+                'awaiting-qualification') IN ('awaiting-qualification','qualifying','qualified') ORDER BY t.closed DESC""",
             (end, end),
         ).fetchall()
         if leads:
             lines.append(
-                f"Qualification queue: {len(leads)} independently replicated exact-setup leads awaiting qualification or release. See the leads command for disposition and evidence."
+                f"Qualification queue: {len(leads)} independently replicated exact-setup leads in progress or awaiting qualification or release. See the leads command for each study or disposition."
             )
         latest = db.execute(
             "SELECT * FROM events WHERE time<=? ORDER BY rowid DESC LIMIT 1", (end,)
@@ -474,6 +474,30 @@ def report(home, cutoff=None):
         return "\n".join(lines) or "No paired bank had closed by this checkpoint."
 
 
+def record_qualification(db, trial, status, evidence):
+    """Keep one resumable qualification per replicated lead across scheduled checkpoints."""
+    if not evidence.strip():
+        raise ValueError("A durable study, qualification report or release reference is required")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        lead = db.execute(
+            "SELECT id FROM trials WHERE id=? AND verdict='qualification-lead'", (trial,)
+        ).fetchone()
+        if not lead:
+            raise ValueError("Use an independently replicated lead ID")
+        latest = db.execute(
+            "SELECT status,evidence FROM dispositions WHERE trial=? ORDER BY time DESC LIMIT 1",
+            (trial,),
+        ).fetchone()
+        if latest and tuple(latest) == (status, evidence):
+            return
+        if status == "qualifying" and latest:
+            raise ValueError(f"Qualification already recorded. Resume or review {latest[1]}")
+        db.execute(
+            "INSERT INTO dispositions VALUES(?,?,?,?)", (trial, status, evidence, time.time())
+        )
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -490,7 +514,9 @@ def main():
     sub.add_parser("leads")
     note = sub.add_parser("record-qualification")
     note.add_argument("--trial", required=True, type=int)
-    note.add_argument("--status", required=True, choices=["not-qualified", "qualified", "released"])
+    note.add_argument(
+        "--status", required=True, choices=["qualifying", "not-qualified", "qualified", "released"]
+    )
     note.add_argument(
         "--evidence", required=True, help="Durable qualification report, PR or deployment reference"
     )
@@ -519,18 +545,8 @@ def main():
     elif args.action == "report":
         print(report(args.home, args.before))
     elif args.action == "record-qualification":
-        if not args.evidence.strip():
-            raise ValueError("A durable evidence reference is required")
-        with closing(connect(args.home)) as db, db:
-            lead = db.execute(
-                "SELECT id FROM trials WHERE id=? AND verdict='qualification-lead'", (args.trial,)
-            ).fetchone()
-            if not lead:
-                raise ValueError("Use an independently replicated lead ID")
-            db.execute(
-                "INSERT INTO dispositions VALUES(?,?,?,?)",
-                (args.trial, args.status, args.evidence, time.time()),
-            )
+        with closing(connect(args.home)) as db:
+            record_qualification(db, args.trial, args.status, args.evidence)
     elif args.action == "leads":
         with closing(
             sqlite3.connect(db_path(args.home).resolve().as_uri() + "?mode=ro", uri=True)

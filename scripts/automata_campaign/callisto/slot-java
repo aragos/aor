@@ -1,0 +1,21 @@
+#!/bin/bash
+# One persistent JVM per lease; kernel releases the lock at process exit or SSH disconnect.
+set -euo pipefail
+umask 077
+if (($# < 2)); then echo "Usage: slot-java CLASSPATH MAIN [ARG ...]" >&2; exit 2; fi
+classpath="$1"
+shift
+slots="$HOME/aor-worker/automata-cpu-slots"
+mkdir -p "$slots"
+available_kib="$(df -Pk "$slots" | awk 'END {print $4}')"
+if ((available_kib < 20*1024*1024)); then echo "Worker disk reserve reached" >&2; exit 75; fi
+for slot in {0..9}; do
+    exec {fd}>"$slots/slot-$slot.lock"
+    if flock -n "$fd"; then
+        exec /usr/bin/nice -n 5 /usr/bin/java -Xms64m -Xmx600m -XX:ActiveProcessorCount=1 \
+            -XX:+UseSerialGC -cp "$classpath" "$@"
+    fi
+    exec {fd}>&-
+done
+echo "The ten shared automata workers are occupied" >&2
+exit 75
