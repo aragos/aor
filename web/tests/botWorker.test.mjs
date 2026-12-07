@@ -33,6 +33,17 @@ test('worker receives only policy input and never authentication or transport re
     assert.equal(await result, 'choose-capital genoa');
 });
 
+test('the pinned decision response applies once to the completed token choice', async context => {
+    const {client, workers} = fixture(context);
+    const result = client.think({...job, commandResponses: {
+        'buy-tokens 30': 'buy-tokens 24',
+        'buy-tokens 24': 'buy-tokens 12',
+    }}, new AbortController().signal);
+    workers[0].answer('buy-tokens 30');
+
+    assert.equal(await result, 'buy-tokens 24');
+});
+
 test('canceling a decision terminates synchronous work and discards its later answer', async context => {
     const {client, workers} = fixture(context);
     const signal = new AbortController();
@@ -127,4 +138,12 @@ test('the six-player expansion version selects its qualified asset only for six 
     assert.equal(model.market, true);
     assert.notEqual(model.sha256, hardCheckpoint(transfer, 6).sha256);
     for (const count of [3, 4, 5]) assert.throws(() => hardCheckpoint(version, count));
+});
+
+test('four-player market bidding reuses its pinned predecessor checkpoint', () => {
+    const version = 'aor-hard-2026-12-07-1';
+    const predecessor = hardCheckpoint('aor-hard-2026-12-02-1', 4);
+    assert.deepEqual(hardCheckpoint(version, 4), predecessor);
+    assert.equal(predecessor.sha256, '12b7cef88c5e98b7b55c7feb0d306f69070b8864f52d8c717166329b1778ed2e');
+    for (const count of [3, 5, 6]) assert.throws(() => hardCheckpoint(version, count));
 });

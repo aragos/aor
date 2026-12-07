@@ -1,7 +1,6 @@
 package dev.aragos.aor
 
 import dev.aragos.aor.ai.BotDifficulty
-import dev.aragos.aor.ai.hardAutomataVersion
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -129,7 +128,7 @@ class GameService(
                 )
                 .copy(
                     name = name,
-                    bots = botSeats(players.drop(names.size), players.size),
+                    bots = botSeats(players.drop(names.size), players.size, rules),
                     botRunner =
                         BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
                             bots.isNotEmpty()
@@ -193,7 +192,7 @@ class GameService(
                 .copy(
                     name = name,
                     memberships = seats.associate { (seat, account) -> seat to account.id.value },
-                    bots = botSeats(header.players.drop(players.size), header.players.size),
+                    bots = botSeats(header.players.drop(players.size), header.players.size, rules),
                     botRunner =
                         BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
                             bots.isNotEmpty()
@@ -819,15 +818,18 @@ class GameService(
     internal fun authenticate(stored: StoredGame, access: GameAccess): PlayerId =
         viewer(stored, access) ?: throw ServiceFailure(403, "GAME_MEMBERSHIP_REQUIRED")
 
-    private fun botSeats(players: List<Player>, playerCount: Int): Map<PlayerId, AutomatedPlayer> =
-        players.associate { player ->
-            player.id to
-                AutomatedPlayer(
-                    BotDifficulty.HARD,
-                    hardAutomataVersion(playerCount),
-                    credentialsRandom.nextInt(),
-                )
-        }
+    private fun botSeats(
+        players: List<Player>,
+        playerCount: Int,
+        rules: RuleOptions,
+    ): Map<PlayerId, AutomatedPlayer> = players.associate { player ->
+        player.id to
+            AutomatedPlayer(
+                BotDifficulty.HARD,
+                MarketBidQualification.controllerVersion(playerCount, rules),
+                credentialsRandom.nextInt(),
+            )
+    }
 
     private fun authenticateSeat(stored: StoredGame, token: String): PlayerId {
         if (token.length !in 20..100) throw ServiceFailure(401, "UNAUTHORIZED")

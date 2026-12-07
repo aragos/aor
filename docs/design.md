@@ -159,8 +159,13 @@ keeps expansion bonus draws and analogous next-phase draws or rolls out of Activ
 policy version and player count. New three-player Hard seats use the qualified Genoa opening.
 New four-player Hard seats use the qualified paid Patronage guard and combined attack targeting.
 Five-player tables use the leader-timing checkpoint and six-player tables use the December 1
-expansion checkpoint. Saved seats select their recorded
-controller and continue receiving initiative and finish quotes. Each worker downloads one
+expansion checkpoint. New four-player seats price potential expansion markets when buying tokens
+on either map, with either opening draw, the printed deck, unrestricted opening cards, ordinary
+Master Art discard timing and rebuilt markers excluded from the bonus. The server checks the
+effective setup at each token purchase. An eligible seat can replace its checkpoint bid with
+another legal amount that funds more valuable markets. All other setups use the checkpoint bid.
+Saved seats select their recorded controller and continue receiving initiative and finish quotes.
+Each worker downloads one
 model per applicable version and player count. HTTP caching reuses each immutable asset URL.
 Startup, setup, human-only games and read-only visits do not initialize the worker or fetch the
 models. Replays use recorded commands and outcomes. Keep older policy files available while

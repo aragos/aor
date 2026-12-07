@@ -114,6 +114,66 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
             heldCards = ownCards.values.toList(),
         )
 
+    /** Expected dollar values of gaining one marker at each current pre-bid market prospect. */
+    fun bidMarketValues(): Map<ProvinceId, Double> {
+        val forecast = view.expansionForecast ?: return emptyMap()
+        val horizon =
+            when {
+                view.endingTriggered -> 1.0
+                view.currentEpoch == 3 -> 1.5
+                else -> 2.4
+            }
+        val current = Commodity.entries.associateWith { payout(seat, it) }
+        val expanded = Commodity.entries.associateWith { payout(seat, it, count(seat, it) + 1) }
+        val contested = forecast.contestedMarkets.map { it.destination }.toSet()
+        val exposedToCathedral =
+            view.cathedralPairs.filter { it.opponent == seat && !it.used }.map { it.owner }.toSet()
+        val rivalReceipts = bidRivalReceipts()
+
+        return (forecast.peacefulMarkets.map { it.destination } + contested).associateWith { id ->
+            val goods =
+                checkNotNull(provinces[id]) { "A market bid requires its public province." }
+                    .commodities
+            var value = view.players.size * horizon
+            for (commodity in goods) {
+                val outside = minOf(2, outsideCardCounts[commodity] ?: 0)
+                value +=
+                    0.2 * outside * ((expanded[commodity] ?: 0.0) - (current[commodity] ?: 0.0))
+            }
+            for (choices in ownCards.values) {
+                val before = choices.maxOf { current[it] ?: 0.0 }
+                val after = choices.maxOf { commodity ->
+                    if (commodity in goods) {
+                        expanded[commodity] ?: 0.0
+                    } else {
+                        current[commodity] ?: 0.0
+                    }
+                }
+                value += 0.55 * (after - before)
+            }
+            if (id !in contested) return@associateWith value
+            val owner = occupied[id]?.marker?.owner
+            val cathedral = id in rivalReceipts && owner in exposedToCathedral
+            val chance = if (cathedral) 0.60 * 0.30 else 0.60
+            chance * (value + (rivalReceipts[id] ?: 0.0))
+        }
+    }
+
+    /** Public commodity receipts at risk if a rival loses its marker, weighted by outside cards. */
+    private fun bidRivalReceipts(): Map<ProvinceId, Double> = buildMap {
+        for (row in view.commodityPayouts) {
+            val outside = minOf(2, outsideCardCounts[row.commodity] ?: 0)
+            for (owner in row.owners) {
+                if (owner.player == seat) continue
+                val after = payout(owner.player, row.commodity, owner.marketCount - 1)
+                val loss = (owner.payout - after) * 0.18 * outside
+                for (province in owner.provinces) {
+                    put(province, (this[province] ?: 0.0) + loss)
+                }
+            }
+        }
+    }
+
     /** Share the same public forecast and physical own cards with bounded bundle evaluation. */
     fun planning(candidates: List<BotCandidate>): BotExpansionPlanning {
         val offers = view.expansionOffers.associateBy { it.destination.value }

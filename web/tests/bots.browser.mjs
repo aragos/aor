@@ -34,16 +34,58 @@ async function send(command) {
 }
 const click = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 
+async function verifyOpeningTokenPurchases() {
+    await page.evaluate(`window.observeTokenBids = true`);
+    await send('bid-capital 40');
+    const choosing = await waitState(snapshot => snapshot.legalChoices.commands.includes('choose-capital venice'),
+        'the human can assign the first capital');
+    assert.equal(choosing.game.stage, 'CAPITAL_CHOICE');
+    await send('choose-capital venice');
+    const sealed = await waitState(snapshot => snapshot.game.stage === 'TOKEN_PURCHASE' &&
+        snapshot.submitted.length === 3, 'all three workers submit their token purchases');
+    assert.deepEqual(sealed.game.revealedTokenPurchases, {});
+    const revealed = await send('buy-tokens 0');
+    const bids = await page.evaluate('window.observedTokenBids');
+    for (const bot of sealed.automation.players) {
+        const job = bids.jobs[bot.id];
+        const baseline = bids.workers[bot.id];
+        assert(job && baseline, 'Capture the real job and worker decision for every automated seat');
+        const command = job.responses[baseline] ?? baseline;
+        assert(job.candidates.includes(command), 'Every accepted bid belongs to the seat’s legal offers');
+        assert.equal(command, 'buy-tokens ' + revealed.game.revealedTokenPurchases[bot.id]);
+    }
+}
+
 try {
     await page.send('Page.enable');
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 980, deviceScaleFactor: 1, mobile: false});
     await page.send('Page.addScriptToEvaluateOnNewDocument', {source: `
         window.botWorkerInputs = [];
+        window.observedTokenBids = {jobs: {}, workers: {}};
         window.holdBotComputation = false;
+        const originalFetch = window.fetch;
+        window.fetch = async (input, init) => {
+            const response = await originalFetch(input, init);
+            if (window.observeTokenBids && response.ok && String(input).includes('/bots/')) {
+                const work = await response.clone().json();
+                for (const job of work.observations ?? []) {
+                    if (job.observation.decision !== 'buy-tokens') continue;
+                    window.observedTokenBids.jobs[job.seat] = {responses: job.commandResponses ?? {},
+                        candidates: job.observation.candidates.map(candidate => candidate.command)};
+                }
+            }
+            return response;
+        };
         const OriginalWorker = window.Worker;
         window.Worker = class extends OriginalWorker {
             postMessage(input, ...args) {
                 window.botWorkerInputs.push(structuredClone(input));
+                if (window.observeTokenBids && input.observation.decision === 'buy-tokens') {
+                    this.addEventListener('message', event => {
+                        if (event.data.id === input.id)
+                            window.observedTokenBids.workers[input.observation.playerId] = event.data.command;
+                    }, {once: true});
+                }
                 if (!window.holdBotComputation) super.postMessage(input, ...args);
             }
         };
@@ -267,7 +309,7 @@ try {
     assert.equal(await page.evaluate(`document.querySelector('.bot-controls button') === null`), true, 'Closed games expose no automation mutation');
     for (const [count, version] of [
         [3, 'aor-hard-2026-12-02-1'],
-        [4, 'aor-hard-2026-12-02-1'],
+        [4, 'aor-hard-2026-12-07-1'],
         [5, 'aor-hard-2026-11-30-1'],
         [6, 'aor-hard-2026-12-01-1'],
     ]) {
@@ -285,6 +327,7 @@ try {
         const opening = await waitState(snapshot => snapshot.submitted.length === count - 1,
             'the released ' + count + '-player worker submits the private opening bids');
         assert(opening.automation.players.every(bot => bot.policyVersion === version));
+        if (count === 4) await verifyOpeningTokenPurchases();
     }
     console.log('Local automated opponents passed: fixed-Hard creation, versioned worker decisions, private bids, draft preservation, single-tab lease/takeover, setup and token flow, pending-worker rewind, explicit resume, phone layout and final abandonment.');
 } finally {
