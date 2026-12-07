@@ -5,6 +5,18 @@ from pathlib import PurePosixPath
 import shlex
 
 
+def audit_fields(payload, keys):
+    """Extract optional identifiers without logging outcomes or requiring a receipt schema."""
+    if not isinstance(payload, dict):
+        return {}
+    return {name: payload[name] for name in keys if name in payload}
+
+
+def game_fields(request, keys):
+    game = request.get("game") if isinstance(request, dict) else None
+    return {**audit_fields(game, keys), **audit_fields(request, keys)}
+
+
 class LocalLane:
     def __init__(self, engine):
         self.engine = engine
@@ -54,12 +66,13 @@ class RemoteLane:
                 except (OSError, RuntimeError, ValueError, KeyError, IndexError, TypeError, asyncio.TimeoutError) as error:
                     await self.engine.close()
                     self.retry_after = clock.time() + self.retry_seconds
-                    self.record("ssh-fallback", seed=request.get("seed"), error=str(error))
+                    self.record("ssh-fallback", **game_fields(request, ("seed",)), error=str(error))
                 else:
                     self.remote_completed += 1
                     if self.remote_completed == 1 or self.remote_completed % 128 == 0:
-                        self.record("ssh-receipt", completed=self.remote_completed, seed=request["seed"],
-                                    seat=request["seat"], adopters=request["adopters"], commandDigest=result["commandDigest"])
+                        self.record("ssh-receipt", completed=self.remote_completed,
+                                    **game_fields(request, ("seed", "seat", "adopters")),
+                                    **audit_fields(result, ("commandDigest", "controlDigest", "candidateDigest")))
                     return result
             # Preserve the original identity, arm, rival assignments and seed on transport failure.
             result = await self.fallback.play(request)

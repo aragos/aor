@@ -32,7 +32,39 @@ class PoolTest(unittest.IsolatedAsyncioTestCase):
         remote.close.assert_awaited_once_with()
         records = [json.loads(line) for line in log.getvalue().splitlines()]
         self.assertEqual(["ssh-fallback", "ssh-receipt"], [row["event"] for row in records])
-        self.assertEqual(second["seed"], records[1]["seed"])
+        expected = [
+            {"event": "ssh-fallback", "lane": 0, "seed": 1, "error": "lost SSH"},
+            {"event": "ssh-receipt", "lane": 0, "completed": 1, "seed": 2, "seat": 0,
+             "adopters": [0], "commandDigest": "d"*64},
+        ]
+        self.assertEqual("".join(json.dumps(row)+"\n" for row in expected).encode(), log.getvalue())
+
+    async def test_pair_validator_can_return_a_receipt_with_separate_control_and_candidate_digests(self):
+        game = {"seed": 37, "seat": 2, "count": 4}
+        request = {"game": game, "version": "test", "rule": {"kind": "test"}}
+        result = {"game": game, "controlDigest": "c"*64, "candidateDigest": "d"*64,
+                  "control": 1.0, "candidate": 0.0}
+
+        async def validated_pair(query):
+            self.assertEqual(query["game"], result["game"])
+            for name in ("controlDigest", "candidateDigest"):
+                self.assertRegex(result[name], r"^[0-9a-f]{64}$")
+            return result
+
+        log = io.BytesIO()
+        fallback = Mock(play=AsyncMock())
+        lane = pool.RemoteLane(Mock(play=validated_pair), fallback, 3, 30, log)
+        self.assertIs(result, await lane.play(request))
+        self.assertEqual({"event": "ssh-receipt", "lane": 3, "completed": 1, "seed": 37, "seat": 2,
+                          "controlDigest": "c"*64, "candidateDigest": "d"*64}, json.loads(log.getvalue()))
+        fallback.play.assert_not_awaited()
+
+    async def test_receipt_without_audit_identifiers_still_logs_progress(self):
+        receipt = {"terminal": True}
+        log = io.BytesIO()
+        lane = pool.RemoteLane(Mock(play=AsyncMock(return_value=receipt)), None, 0, 30, log)
+        self.assertIs(receipt, await lane.play({"job": 5}))
+        self.assertEqual({"event": "ssh-receipt", "lane": 0, "completed": 1}, json.loads(log.getvalue()))
 
     async def test_remote_validation_failure_replays_identical_request_on_bounded_local_engine(self):
         request = dict(count=3, map="standard", drawThree=False, deckModification=False,
