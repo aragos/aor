@@ -144,15 +144,40 @@ data class GameView(
     /** Signed bids from up to eight completed prior turns, oldest first; only at token bidding. */
     val pastTokenPurchases: List<Map<PlayerId, Int>> = emptyList(),
 ) {
-    /** Public fields reused by full and decision-only views of the same immutable state. */
+    /** Reused fields for full and decision-only views of the same immutable state. */
     internal class Common(state: GameState) {
         val activity: ActivityView = ActivityView.from(state)
+        val players: List<PlayerView> =
+            state.playerIds.map { player ->
+                PlayerView.from(state.playerState(player), state)
+            }
         val board: List<ProvinceView> =
             state.board.pieces.map { (province, pieces) -> ProvinceView.from(province, pieces) }
         val catalog: PublicCatalog = PublicCatalog.from(state.catalog)
         val scores: List<ScoreView> = ScoreView.from(state)
+        val cathedralPairs: List<CathedralPairView> = CathedralPairView.from(state)
         val commodityPayouts: List<CommodityPayoutView> by lazy { CommodityPayoutView.from(state) }
+        val commodityCards: List<CommodityCardCountView> by lazy {
+            CommodityCardCountView.from(state)
+        }
         val unplayedCards: List<CardDefinition> by lazy { CardAvailability.unplayed(state) }
+
+        private val seatOffers by lazy {
+            state.playerIds.associateWith { player ->
+                SeatOffers(state, state.playerState(player))
+            }
+        }
+
+        fun offersFor(viewer: PlayerState): SeatOffers =
+            checkNotNull(seatOffers[viewer.player.id]) {
+                "Only a registered viewer can request its current private offers."
+            }
+    }
+
+    /** Private, viewer-keyed quotes computed only when the requested view includes them. */
+    internal class SeatOffers(state: GameState, viewer: PlayerState) {
+        val advances: List<AdvanceOfferView> by lazy { advanceOffers(state, viewer) }
+        val cards: List<CardOfferView> by lazy { CardProjection.offers(state, viewer) }
     }
 
     companion object {
@@ -171,10 +196,7 @@ data class GameView(
                 rules = state.rules,
                 ruleOptions = RuleOptionView.from(state.rules),
                 rebuiltMarkerBonus = state.rebuiltMarkerBonus,
-                players =
-                    state.playerIds.map { playerId ->
-                        PlayerView.from(state.playerState(playerId), state)
-                    },
+                players = common.players,
                 hand = viewer?.hand.orEmpty(),
                 capitalOrder =
                     if (state.capitalSelection.isResolved) state.capitalOrder else emptyList(),
@@ -193,10 +215,11 @@ data class GameView(
                     viewer
                         .takeUnless { decisionOnly }
                         ?.let { participant ->
+                            val advances = participant.advances.owned
                             state.catalog.provinces
                                 .filterNot { province ->
                                     province.access.all { requirement ->
-                                        requirement.isSatisfiedBy(participant.advances.owned)
+                                        requirement.isSatisfiedBy(advances)
                                     }
                                 }
                                 .map(ProvinceDefinition::id)
@@ -210,7 +233,7 @@ data class GameView(
                 scores = common.scores,
                 adjustments = state.adjustments,
                 effects = state.effects,
-                cathedralPairs = CathedralPairView.from(state),
+                cathedralPairs = common.cathedralPairs,
                 activeWar = state.activeWar,
                 warCession = WarCessionView.from(state),
                 markerPlacement =
@@ -241,7 +264,7 @@ data class GameView(
                                 needed("play-cards") &&
                                     it.hand.any { card -> card.definition.kind == CardKind.LEADER }
                         }
-                        ?.let { advanceOffers(state, it) }
+                        ?.let { common.offersFor(it).advances }
                         .orEmpty(),
                 patronageOffers =
                     viewer?.let { PatronageOfferView.from(state, it.player.id) }.orEmpty(),
@@ -310,14 +333,14 @@ data class GameView(
                     } else emptyList(),
                 commodityCards =
                     if (needed("play-cards", "expand", "buy-tokens")) {
-                        CommodityCardCountView.from(state)
+                        common.commodityCards
                     } else {
                         emptyList()
                     },
                 cardOffers =
                     viewer
                         ?.takeIf { needed("play-cards", "prepare-war") }
-                        ?.let { CardProjection.offers(state, it) }
+                        ?.let { common.offersFor(it).cards }
                         .orEmpty(),
                 cardInspections =
                     if (needed("choose-capital")) CardProjection.inspections(state, viewer)
