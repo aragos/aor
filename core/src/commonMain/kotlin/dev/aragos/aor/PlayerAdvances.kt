@@ -20,16 +20,13 @@ data class AdvanceCredit(val advance: AdvanceId, val amount: Int) {
  * prerequisites are available immediately.
  */
 data class PlayerAdvances(val acquisitions: List<AdvanceAcquisition> = emptyList()) {
+    val owned: Set<AdvanceId> = acquisitions.mapTo(mutableSetOf(), AdvanceAcquisition::advance)
+
     init {
-        require(
-            acquisitions.map(AdvanceAcquisition::advance).distinct().size == acquisitions.size
-        ) {
+        require(owned.size == acquisitions.size) {
             "An advance can appear only once in a player's acquisition history."
         }
     }
-
-    val owned: Set<AdvanceId>
-        get() = acquisitions.map(AdvanceAcquisition::advance).toSet()
 
     val tierCount: Int
         get() = AdvanceCategory.entries.minOf(::categoryCount)
@@ -54,9 +51,7 @@ data class PlayerAdvances(val acquisitions: List<AdvanceAcquisition> = emptyList
                 .sumOf { threshold -> threshold - 1 }
         }
 
-    fun owns(advance: AdvanceId): Boolean = acquisitions.any { acquisition ->
-        acquisition.advance == advance
-    }
+    fun owns(advance: AdvanceId): Boolean = advance in owned
 
     fun acquire(advance: AdvanceId, turnNumber: Int): PlayerAdvances {
         checkRule(
