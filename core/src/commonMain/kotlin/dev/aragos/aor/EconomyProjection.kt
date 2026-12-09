@@ -44,6 +44,10 @@ data class CommodityPayoutView(
     val owners: List<CommodityOwnerView>,
 ) {
     companion object {
+        /** Public per-owner forecasts shared by all viewers of this immutable state. */
+        fun forTable(state: GameState): List<CommodityPayoutView> =
+            state.commonView.commodityPayouts
+
         internal fun from(state: GameState): List<CommodityPayoutView> {
             if (state.turnNumber == null) {
                 return Commodity.entries.map { commodity ->

@@ -100,7 +100,7 @@ try {
         window.Worker = class extends OriginalWorker {
             postMessage(input, ...args) {
                 window.botWorkerInputs.push(structuredClone(input));
-                if (window.observeTokenBids && input.observation.decision === 'buy-tokens') {
+                if (window.observeTokenBids && input.observation?.decision === 'buy-tokens') {
                     this.addEventListener('message', event => {
                         if (event.data.id === input.id)
                             window.observedTokenBids.workers[input.observation.playerId] = event.data.command;

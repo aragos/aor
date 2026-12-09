@@ -60,6 +60,8 @@ data class GameSnapshot(
     /** The acknowledged write's version can differ from a newer state in this response. */
     val planWriteReceipt: PlanWriteReceipt? = null,
     val automation: AutomationView? = null,
+    val agreements: AgreementsView,
+    val agreementReceipts: List<UUID>,
 )
 
 data class PlanWriteReceipt(val operationId: String, val version: String)
@@ -540,10 +542,26 @@ class GameService(
     internal fun getRevision(id: String, access: GameAccess, revision: Int): GameSnapshot {
         val stored = store.read(id)
         val player = viewer(stored, access)
-        return snapshot(stored.atRevision(revision), player)
+        return snapshot(stored.atRevision(revision), player, historical = true)
     }
 
-    private fun snapshot(stored: StoredGame, player: PlayerId?): GameSnapshot {
+    internal fun writeAgreement(
+        id: String,
+        access: GameAccess,
+        request: AgreementRequest,
+    ): GameSnapshot {
+        val stored =
+            store.update(id) { current ->
+                Agreements.apply(current, authenticate(current, access), request)
+            }
+        return snapshot(stored, authenticate(stored, access))
+    }
+
+    private fun snapshot(
+        stored: StoredGame,
+        player: PlayerId?,
+        historical: Boolean = false,
+    ): GameSnapshot {
         val history = HistoryProjection.forPlayer(stored, player)
         val state = history.state
         val prompts = stored.readyPrompts(state)
@@ -556,6 +574,11 @@ class GameService(
             name = stored.name,
             revision = stored.revision,
             automation = BotAutomation.view(stored, player),
+            agreements = Agreements.view(stored, player, historical),
+            agreementReceipts =
+                if (historical) emptyList()
+                else
+                    stored.agreements.receipts[player].orEmpty().map(AgreementRequest::operationId),
             viewerId = player,
             creatorId = stored.header.creatorId,
             game =
@@ -652,6 +675,9 @@ class GameService(
                     stored.planReceipts[player].orEmpty(),
                     stored.planExecutions[player].orEmpty(),
                     BotAutomation.view(stored, player),
+                    AgreementService.publicVersion(stored),
+                    player in stored.agreements.alwaysDecline,
+                    stored.agreements.receipts[player]?.lastOrNull()?.operationId,
                 )
                 .joinToString("|")
         val etag = '"' + digest(visibleVersion) + '"'

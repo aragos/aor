@@ -122,6 +122,13 @@ resume and reconnect.
 
 ## Review sensitive operations
 
+The Agreements tool shows the public proposal, its intended recipient or target, requested
+participation, and responses. Keep the discussion readable for spectators and after the phase.
+Show proposal and response controls only to eligible seats during ordinary Play Cards. Inspecting
+an invitation or receiving a response preserves the current card choice. Personal options owns
+the seat's always-decline setting. [Table agreements](design.md#table-agreements) owns timing,
+payout bands and the meaning of consent.
+
 Plans distinguish drafts, saved review and explicit offline authority. Help lives on planning actions.
 Offer new plans while waiting; preserve open drafts through public updates/turn arrival, refreshing
 quotes without discarding choices. Saved plans stay reviewable/executable on the owner's turn. Show consequences, assumptions and cancellation; saving never executes,

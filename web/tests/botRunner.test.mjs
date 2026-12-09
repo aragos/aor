@@ -245,3 +245,24 @@ test('an automated burst refreshes immediately when it hands off to a human', as
     assert.deepEqual(refreshedAt, [1, 2]);
     assert.equal(states.at(-1), 'waiting');
 });
+
+test('off-turn agreement response reconciles its durable receipt without another vote', async context => {
+    const seat = {seat: 'p3', playing: false};
+    const initial = work([], {agreementSeats: [seat], agreementVersion: 2});
+    let submits = 0;
+    const {states} = fixture(context, {
+        runner: async () => initial,
+        negotiate: async input => input === seat ? {operation: 'JOIN', offerId: 'offer'} : null,
+        submitAgreement: async (current, player, action) => {
+            assert.equal(current.agreementVersion, 2);
+            assert.equal(player, 'p3');
+            assert.deepEqual(action, {operation: 'JOIN', offerId: 'offer'});
+            submits++;
+            throw failure('OUTCOME_UNKNOWN');
+        },
+        work: async () => work([], {operationReceipts: ['operation-1']}),
+    });
+    await settle();
+    assert.equal(submits, 1);
+    assert.equal(states.at(-1), 'waiting');
+});

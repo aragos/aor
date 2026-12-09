@@ -98,7 +98,9 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
     }
 
     function acceptSnapshot(next: Snapshot) {
-        if (uncertainOperation.current && (next.submissionReceipts?.includes(uncertainOperation.current) || next.planning?.receipts.includes(uncertainOperation.current) || next.abandonmentReceipts?.includes(uncertainOperation.current))) {
+        const pending = uncertainOperation.current;
+        if (pending && [next.submissionReceipts, next.planning?.receipts, next.abandonmentReceipts,
+            next.agreementReceipts].some(receipts => receipts?.includes(pending))) {
             setActionError(new ApiError('OUTCOME_CONFIRMED'));
             uncertainOperation.current = null;
         }
@@ -159,7 +161,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
         setBusy(true); setActionError(null);
         try {
             const send = (expectedRevision: number) => request<Snapshot>(`${path}/${endpoint}`, token, {
-                expectedRevision, ...(['commands', 'plans', 'abandonment'].includes(endpoint) ? {operationId} : {}), ...operation,
+                expectedRevision, ...(['commands', 'plans', 'abandonment', 'agreements'].includes(endpoint) ? {operationId} : {}), ...operation,
             });
             const accepted = await send(snapshot.revision).catch(async failure => {
                 if (endpoint !== 'plans' || errorCode(failure) !== 'STALE_REVISION') throw failure;
@@ -178,7 +180,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
             if (isAccessFailure(code)) clearAuthorizedSnapshot(code);
             setActionError(failure instanceof ApiError ? failure : new ApiError(code));
             if (code === 'OUTCOME_UNKNOWN') uncertainOperation.current = operationId;
-            if (['STALE_REVISION', 'STALE_SUBMISSION', 'STALE_PLAN', 'STALE_PLAN_PREVIEW', 'OUTCOME_UNKNOWN'].includes(code)) {
+            if (endpoint === 'agreements' && !isAccessFailure(code) || ['STALE_REVISION', 'STALE_SUBMISSION', 'STALE_PLAN', 'STALE_PLAN_PREVIEW', 'OUTCOME_UNKNOWN'].includes(code)) {
                 try {
                     const refreshed = await requestSnapshot(path, token);
                     if (refreshed.snapshot) acceptSnapshot(refreshed.snapshot);
@@ -194,7 +196,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
 
     if (!snapshot) return <main className="landing panel"><h1><AppLogo/></h1>{connectionError ? <ErrorMessage code={connectionError}/> : <p>{t('game.loading')}</p>}
         <a href="/play">{t('game.new')}</a></main>;
-    return <MapSelectionProvider><GameTable sendFeedback={async (submission, signal) => {
+    return <MapSelectionProvider><GameTable writeAgreement={operation => mutate('agreements', operation).then(Boolean)} sendFeedback={async (submission, signal) => {
         try {await sendPlayerFeedback(path, token, submission, signal);}
         catch (failure) {
             if (!signal.aborted && isAccessFailure(errorCode(failure))) clearAuthorizedSnapshot(errorCode(failure));

@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {useEffect, useRef} from 'react';
 import type {Snapshot} from './api';
 import {decisionIdentity} from './decision';
@@ -37,7 +38,7 @@ export function usePersonalOptions(snapshot: Snapshot, busy: boolean,
     return {darkMode, setDarkMode, skipWindmill, setSkipWindmill, buyUrbanCard, setBuyUrbanCard};
 }
 
-export function PersonalOptions({options}: {options: ReturnType<typeof usePersonalOptions>}) {
+export function PersonalOptions({options, children}: {options: ReturnType<typeof usePersonalOptions>; children?: ReactNode}) {
     return <div className="personal-options">
         <label className="check-label"><input type="checkbox" checked={options.skipWindmill}
             onChange={event => options.setSkipWindmill(event.target.checked)}/>{t('options.skipWindmill')}</label>
@@ -46,5 +47,6 @@ export function PersonalOptions({options}: {options: ReturnType<typeof usePerson
         <label className="check-label"><input type="checkbox" checked={options.buyUrbanCard}
             onChange={event => options.setBuyUrbanCard(event.target.checked)}/>{t('options.buyUrbanCard')}</label>
         <p className="small muted">{t('options.browser')}</p>
+        {children}
     </div>;
 }

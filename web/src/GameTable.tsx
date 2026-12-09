@@ -35,6 +35,8 @@ import {useActionResult} from './useActionResult';
 import {HelpLink, ReferenceCatalogContext, ReferenceGameContext} from './HelpLink';
 import {PersonalOptions, usePersonalOptions} from './PersonalOptions';
 import {useStoredSetting} from './preferences';
+import {AgreementPanel, AgreementReminders} from './Agreements';
+import type {WriteAgreement} from './Agreements';
 import {AbandonmentStatus, AbandonmentTools} from './Abandonment';
 import type {WriteAbandonment} from './Abandonment';
 import {UndoControls} from './RewindReview';
@@ -47,12 +49,12 @@ export type QuotePurchase = (amount: number) => Promise<PurchaseQuote>;
 const ACTIVITY_PIN_QUERY = '(min-width: 1400px)';
 const MOBILE_QUERY = '(max-width: 700px)';
 
-export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, botAutomation, sendFeedback}: {
+export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback}: {
     snapshot: Snapshot; busy: boolean; submit: (command: string) => Promise<boolean>;
     connectionError: string; actionError: ApiError | null; quotePurchase: QuotePurchase;
     editHistory?: (fromEntry: number, lines: string[]) => Promise<boolean>;
     writePlan?: WritePlan; quotePlan?: QuotePlan; loadRewindTargets?: LoadRewindTargets; writeAbandonment?: WriteAbandonment;
-    botAutomation?: BotControlState; sendFeedback?: SendPlayerFeedback;
+    botAutomation?: BotControlState; writeAgreement?: WriteAgreement; sendFeedback?: SendPlayerFeedback;
 }) {
     const personalOptions = usePersonalOptions(liveSnapshot, requestBusy, sendCommand);
     const planner = useActivityPlanner(liveSnapshot, writePlan, quotePlan);
@@ -105,8 +107,19 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
         if (workspace !== 'activity') previousWorkspace.current = workspace;
         else if (activityPinned) setWorkspace(previousWorkspace.current);
     }, [activityPinned, setWorkspace, workspace]);
+    const agreements = liveSnapshot.agreements;
+    const showAgreements = !!agreements && (!!agreements.windowId || agreements.offers.length > 0);
+    const invitations = agreements?.offers.filter(offer => offer.operations.includes('JOIN')).length ?? 0;
+    const invitationLabel = t(invitations === 1 ? 'agreements.invitation' : 'agreements.invitations', {count: invitations});
+    useEffect(() => {
+        if (!showAgreements && workspace === 'agreements') setWorkspace('map');
+    }, [showAgreements, setWorkspace, workspace]);
+    function openAgreements() {
+        setWorkspace('agreements');
+        document.getElementById('tab-agreements')?.focus();
+    }
     const tabs: Workspace[] = [
-        'map', 'markets', 'advances', ...(activityPinned ? [] : ['activity'] as const),
+        'map', 'markets', 'advances', ...(showAgreements ? ['agreements'] as const : []), ...(activityPinned ? [] : ['activity'] as const),
         ...(mobile ? ['players'] as const : []),
     ];
     function openActivity() {
@@ -217,7 +230,14 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             values={{province: <ProvinceLabel snapshot={snapshot} id={competitionProvince}/>}}/>
         : prompt ? label(prompt, 'table.prompt') : t('game.waiting');
     const decision = inactive ? t('hosted.gameStatus', {status: t(`gameStatus.${snapshot.status}`)}) : finished ? t('game.finalScores') : decisionTitle;
-    const tools = <TableTools revision={snapshot.revision} personal={<PersonalOptions options={personalOptions}/>}
+    const tools = <TableTools revision={snapshot.revision} personal={<PersonalOptions options={personalOptions}>
+        {agreements?.alwaysDecline != null && writeAgreement && liveSnapshot.status === 'ACTIVE' && !finished &&
+            <div className="agreement-preference"><label className="check-label"><input type="checkbox"
+                checked={agreements.alwaysDecline} disabled={requestBusy} aria-describedby="agreement-preference-scope"
+                onChange={event => void writeAgreement({operation: 'PREFERENCE', alwaysDecline: event.target.checked})}/>
+                {t('options.declineAgreements')}</label>
+                <p id="agreement-preference-scope" className="small muted">{t('options.declineAgreementsScope')}</p></div>}
+    </PersonalOptions>}
         configuration={<div className="table-configuration">
             <dl className="detail-list">{snapshot.game.ruleOptions.map(option => <div key={option.key}>
                 <dt>{t(`option.${option.key}`)}</dt><dd>{t(`optionValue.${option.value}`)}</dd>
@@ -278,7 +298,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <nav className="workspace-tabs" role="tablist" aria-label={t('table.workspace')} aria-orientation={mobile ? 'vertical' : 'horizontal'}>
                     {tabs.map(tab => <button type="button" key={tab} role="tab" id={`tab-${tab}`} aria-selected={workspace === tab}
                         tabIndex={workspace === tab ? 0 : -1}
-                        title={t(`table.${tab}`)} aria-label={t(`table.${tab}`)} aria-controls={`workspace-${tab}`} onClick={() => setWorkspace(tab)} onKeyDown={event => {
+                        title={t(`table.${tab}`)} aria-label={tab === 'agreements' && invitations ? `${t('table.agreements')} · ${invitationLabel}` : t(`table.${tab}`)} aria-controls={`workspace-${tab}`} onClick={() => setWorkspace(tab)} onKeyDown={event => {
                             if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
                                 event.preventDefault();
                                 const next = tabs[(tabs.indexOf(tab) + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : tabs.length - 1)) % tabs.length];
@@ -289,7 +309,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                                 const next = event.key === 'Home' ? tabs[0] : tabs[tabs.length - 1];
                                 setWorkspace(next); document.getElementById(`tab-${next}`)?.focus();
                             }
-                        }}><TableIcon kind={tab === 'markets' ? 'commodities' : tab}/><span>{t(`table.${tab}`)}</span>{tab === 'advances' && me && <small>{me.advances.length}</small>}</button>)}
+                        }}><TableIcon kind={tab === 'markets' ? 'commodities' : tab}/><span>{t(`table.${tab}`)}</span>{tab === 'agreements' && invitations > 0 && <small className="agreement-count">{invitations}</small>}{tab === 'advances' && me && <small>{me.advances.length}</small>}</button>)}
                 </nav>
                 <div className="map-controls" ref={setMapControlsHost} hidden={workspace !== 'map'}/>
                 {!mobile && workspace === 'map' && <PanelEdgeToggle edge="right" className="map-size-toggle"
@@ -300,11 +320,14 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <div id="workspace-map" role="tabpanel" aria-labelledby="tab-map" hidden={workspace !== 'map'}>
                     <BoardMap snapshot={liveSnapshot} busy={busy} submit={submit} controlsHost={mapControlsHost}/>
                 </div>
+                {showAgreements && <div id="workspace-agreements" role="tabpanel" aria-labelledby="tab-agreements" hidden={workspace !== 'agreements'}>
+                    <AgreementPanel snapshot={liveSnapshot} busy={requestBusy} write={writeAgreement}/>
+                </div>}
                 <div id="workspace-markets" role="tabpanel" aria-labelledby="tab-markets" hidden={workspace !== 'markets'}><Markets snapshot={liveSnapshot}/></div>
                 <div id="workspace-advances" role="tabpanel" aria-labelledby="tab-advances" hidden={workspace !== 'advances'}>{snapshot.game.effects.papalCategory && <p className="papal-decree-banner" role="status">
                     <strong>{t('game.forbiddenCategory')}</strong>: {label(snapshot.game.effects.papalCategory, 'category')}
                 </p>}<PlanningActions active={planner.open}><AdvanceTiles snapshot={snapshot} busy={busy} submit={submit}/></PlanningActions></div>
-                {inspectedAdvance && !inspectedCard && <section className="inspection-panel" aria-label={t('table.inspection')}>
+                {workspace !== 'agreements' && inspectedAdvance && !inspectedCard && <section className="inspection-panel" aria-label={t('table.inspection')}>
                     <AdvanceDecision mode="inspection" inspectedId={inspectedAdvance} closeInspection={closeInspection} snapshot={snapshot} busy={busy} submit={submit}/>
                 </section>}
             </div>
@@ -345,6 +368,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                             {!objectAction && <span className="mobile-selected">{province ? <ProvinceLabel snapshot={snapshot} id={province.id}/> : ''}</span>}
                             {snapshot.game.activity?.actor && snapshot.game.activity.decisionPlayer && snapshot.game.activity.actor !== snapshot.game.activity.decisionPlayer && <p className="interrupt-owner">{t('table.resumes')}: <PlayerLabel snapshot={snapshot} id={snapshot.game.activity.actor}/></p>}
                         </div>
+                    {workspace !== 'agreements' && <AgreementReminders snapshot={liveSnapshot} open={openAgreements}/>}
                     <AbandonmentStatus snapshot={liveSnapshot} busy={requestBusy} write={writeAbandonment}/>
                     {expansionPlayer?.poolAvailable && <div className="pool-summary" role="status">
                         <PlayerLabel snapshot={snapshot} id={expansionPlayer.id}/>

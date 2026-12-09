@@ -1,3 +1,6 @@
+import {negotiate, promisedPlay} from './agreementPolicy';
+import type {BotAgreementAction} from './agreementPolicy';
+import type {BotAgreementSeat} from '../api';
 import {hardCheckpoint} from './hardCheckpoints';
 import type {HardBotSelector} from 'aor-ai';
 
@@ -9,6 +12,7 @@ type Job = {
     policyVersion?: string;
     initiative?: unknown;
     finish?: unknown;
+    agreementSeat?: BotAgreementSeat;
 };
 
 const legacyVersion = 'aor-policy-1';
@@ -32,6 +36,8 @@ async function loadCheckpoint(version: string, playerCount: number): Promise<Har
 }
 
 async function choose(job: Job): Promise<string> {
+    const promise = job.agreementSeat && promisedPlay(job.agreementSeat);
+    if (promise) return promise;
     const observation = JSON.stringify(job.observation);
     if (!job.policyVersion || job.policyVersion === legacyVersion) {
         legacyModel ??= import('./model.json').then(module => JSON.stringify(module.default));
@@ -55,11 +61,15 @@ async function choose(job: Job): Promise<string> {
 
 // Authentication and game writes belong to the coordinator; the worker sees one bot's input.
 const worker = self as unknown as {
-    onmessage: ((event: MessageEvent<Job>) => void) | null;
-    postMessage: (message: {id: string; command?: string; error?: string}) => void;
+    onmessage: ((event: MessageEvent<Job | {id: string; negotiate: BotAgreementSeat}>) => void) | null;
+    postMessage: (message: {id: string; command?: string; action?: BotAgreementAction | null; error?: string}) => void;
 };
 worker.onmessage = event => {
     const job = event.data;
+    if ('negotiate' in job) {
+        worker.postMessage({id: job.id, action: negotiate(job.negotiate)});
+        return;
+    }
     void choose(job).then(command => {
         if (typeof command !== 'string' || !command.trim()) throw new Error('The automated player returned no action.');
         worker.postMessage({id: job.id, command});

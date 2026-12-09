@@ -135,6 +135,8 @@ data class BotWork(
     val paused: Boolean,
     val observations: List<BotDecisionWork>,
     val operationReceipts: List<String>,
+    val agreementVersion: Int = 0,
+    val agreementSeats: List<BotAgreementSeat> = emptyList(),
 )
 
 /** Fenced automated decisions use the ordinary authority driver under the game lock. */
@@ -472,7 +474,7 @@ internal object BotAutomation {
         return work(stored, now)
     }
 
-    private fun work(game: StoredGame, now: Long): BotWork {
+    internal fun work(game: StoredGame, now: Long): BotWork {
         val runner = requireRunner(game)
         val paused = runner.paused || !active(game)
         val choices = if (!paused && runner.leaseUntil > now) readyChoices(game) else emptyMap()
@@ -564,7 +566,17 @@ internal object BotAutomation {
                             commandResponses = commandResponses?.takeIf { it.isNotEmpty() },
                         )
                     },
-            operationReceipts = runner.receipts.map(BotOperationReceipt::operationId),
+            operationReceipts =
+                runner.receipts.map(BotOperationReceipt::operationId) +
+                    game.agreements.receipts
+                        .filterKeys { it in game.bots }
+                        .values
+                        .flatten()
+                        .map { it.operationId.toString() },
+            agreementVersion = AgreementService.publicVersion(game),
+            agreementSeats =
+                if (!paused && runner.leaseUntil > now) BotAgreementSeat.from(game, choices)
+                else emptyList(),
         )
     }
 
@@ -574,10 +586,14 @@ internal object BotAutomation {
             .flatMap { prompt -> prompt.players.map { player -> player to prompt.choice } }
             .toMap()
 
-    private fun decisionId(game: StoredGame, seat: PlayerId): String =
-        digest("${game.id}:${game.revision}:$seat:${game.submissionVersions[seat].orEmpty()}")
+    private fun decisionId(game: StoredGame, seat: PlayerId): String {
+        val base = "${game.id}:${game.revision}:$seat:${game.submissionVersions[seat].orEmpty()}"
+        return if (game.state().stage == Stage.PLAY_CARDS)
+            digest("$base:${AgreementService.publicVersion(game)}")
+        else digest(base)
+    }
 
-    private fun requireCreator(service: GameService, game: StoredGame, access: GameAccess) {
+    internal fun requireCreator(service: GameService, game: StoredGame, access: GameAccess) {
         if (service.authenticate(game, access) != game.header.creatorId) {
             throw ServiceFailure(403, "BOT_CONTROL_FORBIDDEN")
         }
@@ -586,7 +602,7 @@ internal object BotAutomation {
     private fun requireRunner(game: StoredGame): BotRunnerState =
         game.botRunner ?: throw ServiceFailure(422, "NO_AUTOMATED_PLAYERS")
 
-    private fun requireLease(game: StoredGame, runnerId: String, epoch: Int, now: Long) {
+    internal fun requireLease(game: StoredGame, runnerId: String, epoch: Int, now: Long) {
         val runner = requireRunner(game)
         if (runner.epoch != epoch) throw ServiceFailure(409, "BOT_STALE_EPOCH")
         if (runner.paused) throw ServiceFailure(409, "BOT_PAUSED")
