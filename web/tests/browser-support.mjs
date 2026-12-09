@@ -87,11 +87,26 @@ export class Page {
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
         return result.result.value;
     }
+    async call(fn, ...args) {
+        const {result: {objectId}} = await this.send('Runtime.evaluate', {expression: 'document'});
+        try {
+            const result = await this.send('Runtime.callFunctionOn', {
+                objectId, functionDeclaration: fn.toString(), arguments: args.map(value => ({value})),
+                awaitPromise: true, returnByValue: true,
+            });
+            if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+            return result.result.value;
+        } finally {
+            await this.send('Runtime.releaseObject', {objectId});
+        }
+    }
     async wait(expression, description) {
         let navigationError;
         for (let attempt = 0; attempt < 100; attempt++) {
             try {
-                if (await this.evaluate(`Boolean(${expression})`)) return;
+                const ready = typeof expression === 'function'
+                    ? await expression() : await this.evaluate(`Boolean(${expression})`);
+                if (ready) return;
             } catch (error) {
                 if (!isNavigationContextError(error)) throw error;
                 navigationError = error;

@@ -14,28 +14,33 @@ async function click(page, selector) {
 }
 
 async function select(page, label, value, scope = '.agreement-composer') {
-    const control = `[...document.querySelectorAll(${JSON.stringify(scope + ' label')})].find(label =>
-        label.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector('select')`;
-    await page.wait(`${control}?.checkVisibility()`, label);
-    await page.evaluate(`(() => {const select = ${control};
-        select.value = ${JSON.stringify(value)};
-        if (!select.value) throw new Error('Expected a live agreement option');
-        select.dispatchEvent(new Event('change', {bubbles:true}));
-    })()`);
+    await page.wait(() => page.call((selector, caption, option) => {
+        const form = document.querySelector(selector);
+        if (!form) return false;
+        const field = [...form.querySelectorAll('label')].find(label => label.firstChild.textContent.trim() === caption);
+        const control = field?.querySelector('select');
+        if (!control?.checkVisibility()) return false;
+        control.value = option;
+        if (!control.value) throw new Error('Expected a live agreement option');
+        control.dispatchEvent(new Event('change', {bubbles:true}));
+        return true;
+    }, scope, label, value), label);
 }
 
 async function accessibleButton(page, scope, label) {
-    const button = `[...document.querySelectorAll(${JSON.stringify(scope + ' button')})]
-        .find(button => button.textContent.trim() === ${JSON.stringify(label)} && !button.disabled)`;
-    await page.wait(`${button}?.checkVisibility()`, 'visible ' + label);
-    const reachable = await page.evaluate(`(() => {
-        const button = ${button};
+    await page.wait(() => page.call((selector, caption) => {
+        const form = document.querySelector(selector);
+        if (!form) return false;
+        const button = [...form.querySelectorAll('button')].find(button => button.textContent.trim() === caption && !button.disabled);
+        if (!button?.checkVisibility()) return false;
         button.scrollIntoView({block:'center', behavior:'instant'});
         const b = button.getBoundingClientRect();
-        return button.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
-    })()`);
-    assert(reachable, label + ' is reachable within the scrolled workspace');
-    await page.evaluate(`${button}.click()`);
+        if (!button.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))) {
+            throw new Error(caption + ' is obscured in the scrolled workspace');
+        }
+        button.click();
+        return true;
+    }, scope, label), 'visible ' + label);
 }
 
 async function submitProposal(page, kind, target) {
