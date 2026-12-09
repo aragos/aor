@@ -55,6 +55,8 @@ python3 -B scripts/automata_campaign/callisto/qualify.py --output "$RUN_DIR" --h
 
 ### Register the released runtime
 
+The release handoff reads the Render workspace and service IDs from `renderWorkspace` and `renderService` in the local paired home’s `handoff.json`.
+
 The research checkpoint also owns the release handoff. If the report shows `awaiting-current-runtime`, verify which Git revision is live on Render, use a clean checkout of that revision, build its server distribution and browser AI, run `scripts/automata_campaign/arena_parity/check.py` and register its attestation from the checkout's copy of `ongoing.py`. The stable paired home holds the installed scheduler and ledgers. The registrar needs the source checkout's Java adapter files and arena. Perform this step after verifying each deployment, including unrelated project releases. Each registered pack owns its manifest and can be replayed independently. Registrations hard-link identical, read-only libraries and assets from previous frozen packs when the filesystem supports it. Writable inputs from older packs keep their original permissions and are copied independently. Registration verifies the exact Git revision; all library checksums; released asset bytes; and the compiled server's creation and effective-decision policy on every supported setup. The registrar also plays fresh full pairs on fixed audit seeds on both sides of every player count's active controller boundary. Nearest-neighbor settings differ in the fewest rule options. It retains the changed incumbent bid and seat exposure counts for eligible examples, and confirms zero incumbent overrides in predecessor examples. These smoke receipts live in each runtime's `route-smoke.json`. Supply a JDK 21+ and the actual release's compiled distribution. The administration scripts have no hardcoded machine paths. The published release ref is queried on each bounded tick. If it has changed, only a runtime registered for that revision may run. Re-register when promoting a release; the next tick automatically selects the new baseline. An unsupported controller needs a parity-tested update to the arena adapter.
 
 ```sh
@@ -66,3 +68,33 @@ python3 -B ongoing.py --home "$study_dir" work --pairs 8
 ```
 
 For an existing strategy-lab Mac scheduler, `cutover.py install --home "$study_dir" --legacy "$legacy_checkout" --database "$original_db"` installs a conditional adapter on its worker, report and email entry points. Installation requires successful paired receipts with a changed command, saves the previous handoff, source and registered job definitions, and preserves the old ledger. Effective cutover is an atomic marker change. `cutover.py rollback` with the same paths restores the original worker, reporting behavior and handoff. The legacy notebook and both campaign ledgers remain available. A clean independent installation can schedule the bounded `work` command directly on its own cadence.
+
+### Campaign priority and capacity
+
+Finish earned replications on their original runtime, including while a new release waits for
+registration. When the active runtime supports agreements, prioritize the first four payout-floor
+discoveries before the recorded-game proposals in `schedule.json`. The recorded-game proposals
+cover buying an expansion card before a risky attack, buying from a cash surplus and keeping cash
+late. Resume an interrupted lower-priority discovery at its saved seeds. The remaining discovery
+queue retains the ordinary novelty and model-pilot ordering.
+
+Set `localLanes`, `remoteLanes`, `continuous` and `priorityProposals` in the paired home's
+`schedule.json`. Run up to six Mac lanes and eight Callisto lanes at the current installation.
+The local coordinator reserves each index and seed before dispatch and writes completed pairs
+individually. Its next batch fills missing indices, including gaps from out-of-order completion.
+The Linux launcher shares the existing ten-slot lease pool. Exact-runtime cross-host receipts
+gate those lanes, an SSH failure retries the same request locally, and a formal qualification
+claim reserves the Callisto pool for that study. See `compute.jsonl` for lane and fallback events.
+
+The five-minute release watcher checks the exact published release against the deployment record
+reported live by Render. It builds and attests the new revision, records its tested decisions and
+registers the immutable runtime. The campaign admits agreement experiments only when that
+capability is registered on the released baseline. The watcher stages an attested Linux bundle
+and requires identical full paired receipts before enabling its Callisto lanes. Preview runtime
+evidence remains in `capability-preview/`. The worker keeps screening and independent
+qualification as separate steps before a policy update is promoted.
+
+Model reviews give new capability trials first call on the daily budget. The installed job can
+review four trials per day and remain enabled after the seven-day comparison window. The model
+receives only the acting seat's offered negotiation replies and payout bands when replaying
+agreements. The two-arm pilot tallies discoveries started during its original window.

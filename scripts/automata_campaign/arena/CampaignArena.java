@@ -22,7 +22,7 @@ public final class CampaignArena {
         this.policy = new ReleasedHard(count, assets);
         players = IntStream.rangeClosed(1, count)
             .mapToObj(i -> new Player(new PlayerId("p" + i), "Seat " + i)).toList();
-        header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1);
+        header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1, true);
     }
 
     public interface Controller {
@@ -105,7 +105,7 @@ public final class CampaignArena {
         if (!request.path("rebuiltMarkerBonus").asText("exclude").equals("exclude"))
             throw new IllegalArgumentException("The released public command language fixes rebuilt-marker bonus at exclude.");
         var options = new RuleOptions(deck, initial, discard, map, drawThree);
-        if (!options.supportsInitialDeal(count)) throw new IllegalArgumentException("Unsupported opening deal.");
+        if (!options.supportsInitialDeal(count, true)) throw new IllegalArgumentException("Unsupported opening deal.");
         var plans = new FourPlayerPlan[count];
         var adopters = request.required("adopters");
         if (!adopters.isArray()) throw new IllegalArgumentException("adopters must be a seat array");
@@ -140,7 +140,7 @@ public final class CampaignArena {
             var prompt = state.prompts().getFirst();
             List<PlayerId> actors = switch (prompt) {
                 case Prompt.SinglePlayer p -> List.of(p.getPlayer());
-                case Prompt.MultiPlayer p -> p.getPlayers();
+                case Prompt.MultiPlayer p -> p.getBatchesActions() ? p.getPlayers() : List.of(p.getPlayers().getFirst());
                 default -> throw new IllegalStateException("Encountered unresolved authority prompt");
             };
             var actions = new ArrayList<Entry.Action>();
@@ -265,7 +265,7 @@ public final class CampaignArena {
                             System.out.println(JSON.writeValueAsString(Map.of("count", count, "map", map.getCommandValue(),
                                 "drawThree", draw, "deckModification", deck, "initialCard", initial.getCommandValue(),
                                 "immediateMasterArtDiscard", discard, "rebuiltMarkerBonus", "exclude",
-                                "supported", rules.supportsInitialDeal(count))));
+                                "supported", rules.supportsInitialDeal(count, true))));
                         }
             return;
         }

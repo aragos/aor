@@ -78,16 +78,16 @@ def collect_summary(output, manifest_inputs, release):
         assert {row["count"] for row in partial["terminals"]} == set(VERSIONS)
         assert all(row["cards"] == 64 and row["piecesPerSeat"] == 36 for row in partial["terminals"])
     openings = summaries[2]["openings"]
-    valid = {3: 64, 4: 64, 5: 64, 6: 56}
-    assert Counter(row["count"] for row in openings) == valid
-    assert len({tuple(sorted((k, str(v)) for k, v in row.items() if k not in {"seat", "seed", "activeVersion"}))
-                for row in openings}) == sum(valid.values())
-    fields = ("count", "map", "drawThree", "deckModification", "initialCard", "immediateMasterArtDiscard",
-              "rebuiltMarkerBonus")
+    fields = ("count", "map", "drawThree", "deckModification", "initialCard",
+              "immediateMasterArtDiscard", "rebuiltMarkerBonus")
+    def settings(rows):
+        return {tuple(row[key] for key in fields) for row in rows}
+    playable = settings(read_rows(output / "public-fixtures.jsonl"))
+    assert len(openings) == len(playable) and settings(openings) == playable
     mask = "server/src/main/resources/automata/market-bids-2026-12-07.json"
     qualified = json.loads(git("show", f"{release}:{mask}")) if git("ls-tree", "--name-only", release, "--", mask) else []
     matched = [row for row in openings if row["activeVersion"] == "aor-hard-2026-12-07-1"]
-    if {tuple(row[key] for key in fields) for row in qualified} != {tuple(row[key] for key in fields) for row in matched}:
+    if settings(qualified).intersection(playable) != settings(matched):
         raise ValueError("Hosted controller selection disagrees with the precise release setup mask.")
     assert all(s["mismatches"] == 0 for s in summaries)
     totals = {key: sum(row[key] for row in each_count.values())
@@ -167,7 +167,9 @@ def main():
                              seat=n-1 if european else 0, adopters=[0,n-1] if european else [0],
                              map="european" if european else "standard", drawThree=european,
                              deckModification=european, immediateMasterArtDiscard=european,
-                             initialCard=("commodity-only" if n < 6 else "no-events") if european else "any",
+                             initialCard=next(kind for kind in ("commodity-only", "no-events", "any")
+                                              if any(r["count"] == n and r["drawThree"] and r["deckModification"]
+                                                     and r["initialCard"] == kind for r in rows)) if european else "any",
                              rebuiltMarkerBonus="exclude", trace=True) for n in VERSIONS]
                 request = classes / "requests.jsonl"
                 write_requests(request, jobs)

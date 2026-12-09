@@ -197,6 +197,7 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
                 str(classes),
                 *sorted((HERE.parent / "arena").glob("*.java")),
                 HERE / "ResearchPair.java",
+                HERE / "ReviewReplay.java",
                 HERE / "ProductionProbe.java",
             ],
             check=True,
@@ -243,7 +244,7 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
             if has_mask
             else set()
         )
-        if expected != {k for k, s in policies.items() if s["market"]}:
+        if expected.intersection(policies) != {k for k, s in policies.items() if s["market"]}:
             raise ValueError(
                 "Compiled creation and decision routing disagrees with the exact released qualification mask"
             )

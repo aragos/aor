@@ -54,7 +54,7 @@ public final class ArenaParity {
                 for (boolean draw : List.of(false,true)) for (boolean deck : List.of(false,true))
                     for (var initial : InitialCardRule.values()) for (boolean discard : List.of(false,true)) {
                         var options = new RuleOptions(deck,initial,discard,map,draw);
-                        if (options.supportsInitialDeal(count) && MARKET_VERSION.equals(controllerVersion.invoke(gate,count,options)))
+                        if (options.supportsInitialDeal(count, true) && MARKET_VERSION.equals(controllerVersion.invoke(gate,count,options)))
                             marketedCounts.add(count);
                     }
         } catch (ClassNotFoundException legacyServer) { /* The historical release predates routing. */ }
@@ -103,7 +103,7 @@ public final class ArenaParity {
 
     private static GameHeader header(int count) {
         var players = IntStream.rangeClosed(1,count).mapToObj(i -> new Player(new PlayerId("p"+i),"Seat "+i)).toList();
-        return new GameHeader(players,players.getFirst().getId(),GameKt.RULES_VERSION,GameKt.DATA_VERSION,1,1,1);
+        return new GameHeader(players,players.getFirst().getId(),GameKt.RULES_VERSION,GameKt.DATA_VERSION,1,1,1,true);
     }
 
     /** Compare both the stored legacy identity and the release's creation/version routing. A stored
@@ -164,7 +164,7 @@ public final class ArenaParity {
             var prompt = state.prompts().getFirst();
             var actors = switch (prompt) {
                 case Prompt.SinglePlayer p -> List.of(p.getPlayer());
-                case Prompt.MultiPlayer p -> p.getPlayers();
+                case Prompt.MultiPlayer p -> p.getBatchesActions() ? p.getPlayers() : List.of(p.getPlayers().getFirst());
                 default -> throw new IllegalStateException("Server left an unresolved chance request");
             };
             if (!state.getRules().equals(options)) throw new IllegalStateException("Hosted effective rules differ");
