@@ -45,6 +45,10 @@ interface ServerBotPolicy {
     val tokenNeighborMixture: LocalTokenNeighborMixture?
         get() = null
 
+    /** An independently qualified threshold for the actor's authority-owned final advance quote. */
+    val finalAdvanceMargin: Int?
+        get() = null
+
     fun choose(view: GameView, observation: BotObservation, seed: Int): String
 
     /**

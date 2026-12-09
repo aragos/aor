@@ -67,6 +67,9 @@ private const val EVOLVED_TARGETING_BASE_SHA256 =
     "b0c26ece3b090559c735f627f55cc3ebb2fe44a40c09923841e068909569054f"
 private const val EVOLVED_TARGETING_CERTIFICATE_SHA256 =
     "8f54235ce8cbfb68d0f1c78504d5127de7c5d35581438e60f9978e36415fc1f2"
+private const val FINAL_ADVANCE_BASE_SHA256 =
+    "09fffe9479450b5e9b2bd9cd741f09fb1da79acf820d5e2f5b5907d64514b0e8"
+private const val FINAL_ADVANCE_CERTIFICATE_SHA256 = "pending-independent-audit"
 private const val RETARGETING_TRAINING_SHA256 =
     "fcaae16011c32bebfdc0617777a3ffe8cfb80a7b0c83666d31cd916a5dec0630"
 private const val RETARGETING_AUDIT_SHA256 =
@@ -118,6 +121,12 @@ private class CachedCoordinatedPreviewPolicy(
 object CoordinatedPreviewPolicy {
     fun read(path: Path): ServerBotPolicy = CoordinatedAssetReader(path).read()
 }
+
+private class FinalAdvancePreview(
+    base: ServerBotPolicy,
+    override val assetSha256: String,
+    override val finalAdvanceMargin: Int,
+) : ServerBotPolicy by base
 
 private class CapitalGeographyPreview(
     private val base: ServerBotPolicy,
@@ -210,8 +219,80 @@ private class CoordinatedAssetReader(path: Path) {
             "coordinated-leading-rival-preview-1" -> readLeadingRival(manifest, root)
             "coordinated-second-capital-preview-1" -> readSecondCapital(manifest, root)
             "coordinated-evolved-targeting-preview-1" -> readEvolvedTargeting(manifest, root)
+            "coordinated-final-advance-preview-1" -> readFinalAdvance(manifest, root)
             else -> readCoordinated(manifest, root)
         }
+    }
+
+    private fun readFinalAdvance(manifest: Document, root: JsonNode): ServerBotPolicy {
+        fields(root, "kind", "schemaVersion", "basePreview", "qualification")
+        require(integer(root, "schemaVersion") == 1) {
+            "The final advance preview requires schema version 1."
+        }
+        val base = subject(manifest, root["basePreview"])
+        require(base.sha256 == FINAL_ADVANCE_BASE_SHA256) {
+            "Final advance completion must extend the exact qualified evolved-targeting preview."
+        }
+        val evidence = subject(manifest, root["qualification"])
+        require(evidence.sha256 == FINAL_ADVANCE_CERTIFICATE_SHA256) {
+            "The finishing plan requires its independently verified qualification."
+        }
+        val certificate = node(evidence)
+        fields(
+            certificate,
+            "kind",
+            "basePreviewSha256",
+            "solverSha256",
+            "nativeJarSha256",
+            "margin",
+            "comparisons",
+        )
+        require(
+            text(certificate, "kind") == "final-advance-qualification-1" &&
+                hash(certificate, "basePreviewSha256") == base.sha256
+        ) {
+            "The comparison certificate must bind the exact prior preview."
+        }
+        hash(certificate, "solverSha256")
+        hash(certificate, "nativeJarSha256")
+        val margin = integer(certificate, "margin")
+        require(margin in setOf(0, 100, 250)) {
+            "Only a tested score threshold may admit the final advance plan."
+        }
+        val comparisons = certificate["comparisons"]
+        val cases = listOf("mixed", "known-16")
+        fields(comparisons, *cases.toTypedArray())
+        val seen = mutableSetOf<Int>()
+        val wins = cases.map { case ->
+            val match = comparisons[case]
+            fields(match, "worlds", "evidenceSha256")
+            hash(match, "evidenceSha256")
+            val rows = match["worlds"]
+            require(rows.isArray && rows.size() == 1024) {
+                "A supported final advance comparison has 1,024 matched games in $case."
+            }
+            val effects = rows.map { row ->
+                fields(row, "seed", "control", "candidate")
+                require(seen.add(integer(row, "seed"))) {
+                    "Both final advance matchups must use fresh disjoint world seeds."
+                }
+                val control = number(row["control"], "reference win share")
+                val candidate = number(row["candidate"], "candidate win share")
+                require(control in VALID_WIN_SHARES && candidate in VALID_WIN_SHARES) {
+                    "Each compared game must use the official four-player win share."
+                }
+                candidate - control
+            }
+            winLowerBound(effects)
+        }
+        require(
+            wins.minOf { it.second } > -.02 &&
+                wins.map { it.first }.average() >= .01 &&
+                wins.any { it.second > 0.0 }
+        ) {
+            "A final advance policy must qualify against both independent rival tables."
+        }
+        return FinalAdvancePreview(readEvolvedTargeting(base, node(base)), manifest.sha256, margin)
     }
 
     private fun readLeadingRival(
