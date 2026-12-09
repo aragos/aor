@@ -60,26 +60,21 @@ def check_route_games(cli, pack, policies):
         stdout=subprocess.PIPE,
         text=True,
     ) as runner:
+        def play(site, rule, seed):
+            request = dict(game=dict(site["setup"], seed=seed, seat=0), version=site["version"],
+                           market=site["market"], rule=rule)
+            runner.stdin.write(setup_key(request) + "\n")
+            runner.stdin.flush()
+            receipt = json.loads(runner.stdout.readline())
+            if any(receipt[k] != v for k, v in request.items()) or receipt["asset"] != site["asset"]:
+                raise ValueError("Runtime route smoke returned a different setting or controller")
+            return receipt
+
         try:
             for site in route_examples(policies):
                 for repeat in range(4):
-                    setup = site["setup"]
-                    request = dict(
-                        game=dict(setup, seed=(14 << 44) + 71 * setup["count"] + repeat, seat=0),
-                        version=site["version"],
-                        market=site["market"],
-                        rule={"family": "card-cash-reserve", "threshold": 25},
-                    )
-                    runner.stdin.write(setup_key(request) + "\n")
-                    runner.stdin.flush()
-                    receipt = json.loads(runner.stdout.readline())
-                    if (
-                        any(receipt[k] != v for k, v in request.items())
-                        or receipt["asset"] != site["asset"]
-                    ):
-                        raise ValueError(
-                            "Runtime route smoke returned a different setting or controller"
-                        )
+                    seed = (14 << 44) + 71 * site["setup"]["count"] + repeat
+                    receipt = play(site, {"family": "card-cash-reserve", "threshold": 25}, seed)
                     if not all(n > 0 for n in receipt["incumbentBidOpportunities"]):
                         raise ValueError(
                             "Every seat must experience initiative bidding in the smoke game"
@@ -98,6 +93,17 @@ def check_route_games(cli, pack, policies):
                     raise ValueError(
                         "Could not witness a qualified bid change on the fixed smoke seeds"
                     )
+            standard = dict(count=3, map="standard", drawThree=False, deckModification=False,
+                            initialCard="any", immediateMasterArtDiscard=False, rebuiltMarkerBonus="exclude")
+            offer = play(policies[setup_key(standard)], {"family": "payout-return-floor", "threshold": 15}, 690717123003)
+            change = offer["first"]
+            if (not change or change["decision"] != "agreement"
+                    or change["ordinary"]["operation"] not in {"ACCEPT", "COUNTER"}
+                    or change["candidate"]["operation"] != "DECLINE"
+                    or offer["controlDiscussionDigest"] == offer["candidateDiscussionDigest"]
+                    or not offer["controlAgreementCounts"].get("PROMISED_PLAY")):
+                raise ValueError("Agreement experiment did not change a reply at its public prefix")
+            records.append(offer)
         finally:
             runner.stdin.close()
     if runner.returncode:
@@ -126,6 +132,8 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
         raise ValueError(
             "Registration requires zero-mismatch browser/hosted parity for all four seat counts"
         )
+    if not check.get("agreementWrites") or not check.get("promisedPlays"):
+        raise ValueError("Registration requires agreement decisions and promised plays matching the browser")
     if check.get("releaseBase") != full or not check.get("passed"):
         raise ValueError("Parity results must pass against the exact registered production release")
     for file in (HERE.parent / "arena").glob("*.java"):
@@ -179,6 +187,8 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
             [*cli, "ProductionProbe"], text=True, input="".join(setup_key(s) + "\n" for s in setups)
         )
         policies = {setup_key(s["setup"]): s for l in records.splitlines() if (s := json.loads(l))}
+        for policy in policies.values():
+            policy["agreements"] = True
         if set(policies) != {setup_key(s) for s in setups}:
             raise ValueError("Production probe omitted a supported setup")
         for file, digest in {(s["path"], s["asset"]) for s in policies.values()}:
@@ -203,7 +213,7 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
             if has_mask
             else set()
         )
-        if expected != {k for k, s in policies.items() if s["market"]}:
+        if expected.intersection(policies) != {k for k, s in policies.items() if s["market"]}:
             raise ValueError(
                 "Compiled creation and decision routing disagrees with the exact released qualification mask"
             )

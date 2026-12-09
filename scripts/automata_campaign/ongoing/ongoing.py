@@ -31,6 +31,7 @@ DEFAULT_RULES = {
     "cash-card-surplus": (30, 55),
     "commodity-pay-now": (15, 30),
     "peaceful-market": (55, 75),
+    "payout-return-floor": (5, 15),
 }
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
@@ -101,6 +102,7 @@ def initial(db, supported):
         "cash-card-surplus": "Spend surplus cash on an optional card when stabilization remains affordable.",
         "commodity-pay-now": "Take a favorable private-hand commodity payout before another market changes hands.",
         "peaceful-market": "Prefer a guaranteed completed market to a low-probability attack using at least as many tokens.",
+        "payout-return-floor": "Decline a commodity trade when the offered payout band starts below the focal seat's cash threshold.",
     }
     families = list(DEFAULT_RULES)
     for strength in (0, 1):
@@ -165,7 +167,10 @@ def choose_trial(db, release, fingerprint, policies):
         else:
             query += " ORDER BY p.priority DESC,p.id"
         proposal = next(
-            (p for p in db.execute(query, params) if p["setup"] in policies),
+            (p for p in db.execute(query, params) if p["setup"] in policies and (
+                json.loads(p["rule"])["family"] != "payout-return-floor"
+                or policies[p["setup"]].get("agreements")
+            )),
             None,
         )
         if proposal:
@@ -323,6 +328,13 @@ def reserve_seed(db, trial_id, index):
                 return seed
 
 
+def same_trace(receipt, agreements):
+    commands_match = receipt["controlDigest"] == receipt["candidateDigest"]
+    if not agreements:
+        return commands_match  # Historical bank with its original evaluator.
+    return commands_match and receipt["controlDiscussionDigest"] == receipt["candidateDiscussionDigest"]
+
+
 def work(args):
     with (args.home / "worker.lock").open("a") as lock:
         try:
@@ -398,7 +410,7 @@ def work(args):
                             any(r[k] != v for k, v in req.items())
                             or r["asset"] != bound["asset"]
                             or any(not 0 <= r[k] <= 1 for k in ("control", "candidate"))
-                            or (r["first"] is None) != (r["controlDigest"] == r["candidateDigest"])
+                            or (r["first"] is None) != same_trace(r, bound.get("agreements", False))
                             or r["first"]
                             and r["first"]["ordinary"] == r["first"]["candidate"]
                         ):

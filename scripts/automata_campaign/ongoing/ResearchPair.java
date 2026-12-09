@@ -3,6 +3,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.aragos.aor.CardChoiceKind;
 import dev.aragos.aor.ExpansionAction;
 import dev.aragos.aor.PlayerId;
+import dev.aragos.aor.AgreementOperation;
+import dev.aragos.aor.AgreementRequest;
+import dev.aragos.aor.BotAgreementSeat;
 import dev.aragos.aor.ai.BotCandidate;
 
 import java.io.BufferedReader;
@@ -22,11 +25,12 @@ public final class ResearchPair {
                 .anyMatch(option -> option.getCommand().equals(command));
     }
 
-    private static String choose(JsonNode rule, ReleasedHard.Decision work, String hard) {
+    static String choose(JsonNode rule, ReleasedHard.Decision work, String hard) {
         int threshold = rule.required("threshold").intValue();
         var obs = work.observation();
         var view = work.view();
         return switch (rule.required("family").textValue()) {
+            case "payout-return-floor" -> hard;
             case "card-cash-reserve" -> {
                 if (!hard.equals("buy-card")
                         || view.getCardPurchaseOffer() == null
@@ -105,6 +109,46 @@ public final class ResearchPair {
         };
     }
 
+    static AgreementRequest chooseAgreement(JsonNode rule, BotAgreementSeat work, AgreementRequest baseline) {
+        if (!rule.required("family").textValue().equals("payout-return-floor")) return baseline;
+        boolean counter = baseline.getOperation() == AgreementOperation.COUNTER;
+        if (!counter && baseline.getOperation() != AgreementOperation.ACCEPT) return baseline;
+        var offer = work.getTable().getOffers().stream()
+                .filter(o -> o.getId().equals(baseline.getOfferId())).findFirst().orElseThrow();
+        int floor = switch (counter ? offer.getSize() : offer.getReturnSize()) {
+            case LOW -> 1;
+            case MEDIUM -> offer.getScale().getMediumFrom();
+            case HIGH -> offer.getScale().getHighFrom();
+        };
+        if (floor >= rule.required("threshold").intValue()) return baseline;
+        return new AgreementRequest(baseline.getOperationId(), baseline.getExpectedRevision(), AgreementOperation.DECLINE,
+                null, null, null, offer.getId(), null, baseline.getExpectedAgreementVersion());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> firstAgreementChange(Map<String,Object> original, Map<String,Object> changed,
+                                                            String focalId) {
+        var a = (List<Map<String,Object>>) original.get("negotiations");
+        var b = (List<Map<String,Object>>) changed.get("negotiations");
+        for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
+            var left = a.get(i);
+            var right = b.get(i);
+            if (!left.get("seat").equals(right.get("seat")) || !left.get("prefix").equals(right.get("prefix"))
+                    || !left.get("ordinary").equals(right.get("ordinary")))
+                throw new IllegalStateException("Unmatched seat, discussion prefix or ordinary reply");
+            if (left.get("selected").equals(right.get("selected"))) continue;
+            if (!left.get("seat").equals(focalId))
+                throw new IllegalStateException("A companion made the first agreement intervention");
+            return Map.of("prefix", original.get("preDigest"), "discussionPrefix", left.get("prefix"),
+                    "decision", "agreement", "turn", original.get("turn"), "seat", focalId,
+                    "ordinary", left.get("selected"), "candidate", right.get("selected"),
+                    "unchangedCompanions", Map.of());
+        }
+        if (a.size() != b.size() || !original.get("discussionDigest").equals(changed.get("discussionDigest")))
+            throw new IllegalStateException("Unattributed public agreement divergence");
+        return null;
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> pair(CampaignArena arena, JsonNode req) throws Exception {
         var game = req.required("game").deepCopy();
@@ -125,7 +169,16 @@ public final class ResearchPair {
         var challenger =
                 arena.play(
                         params,
-                        (seat, work, hard) -> seat == focal ? choose(rule, work, hard) : hard);
+                        new CampaignArena.Controller() {
+                            public String choose(int seat, ReleasedHard.Decision work, String hard) {
+                                return seat == focal ? ResearchPair.choose(rule, work, hard) : hard;
+                            }
+
+                            public AgreementRequest chooseAgreement(BotAgreementSeat work, AgreementRequest baseline) {
+                                return work.getSeat().getValue().equals("p" + (focal + 1))
+                                        ? ResearchPair.chooseAgreement(rule, work, baseline) : baseline;
+                            }
+                        });
         var left = (List<Map<String, Object>>) control.get("batches");
         var right = (List<Map<String, Object>>) challenger.get("batches");
         Map<String, Object> first = null;
@@ -136,6 +189,8 @@ public final class ResearchPair {
                     || !original.get("decision").equals(changed.get("decision")))
                 throw new IllegalStateException(
                         "Unequal prefixes before the declared intervention");
+            first = firstAgreementChange(original, changed, "p" + (focal + 1));
+            if (first != null) break;
             var a = (List<Map<String, Object>>) original.get("moves");
             var b = (List<Map<String, Object>>) changed.get("moves");
             if (a.size() != b.size()) throw new IllegalStateException("Unequal sealed batch size");
@@ -156,6 +211,8 @@ public final class ResearchPair {
                                 Map.of(
                                         "prefix",
                                         original.get("preDigest"),
+                                        "discussionPrefix",
+                                        original.get("discussionDigest"),
                                         "decision",
                                         original.get("decision"),
                                         "turn",
@@ -170,7 +227,8 @@ public final class ResearchPair {
                 break;
             }
         }
-        if (first == null && !control.get("commandDigest").equals(challenger.get("commandDigest")))
+        if (first == null && (!control.get("commandDigest").equals(challenger.get("commandDigest"))
+                || !control.get("discussionDigest").equals(challenger.get("discussionDigest"))))
             throw new IllegalStateException(
                     "Unequal terminal traces without a policy action change");
         var result = new LinkedHashMap<String, Object>();
@@ -187,6 +245,10 @@ public final class ResearchPair {
         result.put("incumbentFirstChange", control.get("firstChange"));
         result.put("controlDigest", control.get("commandDigest"));
         result.put("candidateDigest", challenger.get("commandDigest"));
+        result.put("controlDiscussionDigest", control.get("discussionDigest"));
+        result.put("candidateDiscussionDigest", challenger.get("discussionDigest"));
+        result.put("controlAgreementCounts", control.get("agreementCounts"));
+        result.put("candidateAgreementCounts", challenger.get("agreementCounts"));
         return result;
     }
 

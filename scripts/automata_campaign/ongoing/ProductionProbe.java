@@ -50,7 +50,8 @@ public final class ProductionProbe {
                             GameKt.DATA_VERSION,
                             1,
                             1,
-                            1);
+                            1,
+                            true);
             var state = TextCodecKt.replay(header, List.of());
             for (var option : opts.configurationCommands())
                 state = state.step(new Entry.Action(header.getCreatorId(), option));

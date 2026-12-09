@@ -22,11 +22,47 @@ public final class CampaignArena {
         this.policy = new ReleasedHard(count, assets);
         players = IntStream.rangeClosed(1, count)
             .mapToObj(i -> new Player(new PlayerId("p" + i), "Seat " + i)).toList();
-        header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1);
+        header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1, true);
     }
 
     public interface Controller {
         String choose(int seat, ReleasedHard.Decision decision, String baseline);
+
+        default AgreementRequest chooseAgreement(BotAgreementSeat work, AgreementRequest baseline) {
+            return baseline;
+        }
+    }
+
+    /** Wire terms of one voluntary decision, excluding transport receipts and concurrency tokens. */
+    static Map<String, Object> terms(AgreementRequest request) {
+        var terms = new LinkedHashMap<String, Object>();
+        terms.put("operation", request.getOperation().name());
+        if (request.getTarget() != null) terms.put("target", request.getTarget().getValue());
+        if (request.getSize() != null) terms.put("size", request.getSize().name());
+        if (request.getAllies() != null) terms.put("allies", request.getAllies());
+        if (request.getOfferId() != null) terms.put("offerId", request.getOfferId().toString());
+        return terms;
+    }
+
+    private final class Discussion {
+        final AgreementSession session;
+        final List<Map<String, Object>> moves;
+        final Controller controller;
+
+        Discussion(boolean trace, Controller controller) {
+            this.moves = trace ? new ArrayList<>() : null;
+            this.controller = controller;
+            this.session = new AgreementSession(null, this::choose);
+        }
+
+        AgreementRequest choose(BotAgreementSeat work, AgreementRequest baseline) {
+            var chosen = controller == null ? baseline : controller.chooseAgreement(work, baseline);
+            if (moves != null) {
+                moves.add(Map.of("seat", work.getSeat().getValue(), "prefix", session.getDiscussionDigest(),
+                    "ordinary", terms(baseline), "selected", terms(chosen)));
+            }
+            return chosen;
+        }
     }
 
     /** The history digest covers UTF-8 canonical actions and actual chance entries, LF-terminated. */
@@ -105,7 +141,7 @@ public final class CampaignArena {
         if (!request.path("rebuiltMarkerBonus").asText("exclude").equals("exclude"))
             throw new IllegalArgumentException("The released public command language fixes rebuilt-marker bonus at exclude.");
         var options = new RuleOptions(deck, initial, discard, map, drawThree);
-        if (!options.supportsInitialDeal(count)) throw new IllegalArgumentException("Unsupported opening deal.");
+        if (!options.supportsInitialDeal(count, header.getParallelOpeningReturns())) throw new IllegalArgumentException("Unsupported opening deal.");
         var plans = new FourPlayerPlan[count];
         var adopters = request.required("adopters");
         if (!adopters.isArray()) throw new IllegalArgumentException("adopters must be a seat array");
@@ -117,6 +153,7 @@ public final class CampaignArena {
         }
         var random = new Random(seed);
         var history = new History(trace);
+        var discussion = new Discussion(trace, controller);
         for (var option : options.configurationCommands())
             history.apply(TextCodec.INSTANCE.parseAction(option.toText(), history.state, header.getCreatorId()));
         if (!history.state.getRules().equals(options) || history.state.getRebuiltMarkerBonus() != RebuiltMarkerBonus.EXCLUDE)
@@ -140,12 +177,14 @@ public final class CampaignArena {
             var prompt = state.prompts().getFirst();
             List<PlayerId> actors = switch (prompt) {
                 case Prompt.SinglePlayer p -> List.of(p.getPlayer());
-                case Prompt.MultiPlayer p -> p.getPlayers();
+                case Prompt.MultiPlayer p -> p.getBatchesActions() ? p.getPlayers() : List.of(p.getPlayers().getFirst());
                 default -> throw new IllegalStateException("Encountered unresolved authority prompt");
             };
             var actions = new ArrayList<Entry.Action>();
             var moves = new ArrayList<Map<String,Object>>();
             String decision = null;
+            if (trace) discussion.moves.clear();
+            discussion.session.prepare(state, step);
             for (var actor : actors) {
                 int seat = state.getPlayerIds().indexOf(actor);
                 int choiceSeed = (int)(seed ^ seed >>> 32) ^ (step * 65537 + seat * 8191);
@@ -158,8 +197,10 @@ public final class CampaignArena {
                     bidOpportunities[seat]++;
                     if (plans[seat] != null) chosen = plans[seat].choose(work.view(), work.observation(), hard);
                 }
-                if (controller != null) chosen = controller.choose(seat, work, chosen);
-                if (!chosen.equals(hard)) {
+                String promised = discussion.session.promisedPlay(actor);
+                if (promised != null) chosen = promised;
+                else if (controller != null) chosen = controller.choose(seat, work, chosen);
+                if (promised == null && !chosen.equals(hard)) {
                     if (decision.equals("buy-tokens")) changedBids[seat]++;
                     if (firstChange == null) firstChange = Map.of("step", step, "seat", seat, "decision", decision,
                         "preDigest", history.prefix(), "baseline", hard, "selected", chosen);
@@ -169,7 +210,11 @@ public final class CampaignArena {
                 if (!action.getCommand().toText().equals(chosen))
                     throw new IllegalStateException("Policy returned a noncanonical command: " + chosen);
                 actions.add(action);
-                if (trace) moves.add(Map.of("seat",seat,"hard",hard,"selected",chosen));
+                if (trace) {
+                    var move = new LinkedHashMap<String,Object>(Map.of("seat",seat,"hard",hard,"selected",chosen));
+                    if (promised != null) move.put("promised", promised);
+                    moves.add(move);
+                }
             }
             if (trace) {
                 var batch = new LinkedHashMap<String,Object>();
@@ -177,10 +222,16 @@ public final class CampaignArena {
                 batch.put("turn", state.getTurnNumber());
                 batch.put("decision", decision);
                 batch.put("preDigest", history.prefix());
+                batch.put("discussionDigest", discussion.session.getDiscussionDigest());
+                batch.put("negotiations", List.copyOf(discussion.moves));
                 batch.put("moves", moves);
                 batches.add(batch);
             }
-            for (var action : actions) history.apply(action);
+            for (var action : actions) {
+                GameState before = history.state;
+                history.apply(action);
+                discussion.session.record(before, action, history.state);
+            }
             step += actions.size();
             history.resolve(random);
         }
@@ -223,6 +274,8 @@ public final class CampaignArena {
         result.put("bidOpportunities", bidOpportunities);
         result.put("changedBids", changedBids);
         result.put("commandDigest", history.prefix());
+        result.put("discussionDigest", discussion.session.getDiscussionDigest());
+        result.put("agreementCounts", discussion.session.getCounts());
         if (trace) {
             if (!TextCodecKt.replay(header,history.entries).equals(history.state))
                 throw new IllegalStateException("Canonical replay did not reproduce the terminal state");
@@ -265,7 +318,7 @@ public final class CampaignArena {
                             System.out.println(JSON.writeValueAsString(Map.of("count", count, "map", map.getCommandValue(),
                                 "drawThree", draw, "deckModification", deck, "initialCard", initial.getCommandValue(),
                                 "immediateMasterArtDiscard", discard, "rebuiltMarkerBonus", "exclude",
-                                "supported", rules.supportsInitialDeal(count))));
+                                "supported", rules.supportsInitialDeal(count, true))));
                         }
             return;
         }
