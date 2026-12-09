@@ -86,12 +86,50 @@ and export hashes under `final/`. The coordinator retries an unavailable shard o
 machine. Restart using the same directory to reuse completed work. Final exports stay local until a
 separate release.
 
-## Proposed 28-day research campaign
+## 28-day research campaign
 
-The next transfer experiment tests whether the four-player expansion weights improve the other
-player counts. This longer program would maintain a population across runs and test new
-decisions. Its objective is a repeatable increase in full-game win share over the released Hard
-opponent for each count. Everything in this section is a proposed change to the runner.
+The program compares new Hard policies with the released opponent at every table size.
+The first development block uses the released expansion coefficients for three, four and five
+players. It screens a complete ablation and a half-strength version of the expansion response.
+Six players screens full and half-strength transfers of the four-player expansion coefficients.
+Each distinct candidate has a separate screen and a fresh confirmation bank. Positive screens advance
+to confirmation. The block produces development evidence for the next allocation.
+
+### Run and check the unattended campaign
+
+The Mac coordinator resumes from the same output directory after login or a crash. Callisto
+executes CPU simulations and provides CUDA fitting and backup storage. Keep the Mac on power and
+logged in, and keep both hosts reachable on the local network. The following is enough for routine
+operation:
+
+1. Check `status.json` in the campaign output about once a week. During `development` or
+   `sealed`, the verified shard count should advance. Development blocks run back to back,
+   followed immediately by sealed evaluation.
+2. If `retrying` persists for an hour, look at `campaign.error.log` and the latest worker logs under
+   `jobs/`. Check SSH to Callisto and free disk. The worker floors are 10 GiB on Mac and 20 GiB on
+   Callisto. `backup-error.json` records a backup problem separately from game progress.
+3. At completion, `completed.json` lists qualified counts and `sealed/` contains the registration,
+   comparison reports and exported assets. An `incomplete-finals.json` report identifies an
+   unfinished qualification. Qualification requires a separate release decision.
+
+Prepare a bundle from this source checkout with `:training:installDist :server:installDist
+:ai:jsBrowserProductionLibraryDistribution`. Use `readiness.py prepare` with the release revision,
+all historical shard ranges, and the frozen transfer plan. Give `unattended.py rehearse` a
+separate output directory and import its reserved deal ranges into the production ledger before
+allocating production banks. The rehearsal exercises all counts and both comparators with small
+banks. Its results establish pipeline behavior.
+
+The production root contains the checksum-pinned bundle, copied `rehearsal-result.json`, and
+SQLite ledger. `launch_service.py` generates the per-user service definition. The service runs
+`unattended.py run` and writes its logs into that root. A coordinator-only update can run from
+the output’s `coordinator/` snapshot while the evaluator, assets and worker protocol remain pinned. The coordinator verifies the
+release-branch assets just before starting the clock. The production scheduler freezes all
+promotion rules and comparator and finalist hashes before dispatching sealed jobs.
+
+The coordinator backs up SQLite, the full frozen bundle, the population, the immutable
+development reports and the sealed registration to Callisto. If recovery is needed, restore these
+together into a separate directory, verify its checksums and SQLite integrity, and retain the
+original output while inspecting it. Run only one coordinator per ledger.
 
 ### Where to spend the next game
 
@@ -181,19 +219,12 @@ separately. A probe win earns whole-game screening. Qualification requires an in
 
 ### Learn the decision that will run in the browser
 
-Today the simulator calls the rollout hook after the incumbent checkpoint chooses its command. Once
-an incumbent has learned expansion weights, that command may already include a correction. A newly
-exported weight vector **replaces** the old vector and is applied to the original base-policy
-command. Fitting alternatives relative to the corrected command can therefore teach a different
-choice from the one the export will make. Fix this before iterative expansion fitting.
-
-Collect origins along incumbent games. At the fork expose the base-policy command and the
-incumbent's final command separately. Generate the same bounded alternatives and feature
-differences as the exported selector, anchored at the base command. Evaluate the base command,
-incumbent choice and distinct alternatives under matched future seeds with the incumbent
-continuing play. Train on returns relative to the base and measure the replacement's gain against
-the actual incumbent. Key labels by origin, rules, base model, continuation policy, opponent
-roster, and feature/action-set version. Sample several hidden worlds for materially uncertain
+The expansion collector samples origins along incumbent games. At the fork it uses the base
+policy command to generate the same bounded alternatives and feature differences as the exported
+selector. The incumbent continues play in every arm under matched future seeds. The fit learns
+returns relative to the base command and measures held-out gain against the actual incumbent
+choice. A newly exported weight vector replaces the existing correction. The bank specification
+identifies the evaluator, continuation policies, and opponent roster. Sample several hidden worlds for materially uncertain
 positions when they earn their cost. The scorer may see only the deciding seat's observations.
 Keep all branches, hidden worlds from one position, and futures from one deal in one partition.
 Before scaling, replay positions where the incumbent changes the base command and require the
@@ -228,31 +259,17 @@ and four counts, use a one-sided 99.5833% lower bound for each overall promotion
 finals fixed-size, with a fresh bank for each predeclared comparison. Publish development trends
 per million charged games and sealed outcomes separately.
 
-### Resources, recovery and implementation order
+### Resources and recovery
 
-Start with a ceiling of 24 million charged terminal games over 28 days and at most six million
-per seven-day period on the two existing machines. Reserve the final 1.2 million games and the
-last three days for qualification and retries. Four counts, two comparators, roughly 65,536 pairs
-and two games per pair cost about 1.05 million games at the largest proposed final. The last
-league sustained about 26 games/second including coordination. At that rate the monthly ceiling
-would consume about 11 days with both machines working. Measure throughput for each new family.
-Use six Mac and ten Callisto simulation workers, the existing heap and free-disk limits, and CPU
-game execution. Consider GPU fitting when batches are large enough to reduce end-to-end time.
-Share host capacity with any active transfer run before assigning slots.
+The 28-day coordinator allows 24 million charged terminal games and at most six million in each
+of four development allocations. Development closes by day 25, and the campaign reserves up to
+1.2 million games for qualification. The two hosts take the next available shard in each bank.
+Four counts, two comparators, roughly 65,536 pairs and two games per pair cost about 1.05 million
+games at the largest final. Workers reserve worst-case cost before dispatch and the ledger credits
+verified results transactionally. The original deadlines survive restart.
 
-1. Implement import of released per-count assets, parentage, the deal ledger, and a queue with
-   immutable specifications. Reserve an attempt before dispatch. On completion, atomically credit
-   its verified receipt and release any unused reservation. Recover a shard after coordinator failure
-   without rerunning it or charging it twice. Keep unresolved attempts charged at their maximum.
-2. Pilot restart and cross-host recovery, disk exhaustion and a rules-version change. Restore
-   the ledger, bundle, archived policies, receipts and finalists from a second host. Expose the
-   remaining budget, last receipt, pending retries, unique worlds, and projected time to finish.
-3. Pilot transfer, archive selection, the four human-play probe families, and the corrected
-   expansion collector on both hosts. Include an origin where the incumbent changes the base
-   move. Verify export parity, eligibility coverage
-   and throughput before raising the allocation. Add bids and purchases after the first family
-   completes this cycle.
-4. Review every seven days. Allocate the next block using development evidence, spend and
-   opponent coverage. A new operator or rules revision gets a new pinned bundle. Carry compatible
-   policies and provenance forward and re-evaluate old champions on the active rules before using
-   them as baselines. A successful sealed finalist remains a separate, versioned release decision.
+The automated development families are transfer and ablation, market, initiative, recombination and
+expansion fitting. The natural patronage, foreign capital, Black Death and opening-token
+counterfactuals are diagnostics. Coverage and subgroup uncertainty are reported independently of
+promotion. New purchase or opening-bid learning modules require their own select-and-export
+experiments. The campaign retains the released policy for every count that fails qualification.

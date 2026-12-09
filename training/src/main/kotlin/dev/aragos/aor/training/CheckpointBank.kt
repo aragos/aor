@@ -2,10 +2,12 @@ package dev.aragos.aor.training
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import dev.aragos.aor.PlayerId
 import dev.aragos.aor.ai.BotModels
 import dev.aragos.aor.ai.CheckpointPolicy
 import dev.aragos.aor.ai.ExpansionResponse
 import dev.aragos.aor.ai.MarketProfile
+import dev.aragos.aor.ai.PhaseInitiativePolicy
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -34,6 +36,21 @@ internal object CheckpointBank {
                 }
             }
         }
+
+    fun describe() {
+        val banks =
+            (3..6).associateWith { count ->
+                worlds(count, 0, 1, final = true).map {
+                    mapOf(
+                        "seed" to it.seed,
+                        "configuration" to it.configuration,
+                        "seat" to it.seat,
+                        "roster" to it.roster,
+                    )
+                }
+            }
+        println(ObjectMapper().writeValueAsString(banks))
+    }
 
     private data class World(
         val setup: TrainingConfiguration,
@@ -86,6 +103,8 @@ internal object CheckpointBank {
         val roster: String,
         val games: Int,
         val alternatives: List<RolloutLabel>,
+        val incumbentGain: Double,
+        val incumbentChanged: Boolean,
     )
 
     fun run(args: List<String>) {
@@ -127,12 +146,14 @@ internal object CheckpointBank {
         val control = competitor(spec.required("control"))
         val candidate = competitor(spec.required("candidate"))
         val adoption = spec["adopter"]?.let(::competitor) ?: market
+        val released = spec["released"]?.let(::competitor) ?: market
+        val probe = spec["probe"]?.textValue()?.let(NaturalProbe::valueOf)
         val allWorlds =
             worlds(
                 count,
                 spec.required("first").intValue(),
                 spec.required("repeats").intValue(),
-                spec.path("final").asBoolean(),
+                spec.path("final").asBoolean() || spec.path("extended").asBoolean(),
             )
         val origins =
             if (spec.path("pilot").asBoolean()) {
@@ -152,7 +173,7 @@ internal object CheckpointBank {
                             when {
                                 seat == world.seat -> focal
                                 world.roster == "market" -> adoption
-                                world.roster == "mixed" && (seat + world.seat) % 2 == 0 -> market
+                                world.roster == "mixed" && (seat + world.seat) % 2 == 0 -> released
                                 world.roster == "prior" && (seat + world.seat) % 2 == 1 ->
                                     Competitor(model, dev.aragos.aor.ai.BotDifficulty.HARD)
                                 else -> shipped
@@ -168,7 +189,46 @@ internal object CheckpointBank {
                             rollout = rollout,
                         )
                 }
-                if (futures > 0)
+                if (spec.path("diagnose").asBoolean()) {
+                    var decisions = 0
+                    var changed = 0
+                    play(
+                        control,
+                        RolloutDecision { seat, observation, view, selected, seed, _ ->
+                            if (seat == world.seat && observation.decision != "purchase-advances") {
+                                decisions++
+                                val initiative =
+                                    if (observation.decision == "buy-tokens")
+                                        PhaseInitiativePolicy.project(
+                                            view,
+                                            PlayerId(observation.playerId),
+                                        )
+                                    else null
+                                val policy =
+                                    checkNotNull(candidate.checkpoint) {
+                                        "An action comparison requires a checkpoint policy."
+                                    }
+                                if (policy.choose(observation, initiative, null, seed) != selected)
+                                    changed++
+                            }
+                            null
+                        },
+                    )
+                    mapOf(
+                        "seed" to world.seed,
+                        "configuration" to world.configuration,
+                        "roster" to world.roster,
+                        "seat" to world.seat,
+                        "games" to 1,
+                        "decisions" to decisions,
+                        "changed" to changed,
+                    )
+                } else if (probe != null)
+                    probe.collect(world.seed, world.configuration, world.roster, world.seat) {
+                        branch ->
+                        play(control, branch).winShare(world.seat)
+                    }
+                else if (futures > 0)
                     collect(world, futures) { branch -> play(control, branch).winShare(world.seat) }
                 else {
                     val before = play(control)
@@ -193,22 +253,24 @@ internal object CheckpointBank {
     private fun collect(world: World, futures: Int, play: (RolloutDecision) -> Double): Origin {
         val target = (world.seed ushr 8) % 12
         var alternatives = emptyList<ExpansionResponse.Alternative>()
-        var continuation: ExpansionContinuation? = null
+        var continuation: DecisionContinuation? = null
         var ordinaryCommand = ""
+        var incumbentCommand = ""
         var visited = 0
         fun futureSeed(future: Int): Int = world.seed xor (future + 1) * 1103515245
         val baseline =
             play(
-                RolloutDecision { seat, observation, ordinary ->
+                RolloutDecision { seat, observation, _, selected, _, baseExpansion ->
                     if (
                         seat != world.seat ||
                             observation.decision != "expand" ||
                             visited++ != target
                     )
                         return@RolloutDecision null
-                    alternatives = ExpansionResponse.alternatives(observation, ordinary)
-                    ordinaryCommand = ordinary
-                    BranchMove(ordinary, futureSeed(0)) { continuation = it }
+                    ordinaryCommand = baseExpansion()
+                    incumbentCommand = selected
+                    alternatives = ExpansionResponse.alternatives(observation, ordinaryCommand)
+                    BranchMove(ordinaryCommand, futureSeed(0)) { continuation = it }
                 }
             )
         val gains = DoubleArray(alternatives.size)
@@ -227,6 +289,15 @@ internal object CheckpointBank {
                 }
             }
         }
+        val changed = incumbentCommand != ordinaryCommand
+        val incumbentGain =
+            if (changed) {
+                val index = alternatives.indexOfFirst { it.command == incumbentCommand }
+                check(index >= 0) {
+                    "The incumbent must select from the export's expansion alternatives."
+                }
+                gains[index] / futures
+            } else 0.0
         return Origin(
             world.seed,
             world.configuration,
@@ -235,6 +306,8 @@ internal object CheckpointBank {
             alternatives.mapIndexed { i, alternative ->
                 RolloutLabel(alternative.inputs, gains[i] / futures)
             },
+            incumbentGain,
+            changed,
         )
     }
 }

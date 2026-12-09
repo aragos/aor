@@ -9,7 +9,7 @@ class CheckCheckpointParity {
         var input = new BufferedReader(new InputStreamReader(System.in));
         var json = JsonKt.getJson();
         int count = Integer.parseInt(args[0]);
-        var shipped = policy(json.readTree(java.nio.file.Path.of(args[1]).toFile()), count, false);
+        var shipped = policy(json.readTree(java.nio.file.Path.of(args[1]).toFile()), count, args.length > 4 && Boolean.parseBoolean(args[4]));
         var candidate = policy(json.readTree(java.nio.file.Path.of(args[2]).toFile()), count, Boolean.parseBoolean(args[3]));
         for (var map : MapRule.values()) {
             var random = new Random(20261120L + count + map.ordinal());
@@ -26,7 +26,7 @@ class CheckCheckpointParity {
             var seats = IntStream.rangeClosed(1, count)
                 .mapToObj(i -> new Player(new PlayerId("p" + i), "Seat " + i)).toList();
             var header = new GameHeader(seats, seats.getFirst().getId(),
-                GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1);
+                GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1);
             var rules = new RuleOptions(map.ordinal() != 0, InitialCardRule.ANY, false, map, map.ordinal() != 0);
             var game = driver.create(UUID.randomUUID().toString(), header, Map.of(), rules, UndoPolicy.LINEAR_GAME);
             int steps = 0;

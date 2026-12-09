@@ -6,6 +6,7 @@ import dev.aragos.aor.FinalAdvancePlan
 import dev.aragos.aor.GameHeader
 import dev.aragos.aor.GameOutcome
 import dev.aragos.aor.GameState
+import dev.aragos.aor.GameView
 import dev.aragos.aor.HandCard
 import dev.aragos.aor.Player
 import dev.aragos.aor.PlayerId
@@ -35,16 +36,26 @@ data class Competitor(
 data class BranchMove(
     val command: String,
     val futureSeed: Int,
-    val capture: ((ExpansionContinuation) -> Unit)? = null,
+    val capture: ((DecisionContinuation) -> Unit)? = null,
 )
 
-/** An offline fork at one expansion. Each call starts with the same immutable hidden world. */
-fun interface ExpansionContinuation {
+/**
+ * An offline fork at one decision, including a simultaneous bid batch. Each call starts with the
+ * same immutable hidden world.
+ */
+fun interface DecisionContinuation {
     fun play(command: String, futureSeed: Int): SimulatedGame
 }
 
 fun interface RolloutDecision {
-    fun branch(seat: Int, observation: BotObservation, ordinary: String): BranchMove?
+    fun branch(
+        seat: Int,
+        observation: BotObservation,
+        view: GameView,
+        selected: String,
+        decisionSeed: Int,
+        baseExpansion: () -> String,
+    ): BranchMove?
 }
 
 /** Public coverage facts; no actual hidden hand or deck order is retained in training reports. */
@@ -179,7 +190,8 @@ class Simulation(private val maxDecisions: Int = 12000) {
                         error("Training authority must resolve system requests first.")
                 }
             // All sealed choices use the same pre-batch state, before any other amount is applied.
-            val actions = actors.map { actor ->
+            var captured: Pair<Int, BranchMove>? = null
+            val actions = actors.mapIndexed { index, actor ->
                 val seat = players.indexOfFirst { it.id == actor }
                 val competitor = competitors[seat]
                 val view = state.viewForDecision(actor)
@@ -214,34 +226,16 @@ class Simulation(private val maxDecisions: Int = 12000) {
                             decisionSeed,
                             competitor.model,
                         )
-                val branch = rollout?.branch(seat, observation, ordinary)
-                if (branch != null) {
-                    random = Random(branch.futureSeed)
-                    branch.capture?.let { capture ->
-                        check(prompt is Prompt.SinglePlayer && choice == "expand") {
-                            "Only a single player's expansion can start a continuation."
-                        }
-                        val origin = state
-                        val nextStep = step + 1
-                        capture(
-                            ExpansionContinuation { command, futureSeed ->
-                                val action = TextCodec.parseAction(command, origin, actor = actor)
-                                finish(
-                                    configuration,
-                                    seed,
-                                    competitors,
-                                    deadlineNanos,
-                                    System.nanoTime(),
-                                    origin.step(action),
-                                    nextStep,
-                                    Random(futureSeed),
-                                    entries = null,
-                                    collectCoverage = false,
-                                    rollout = null,
-                                )
-                            }
-                        )
+                val branch =
+                    rollout?.branch(seat, observation, view, ordinary, decisionSeed) {
+                        competitor.checkpoint?.baseExpansion(observation, decisionSeed) ?: ordinary
                     }
+                if (branch != null) {
+                    check(captured == null) {
+                        "A continuation may override only one sealed choice."
+                    }
+                    captured = index to branch
+                    random = Random(branch.futureSeed)
                 }
                 val command = branch?.command ?: ordinary
                 if (collectCoverage) {
@@ -260,6 +254,32 @@ class Simulation(private val maxDecisions: Int = 12000) {
                         ?.let { cards.add(it.definition.id) }
                 }
                 action
+            }
+            captured?.let { (index, branch) ->
+                val origin = state
+                val nextStep = step + actions.size
+                branch.capture?.invoke(
+                    DecisionContinuation { command, futureSeed ->
+                        val alternative =
+                            TextCodec.parseAction(command, origin, actor = actors[index])
+                        val changed = actions.mapIndexed { i, action ->
+                            if (i == index) alternative else action
+                        }
+                        finish(
+                            configuration,
+                            seed,
+                            competitors,
+                            deadlineNanos,
+                            System.nanoTime(),
+                            changed.fold(origin, GameState::step),
+                            nextStep,
+                            Random(futureSeed),
+                            entries = null,
+                            collectCoverage = false,
+                            rollout = null,
+                        )
+                    }
+                )
             }
             for (action in actions) {
                 try {

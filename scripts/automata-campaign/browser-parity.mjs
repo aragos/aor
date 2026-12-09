@@ -6,13 +6,13 @@ import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {pathToFileURL} from 'node:url';
 
-const [bundle, count, shippedAsset, candidateAsset, market] = process.argv.slice(2);
+const [bundle, count, shippedAsset, candidateAsset, market, controlMarket = 'false'] = process.argv.slice(2);
 const {HardBotSelector} = await import(pathToFileURL(join(bundle, 'browser', 'js', 'aor-ai.mjs')));
-const policies = [new HardBotSelector(readFileSync(shippedAsset, 'utf8'), Number(count), false),
+const policies = [new HardBotSelector(readFileSync(shippedAsset, 'utf8'), Number(count), controlMarket === 'true'),
     new HardBotSelector(readFileSync(candidateAsset, 'utf8'), Number(count), market === 'true')];
 const authority = spawn('java', ['-Xmx384m', '-XX:ActiveProcessorCount=2', '-cp',
     join(bundle,'browser','lib','*'), join(bundle,'CheckCheckpointParity.java'),
-    count, shippedAsset, candidateAsset, market], {stdio: ['pipe', 'pipe', 'inherit']});
+    count, shippedAsset, candidateAsset, market, controlMarket], {stdio: ['pipe', 'pipe', 'inherit']});
 const done = new Promise((resolve, reject) => authority.once('exit', code =>
     code === 0 ? resolve() : reject(new Error('Game authority exited with ' + code))));
 let decisions = 0;

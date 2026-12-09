@@ -89,12 +89,16 @@ class CheckpointPolicy(
             )
         }
 
-    fun choose(
-        observation: BotObservation,
-        initiative: PhaseInitiativeInput?,
-        finish: FinalAdvanceOffer?,
-        seed: Int,
-    ): String {
+    /** The action before the portable expansion correction, using the same checkpoint weights. */
+    fun baseExpansion(observation: BotObservation, seed: Int): String {
+        require(observation.decision == "expand") {
+            "A base expansion requires an expansion offer."
+        }
+        val opening = opening(observation)
+        return BotPolicy.choose(observation, BotDifficulty.HARD, seed, models[opening])
+    }
+
+    private fun opening(observation: BotObservation): Int {
         val config = requireNotNull(observation.configuration) { "Hard needs the table setup." }
         require(
             config.playerCount == playerCount &&
@@ -103,7 +107,16 @@ class CheckpointPolicy(
         ) {
             "The deciding seat must match the Hard checkpoint's table, rules, and catalog."
         }
-        val opening = if (config.drawThreeKeepTwo) 1 else 0
+        return if (config.drawThreeKeepTwo) 1 else 0
+    }
+
+    fun choose(
+        observation: BotObservation,
+        initiative: PhaseInitiativeInput?,
+        finish: FinalAdvanceOffer?,
+        seed: Int,
+    ): String {
+        val opening = opening(observation)
         val ordinary = BotPolicy.choose(observation, BotDifficulty.HARD, seed, models[opening])
         val selected =
             when {
@@ -117,7 +130,7 @@ class CheckpointPolicy(
                         seed,
                         initiatives[opening],
                         secureMarkerWeight =
-                            if (market && playerCount == 5 && config.drawThreeKeepTwo) .25 else 0.0,
+                            if (market && playerCount == 5 && opening == 1) .25 else 0.0,
                     )
                 observation.decision == "purchase-advances" &&
                     ordinary == "pass" &&

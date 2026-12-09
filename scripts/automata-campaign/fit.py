@@ -31,12 +31,18 @@ def grouped_yields(weights, groups, device):
 
 def fit(origins, device):
     # Entire origins (all alternatives and paired futures) share a split.
-    groups = [[alt for alt in r["alternatives"]] for r in origins if r["alternatives"]]
+    eligible = [row for row in origins if row["alternatives"]]
+    groups = [row["alternatives"] for row in eligible]
     if len(groups) < 4:
         return {"device": str(device), "origins": len(groups), "admitted": False}
-    training, validation, test = [], [], []
-    for idx, group in enumerate(groups):
-        (test if idx % 5 == 0 else validation if idx % 5 == 1 else training).append(group)
+    training = [group for idx, group in enumerate(groups) if idx % 5 > 1]
+    validation = [group for idx, group in enumerate(groups) if idx % 5 == 1]
+    test = [group for idx, group in enumerate(groups) if idx % 5 == 0]
+    incumbent = torch.tensor(
+        [row.get("incumbentGain", 0.0) for idx, row in enumerate(eligible) if idx % 5 == 0],
+        dtype=torch.float64,
+        device=device,
+    )
 
     x, y = tensors(training, device)
     penalties = torch.tensor([0.001, 0.01, 0.1, 1.0], dtype=x.dtype, device=device)
@@ -52,7 +58,7 @@ def fit(origins, device):
 
     performance = grouped_yields(weights, validation, device).mean(dim=0)
     best = int(performance.argmax())
-    held = grouped_yields(weights[best : best + 1], test, device)[:, 0]
+    held = grouped_yields(weights[best : best + 1], test, device)[:, 0] - incumbent
     gain = float(held.mean())
     se = float(held.std() / len(held) ** 0.5) if len(held) > 1 else 1.0
     return dict(
@@ -60,6 +66,7 @@ def fit(origins, device):
         gpu=torch.cuda.get_device_name() if device == "cuda" else None,
         origins=len(groups),
         heldOutOrigins=len(test),
+        incumbentChanges=sum(row.get("incumbentChanged", False) for row in eligible),
         gain=gain,
         lower95=gain - 1.96 * se,
         admitted=gain - 1.96 * se > 0,

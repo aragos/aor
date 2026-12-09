@@ -32,7 +32,7 @@ def estimate(rows, confidence=0.95):
     return dict(pairs=len(rows), gain=effect, lower=effect - width, upper=effect + width, se=se)
 
 
-def review(rows, versus_shipped=True):
+def review(rows, versus_shipped=True, promotion_alpha=None):
     overall = estimate(rows)
     rivals = {key: estimate(group) for key, group in grouped(rows, roster).items()}
     openings = {
@@ -46,6 +46,10 @@ def review(rows, versus_shipped=True):
     }
     lower = overall["gain"] - NormalDist().inv_cdf(0.9875) * overall["se"]
     qualifies = (overall["gain"] >= 0.01 and lower > 0) if versus_shipped else overall["lower"] > 0
+    promotion_lower = None
+    if promotion_alpha is not None:
+        promotion_lower = overall["gain"] - NormalDist().inv_cdf(1 - promotion_alpha) * overall["se"]
+        qualifies = promotion_lower > 0 and (not versus_shipped or overall["gain"] >= .01)
     qualifies = (
         qualifies
         and rivals["shipped"]["lower"] >= -0.025
@@ -63,6 +67,7 @@ def review(rows, versus_shipped=True):
         rankGain=rank_gain,
         overall=overall,
         lowerOneSided9875=lower,
+        promotionLower=promotion_lower,
         rosters=rivals,
         openings=openings,
         setups=len({r["configuration"] for r in rows}),

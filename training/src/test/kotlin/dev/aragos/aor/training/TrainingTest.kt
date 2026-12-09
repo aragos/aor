@@ -76,9 +76,18 @@ class TrainingTest {
 
     @Test
     fun restartedExpansionMatchesTheSameForcedMovePlayedFromSetup() {
+        assertContinuationMatchesReplay("expand")
+    }
+
+    @Test
+    fun restartedTokenPurchasePreservesTheOtherSealedBids() {
+        assertContinuationMatchesReplay("buy-tokens")
+    }
+
+    private fun assertContinuationMatchesReplay(decision: String) {
         val setup = TrainingMatrix.stratified.first()
         val competitors = List(setup.playerCount) { Competitor(BotModels.default) }
-        var continuation: ExpansionContinuation? = null
+        var continuation: DecisionContinuation? = null
         var selected = ""
         fun fromSetup(futureSeed: Int): SimulatedGame {
             var captured = false
@@ -89,8 +98,8 @@ class TrainingTest {
                     competitors,
                     collectCoverage = false,
                     rollout =
-                        RolloutDecision { seat, observation, ordinary ->
-                            if (captured || seat != 0 || observation.decision != "expand")
+                        RolloutDecision { seat, observation, _, ordinary, _, _ ->
+                            if (captured || seat != 0 || observation.decision != decision)
                                 return@RolloutDecision null
                             val alternative =
                                 observation.candidates.firstOrNull { it.command != ordinary }
