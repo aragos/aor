@@ -25,6 +25,13 @@ const otherGames: GameSummary[] = games.map((game, index) => ({
     players: [bob, carol].map(player => ({id: player.id, name: `@${player.handle}`})),
     actionPlayers: index === 2 ? [] : [bob.id],
 }));
+const feedback = Array.from({length: 21}, (_, index) => ({
+    id: 'report-' + index, gameId: games[0].id, gameName: games[0].name,
+    playerId: bob.id, playerName: '@bob', capital: 'venice', turnNumber: 1, stage: 'EXPANSION', revision: 10,
+    createdAt: Date.UTC(2026, 0, 1) - index * 60000, message: 'Milan placement preview ' + index,
+    hasImage: index === 0, reviewed: index > 0,
+}));
+const feedbackPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 window.portalRequests = [];
 window.portalHasTurn = true;
 window.fetch = async (input, init) => {
@@ -38,6 +45,27 @@ window.fetch = async (input, init) => {
     if (path.startsWith('/api/players?q=')) {
         const query = new URL(path, location.origin).searchParams.get('q') ?? '';
         result = [bob, carol].filter(player => player.handle.includes(query));
+    } else if (path.startsWith('/api/admin/feedback')) {
+        if (!me.admin) throw new Error('Regular player requested admin feedback');
+        const url = new URL(path, location.origin);
+        const suffix = url.pathname.slice('/api/admin/feedback'.length);
+        const waitingCount = feedback.filter(report => !report.reviewed).length;
+        if (suffix === '/count') result = {waitingCount};
+        else if (!suffix) {
+            const reports = url.searchParams.get('status') === 'waiting' ? feedback.filter(report => !report.reviewed) : feedback;
+            const start = reports.findIndex(report => report.id === url.searchParams.get('after')) + 1;
+            const limit = Number(url.searchParams.get('limit'));
+            const items = reports.slice(start, start + limit);
+            result = {waitingCount, reports: items, nextCursor: reports.length > start + limit ? items.at(-1)?.id : null};
+        } else {
+            const [,id,action] = suffix.split('/');
+            const report = feedback.find(item => item.id === id);
+            if (!report) throw new Error('Unknown report');
+            if (action === 'download') return new Response('ZIP fixture', {headers: {'Content-Type': 'application/zip'}});
+            if (action === 'review' && init?.method === 'POST') {report.reviewed = true; result = {reviewed: true};}
+            else result = {summary: report, imagePng: report.hasImage ? feedbackPng : null,
+                gameLog: {history: ['visible game entry'], events: []}};
+        }
     } else if (path === '/api/admin/players') result = [me, bob, carol];
     else if (path.endsWith('/creation')) result = {...bob, mayCreateGames: true};
     else if (path.startsWith('/api/games?') || path.startsWith('/api/admin/games?')) {

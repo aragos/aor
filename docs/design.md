@@ -59,6 +59,20 @@ effect and may be replaced or withdrawn. Private writes compare public revision 
 other owners' private writes do not conflict. Bounded UUID receipts reconcile lost responses without
 retaining amounts. [Commands](commands.md) owns API fields and diagnostics.
 
+## Player feedback
+
+A human seat can submit feedback independently of its turn. A report carries the game revision
+the player was viewing, their message, their seat-visible history and an optional PNG crop.
+The server resolves seat identity and builds the log from recorded game history. Reports belong
+to the administrator inbox and remain available after subsequent moves, history edits and game purges.
+Submitting and reviewing feedback leave the game revision and pending player actions intact.
+
+The inbox counts unreviewed reports across administrators. Reading or downloading a report
+preserves its review status. The transition from zero waiting reports to one records a pending
+email delivery with the report write. Delivery uses a lease and a stable provider idempotency key.
+The email contains the signed-in inbox link. [Deployment](deployment.md#player-feedback) covers
+operator access and mail configuration.
+
 ## History and undo
 
 `HistoryEdits.kt` owns suffix edits, `OutcomeIdentity.kt` random-request continuity and

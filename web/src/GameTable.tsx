@@ -9,6 +9,8 @@ import {CommandDock} from './CommandDock';
 import {TableTools} from './TableTools';
 import {Activity, ActionResultNotice} from './Activity';
 import {TableIcon} from './TableIcon';
+import {PlayerFeedback} from './PlayerFeedback';
+import type {SendPlayerFeedback} from './feedbackSubmission';
 import {PhaseTimeline} from './PhaseTimeline';
 import {BotControls, BotPause} from './ai/BotControls';
 import type {BotControlState} from './ai/BotControls';
@@ -44,12 +46,12 @@ export type QuotePurchase = (amount: number) => Promise<PurchaseQuote>;
 const ACTIVITY_PIN_QUERY = '(min-width: 1400px)';
 const MOBILE_QUERY = '(max-width: 700px)';
 
-export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, botAutomation}: {
+export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, botAutomation, sendFeedback}: {
     snapshot: Snapshot; busy: boolean; submit: (command: string) => Promise<boolean>;
     connectionError: string; actionError: ApiError | null; quotePurchase: QuotePurchase;
     editHistory?: (fromEntry: number, lines: string[]) => Promise<boolean>;
     writePlan?: WritePlan; quotePlan?: QuotePlan; loadRewindTargets?: LoadRewindTargets; writeAbandonment?: WriteAbandonment;
-    botAutomation?: BotControlState;
+    botAutomation?: BotControlState; sendFeedback?: SendPlayerFeedback;
 }) {
     const personalOptions = usePersonalOptions(liveSnapshot, requestBusy, sendCommand);
     const planner = useActivityPlanner(liveSnapshot, writePlan, quotePlan);
@@ -241,6 +243,9 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1><div className="game-heading"><strong className="game-name" title={snapshot.name}>{snapshot.name}</strong>
                     <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p></div></div>
                 <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
+                {sendFeedback && liveSnapshot.viewerId && !automation?.players.some(bot => bot.id === liveSnapshot.viewerId) &&
+                    <PlayerFeedback key={JSON.stringify([liveSnapshot.gameId, liveSnapshot.accountId, liveSnapshot.viewerId])}
+                        snapshot={liveSnapshot} send={sendFeedback}/>}
                 {me && !snapshot.accountId && <details className="private-seat-link"><summary>{t('links.yourSeat').replace('{name}', me.name)}</summary>
                     <p>{t('links.keepPrivate')}</p><a className="button secondary" download="aor-private-seat.txt"
                         href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${me.name}\n${window.location.href}\n`)}`}>{t('links.save')}</a>

@@ -106,13 +106,41 @@ export async function checkPortal(page, web) {
 
     assert.equal(await page.evaluate(`document.querySelector('#game-name').value`), 'Friday with friends', 'Failed registered creation preserves the game name');
     await page.send('Emulation.clearDeviceMetricsOverride');
-    await page.send('Page.navigate', {url: web + '/tests/portal-harness.html?admin=false'});
+    await checkFeedbackInbox(page);
+    await page.send('Page.navigate', {url: web + '/tests/portal-harness.html?admin=false&feedback=1'});
     await page.wait(`document.querySelector('.portal')`, 'regular registered player directory');
     assert.equal(await page.evaluate(`document.querySelectorAll('.game-list-tabs [role=tab]').length`), 2, 'Every registered player has Own games and Other games tabs');
     assert.equal(await page.evaluate(`document.getElementById('games-tab-admin')`), null, 'Administrative controls are separate from spectator access');
+    assert.equal(await page.evaluate("document.querySelector('.feedback-inbox-link, .feedback-inbox')"), null);
+    assert.equal(await page.evaluate("window.portalRequests.some(r => r.path.startsWith('/api/admin/feedback'))"), false);
     await page.click('Other games');
     await page.wait(`document.querySelector('.game-directory').textContent.includes('Eastern trade routes')`, 'regular players can browse public games');
     console.log('Passed: spectator directory, unique player handles, independent turn favicon, creation, filters, administration, lifecycle and approvals.');
+}
+
+async function checkFeedbackInbox(page) {
+    await page.wait("document.querySelector('.feedback-inbox-link strong')?.textContent === '1'", 'Shared waiting badge');
+    await page.evaluate("document.querySelector('.feedback-inbox-link').click()");
+    await page.wait("document.querySelector('.feedback-image') && document.querySelector('.feedback-log pre')?.textContent === 'visible game entry'", 'Attached image and game log');
+    await page.evaluate(`window.feedbackDownloads = []; HTMLAnchorElement.prototype.click = function () {
+        window.feedbackDownloads.push({name: this.download, url: this.href});
+    };`);
+    await page.click('Download ZIP');
+    await page.wait("window.feedbackDownloads?.[0]?.name === 'feedback-report-0.zip'", 'Report ZIP');
+    assert.equal(await page.evaluate("window.feedbackDownloads[0].url.startsWith('blob:')"), true);
+    assert.equal(await page.evaluate("window.portalRequests.some(r => r.path.endsWith('/review'))"), false);
+    await page.click('Mark reviewed');
+    await page.wait("document.querySelector('.feedback-list')?.textContent.includes('No reports are awaiting review') && document.querySelector('.feedback-queue-bar').textContent.includes('0 awaiting review')", 'Shared queue clears only after review');
+    await page.evaluate("const select=document.querySelector('.feedback-queue-bar select'); select.value='all'; select.dispatchEvent(new Event('change', {bubbles:true}))");
+    await page.wait("document.querySelectorAll('.feedback-row').length === 20 && document.querySelector('.feedback-detail .button-row')?.textContent.includes('Reviewed')", 'Reviewed feedback remains available');
+    await page.click('Next page');
+    await page.wait("document.querySelector('.feedback-message')?.textContent === 'Milan placement preview 20'", 'Older feedback page');
+    await page.screenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'feedback-inbox-phone.png'), 390, 844, true);
+    assert.equal(await page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), true);
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.click('Previous page');
+    await page.wait("document.querySelector('.feedback-image')", 'Back to first feedback page');
+    await page.screenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'feedback-inbox-desktop.png'), 1280, 900);
 }
 
 if (process.env.AOR_BROWSER_SUITE === 'portal.browser.mjs') {

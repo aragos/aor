@@ -63,6 +63,8 @@ fun Application.module(
     hosted: HostedServices? = createHostedServices(service),
 ) {
     val gameService = hosted?.games ?: service
+    val feedbackStore = gameService.store.feedbackStore()
+    if (hosted != null) launchFeedbackNotifications(feedbackStore)
     install(DefaultHeaders) {
         header("Server", "aor")
         header("X-Content-Type-Options", "nosniff")
@@ -79,6 +81,8 @@ fun Application.module(
             when {
                 call.request.path().startsWith("/api/admin/games/") &&
                     call.request.path().endsWith("/log") -> 8L * 1024 * 1024
+                call.request.path().startsWith("/api/games/") &&
+                    call.request.path().endsWith("/feedback") -> MAX_FEEDBACK_BODY.toLong()
                 call.request.path().endsWith("/history") -> 524288L
                 call.request.path().contains("/plans") -> 65536L
                 else -> 16384L
@@ -142,6 +146,7 @@ fun Application.module(
         }
         if (hosted != null) hostedRoutes(hosted)
         botRoutes(gameService, hosted)
+        feedbackRoutes(gameService, hosted, feedbackStore)
         get("/api/health") {
             call.api {
                 withContext(Dispatchers.IO) {
