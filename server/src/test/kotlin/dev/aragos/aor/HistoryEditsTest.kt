@@ -61,7 +61,8 @@ class HistoryEditsTest(private val postgres: Boolean) {
         val historical =
             fixture.service.getRevision(fixture.game.gameId, fixture.token(0), placed.revision)
 
-        assertThat(historical).isEqualTo(placed)
+        val expected = placed.copy(agreements = placed.agreements.copy(alwaysDecline = null))
+        assertThat(historical).isEqualTo(expected)
     }
 
     @Test

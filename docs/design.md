@@ -179,7 +179,8 @@ all ordinary card choices. Rewinds and history replacements start a fresh negoti
 The earlier discussion stays visible. Reloading a save restores the public record and personal
 preferences. Older saves without agreement data start with an empty discussion. Previously
 accepted one-step payout deals retain their original terms, including an unspecified positive
-return payout. Outstanding unanswered offers use the counteroffer flow.
+return payout. Outstanding unanswered offers use the counteroffer flow. Historical views show
+the public discussion through the selected revision and omit the seat's current personal preference.
 
 Automata use their own possible card plays, the quoted payout band, turn order, public scores
 and outstanding promises to decide whether to propose or sign. Each bot takes on one live plan
