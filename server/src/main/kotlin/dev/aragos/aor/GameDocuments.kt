@@ -52,27 +52,7 @@ internal object GameDocuments {
     }
 
     private fun decode(root: JsonNode): StoredGame {
-        val node = root.field("header")
-        val registeredPlayers =
-            node.field("players").array().map { player ->
-                Player(
-                    id = PlayerId(player.field("id").string()),
-                    name = player.field("name").string(),
-                )
-            }
-        val header =
-            GameHeader(
-                players = registeredPlayers,
-                creatorId = PlayerId(node.field("creatorId").string()),
-                rulesVersion = node.field("rulesVersion").string(),
-                dataVersion = node.field("dataVersion").string(),
-                drawRenaissanceFromTurn =
-                    node["drawRenaissanceFromTurn"]?.takeUnless(JsonNode::isNull)?.integer() ?: 1,
-                darkCaravanFromTurn =
-                    node["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
-                automaticChaosOrderFromTurn =
-                    node["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
-            )
+        val header = root.field("header").gameHeader()
         val credentialNode = root.field("credentials")
         require(credentialNode.isObject) {
             "Credentials must be an object keyed by player identifier."

@@ -17,22 +17,7 @@ internal fun replayUpgradedLog(
     ) {
         throw ServiceFailure(422, "HISTORY_IDENTITY_UNVERIFIABLE")
     }
-    val currentHeader =
-        GameHeader(
-            players =
-                header.field("players").array().map { player ->
-                    Player(PlayerId(player.field("id").string()), player.field("name").string())
-                },
-            creatorId = PlayerId(header.field("creatorId").string()),
-            rulesVersion = header.field("rulesVersion").string(),
-            dataVersion = dataVersion,
-            drawRenaissanceFromTurn =
-                header["drawRenaissanceFromTurn"]?.takeUnless(JsonNode::isNull)?.integer() ?: 1,
-            darkCaravanFromTurn =
-                header["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
-            automaticChaosOrderFromTurn =
-                header["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
-        )
+    val currentHeader = header.gameHeader()
     try {
         if (entries.map(TextCodec::parse).map(Entry::toText) != entries) {
             throw ServiceFailure(422, "NONCANONICAL_LOG")
@@ -52,6 +37,23 @@ internal fun replayUpgradedLog(
         throw ServiceFailure(422, "INVALID_GAME_LOG")
     }
 }
+
+/** Decodes the historical activation turns and catalog identity recorded with a game. */
+internal fun JsonNode.gameHeader(): GameHeader =
+    GameHeader(
+        players =
+            this.field("players").array().map { player ->
+                Player(PlayerId(player.field("id").string()), player.field("name").string())
+            },
+        creatorId = PlayerId(this.field("creatorId").string()),
+        rulesVersion = this.field("rulesVersion").string(),
+        dataVersion = field("dataVersion").string(),
+        drawRenaissanceFromTurn =
+            this["drawRenaissanceFromTurn"]?.takeUnless(JsonNode::isNull)?.integer() ?: 1,
+        darkCaravanFromTurn = this["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+        automaticChaosOrderFromTurn =
+            this["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+    )
 
 /** Offline verification accepts one exported game or an export bundle; it writes nothing. */
 fun main(args: Array<String>) {

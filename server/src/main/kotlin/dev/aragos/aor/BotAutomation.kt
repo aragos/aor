@@ -486,59 +486,11 @@ internal object BotAutomation {
                             checkNotNull(game.bots[seat]) {
                                 "A ready automated seat requires its controller."
                             }
-                        val decision = decisionId(game, seat)
-                        val state = game.state()
-                        val baseline = BotObservations.from(state, seat)
-                        val qualified = bot.policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION
-                        val observation =
-                            when {
-                                qualified &&
-                                    state.header.players.size == 3 &&
-                                    baseline.decision == "buy-tokens" ->
-                                    QualifiedHardPolicy.genoaOpening(
-                                        baseline,
-                                        state.viewForDecision(seat),
-                                    )
-                                qualified &&
-                                    state.header.players.size == 4 &&
-                                    baseline.decision == "purchase-advances" ->
-                                    QualifiedHardPolicy.patronage(
-                                        baseline,
-                                        state.viewForDecision(seat),
-                                    )
-                                else -> baseline
-                            }
-                        val commandResponses =
-                            if (
-                                qualified &&
-                                    state.header.players.size == 4 &&
-                                    baseline.decision == "expand"
-                            ) {
-                                QualifiedHardPolicy.attackResponses(
-                                    baseline,
-                                    state.viewForDecision(seat),
-                                )
-                            } else null
-                        val checkpoint = bot.policyVersion in hardCheckpointVersions
-                        val initiative =
-                            if (checkpoint && observation.decision == "buy-tokens") {
-                                PhaseInitiativePolicy.project(state.viewForDecision(seat), seat)
-                            } else null
-                        val finish =
-                            if (checkpoint && observation.decision == "purchase-advances") {
-                                FinalAdvancePlan.quote(state, state.viewForDecision(seat), seat)
-                            } else null
-                        BotDecisionWork(
-                            seat = seat,
-                            difficulty = bot.difficulty,
-                            seed = bot.seed xor decision.hashCode(),
-                            decisionId = decision,
-                            submissionVersion = game.submissionVersions[seat],
-                            observation = observation,
-                            policyVersion = bot.policyVersion,
-                            initiative = initiative,
-                            finish = finish,
-                            commandResponses = commandResponses?.takeIf { it.isNotEmpty() },
+                        bot.decisionWork(
+                            game.state(),
+                            seat,
+                            decisionId(game, seat),
+                            game.submissionVersions[seat],
                         )
                     },
             operationReceipts = runner.receipts.map(BotOperationReceipt::operationId),
@@ -589,4 +541,59 @@ internal object BotAutomation {
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") {
             "%02x".format(it.toInt() and 0xff)
         }
+}
+
+/** Projects the same seat-specific job for the live runner and the offline research referee. */
+internal fun AutomatedPlayer.decisionWork(
+    state: GameState,
+    seat: PlayerId,
+    decision: String,
+    submissionVersion: String? = null,
+): BotDecisionWork {
+    val baseline = BotObservations.from(state, seat)
+    val qualified = policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION
+    val observation =
+        when {
+            qualified && state.header.players.size == 3 && baseline.decision == "buy-tokens" ->
+                QualifiedHardPolicy.genoaOpening(
+                    baseline,
+                    state.viewForDecision(seat),
+                )
+            qualified &&
+                state.header.players.size == 4 &&
+                baseline.decision == "purchase-advances" ->
+                QualifiedHardPolicy.patronage(
+                    baseline,
+                    state.viewForDecision(seat),
+                )
+            else -> baseline
+        }
+    val commandResponses =
+        if (qualified && state.header.players.size == 4 && baseline.decision == "expand") {
+            QualifiedHardPolicy.attackResponses(
+                baseline,
+                state.viewForDecision(seat),
+            )
+        } else null
+    val checkpoint = policyVersion in hardCheckpointVersions
+    val initiative =
+        if (checkpoint && observation.decision == "buy-tokens") {
+            PhaseInitiativePolicy.project(state.viewForDecision(seat), seat)
+        } else null
+    val finish =
+        if (checkpoint && observation.decision == "purchase-advances") {
+            FinalAdvancePlan.quote(state, state.viewForDecision(seat), seat)
+        } else null
+    return BotDecisionWork(
+        seat = seat,
+        difficulty = difficulty,
+        seed = seed xor decision.hashCode(),
+        decisionId = decision,
+        submissionVersion = submissionVersion,
+        observation = observation,
+        policyVersion = policyVersion,
+        initiative = initiative,
+        finish = finish,
+        commandResponses = commandResponses?.takeIf { it.isNotEmpty() },
+    )
 }

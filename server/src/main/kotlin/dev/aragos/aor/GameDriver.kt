@@ -349,7 +349,7 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
         return stored.copy(revisions = stored.revisions + revision, submissionVersions = emptyMap())
     }
 
-    private fun resolveOutcomes(
+    internal fun resolveOutcomes(
         state: GameState,
         defer: (GameState, List<Entry>) -> Boolean = { _, _ -> false },
     ): Pair<List<Entry>, GameState> {

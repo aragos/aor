@@ -65,6 +65,9 @@ allocation pressure, while a container memory limit requires a separate Linux cg
 
 ## Opponent training
 
+For agent-played games, private seat plans, counterplay and scheduled research reports, see
+[Agent strategy research](strategy-research.md).
+
 Build once; the complete distribution runs independently with JDK 21+ and Python 3.10+ on macOS/Linux.
 Keep `bin/` and `lib/` together; `:training:distZip` produces a portable zip.
 
