@@ -1,6 +1,8 @@
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.aragos.aor.CardChoiceKind;
+import dev.aragos.aor.EconomyTables;
+import dev.aragos.aor.ExpansionOfferView;
 import dev.aragos.aor.ExpansionAction;
 import dev.aragos.aor.PlayerId;
 import dev.aragos.aor.AgreementOperation;
@@ -20,6 +22,30 @@ import java.util.Map;
 public final class ResearchPair {
     private static final String MARKET_VERSION = "aor-hard-2026-12-07-1";
 
+    private static ExpansionOfferView attackOffer(ReleasedHard.Decision work, String attack) {
+        var destination = attack.substring("attack ".length());
+        return work.view().getExpansionOffers().stream()
+                .filter(offer -> offer.getDestination().getValue().equals(destination))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Spend the first-card price on a draw while there are still ordinary turns to use it. */
+    private static final class ExpansionCardBeforeAttack {
+        static String choose(ReleasedHard.Decision work, String hard, int threshold) {
+            var view = work.view();
+            if (!hard.startsWith("attack ") || !work.observation().getDecision().equals("expand")
+                    || view.getEndingTriggered() || view.getCurrentEpoch() >= 3
+                    || !Integer.valueOf(EconomyTables.INSTANCE.expansionCardCost(0))
+                            .equals(view.getExpansionCardCost())
+                    || !offered(work, "buy-expansion-card")) return hard;
+            var attack = attackOffer(work, hard);
+            if (attack == null || attack.getCompetitionWinProbability() == null) return hard;
+            return attack.getCompetitionWinProbability() * 100 < threshold
+                    ? "buy-expansion-card" : hard;
+        }
+    }
+
     private static boolean offered(ReleasedHard.Decision work, String command) {
         return work.observation().getCandidates().stream()
                 .anyMatch(option -> option.getCommand().equals(command));
@@ -29,6 +55,7 @@ public final class ResearchPair {
         int threshold = rule.required("threshold").intValue();
         var obs = work.observation();
         var view = work.view();
+        if (rule.has("epoch") && rule.get("epoch").intValue() != view.getCurrentEpoch()) return hard;
         return switch (rule.required("family").textValue()) {
             case "payout-return-floor" -> hard;
             case "card-cash-reserve" -> {
@@ -94,6 +121,10 @@ public final class ResearchPair {
                             "place " + offer.getRequiredTokens() + " " + offer.getDestination();
                     var legal = options.get(command);
                     if (legal == null) continue;
+                    if (rule.has("minIncomeGain")
+                            && (offer.getIncomeBefore() == null || offer.getIncomeAfter() == null
+                                    || offer.getIncomeAfter() - offer.getIncomeBefore()
+                                            < rule.get("minIncomeGain").intValue())) continue;
                     double gain =
                             legal.getFeatures().getOrDefault("planning.heldCommodity", 0d)
                                     + legal.getFeatures()
@@ -105,6 +136,8 @@ public final class ResearchPair {
                 }
                 yield best;
             }
+            case "expansion-card-before-attack" ->
+                    ExpansionCardBeforeAttack.choose(work, hard, threshold);
             default -> throw new IllegalArgumentException("Unknown research family");
         };
     }
@@ -149,12 +182,10 @@ public final class ResearchPair {
         return null;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> pair(CampaignArena arena, JsonNode req) throws Exception {
+    static JsonNode parameters(JsonNode req) {
         var game = req.required("game").deepCopy();
         String expected = req.required("version").textValue();
         int count = game.required("count").intValue();
-        int focal = game.required("seat").intValue();
         var params = (com.fasterxml.jackson.databind.node.ObjectNode) game;
         var adopters = params.putArray("adopters");
         if (MARKET_VERSION.equals(expected)) {
@@ -164,6 +195,14 @@ public final class ResearchPair {
             throw new IllegalArgumentException(
                     "The registered released controller requires an updated arena");
         params.put("trace", true);
+        return params;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> pair(CampaignArena arena, JsonNode req) throws Exception {
+        var params = parameters(req);
+        int focal = params.required("seat").intValue();
+        int count = params.required("count").intValue();
         var control = arena.play(params);
         var rule = req.required("rule");
         var challenger =
@@ -235,7 +274,7 @@ public final class ResearchPair {
         result.put("game", req.required("game"));
         result.put("rule", rule);
         result.put("market", req.required("market"));
-        result.put("version", expected);
+        result.put("version", req.required("version"));
         result.put("asset", ReleasedHard.model(count).digest());
         result.put("first", first);
         result.put("control", control.get("winShare"));

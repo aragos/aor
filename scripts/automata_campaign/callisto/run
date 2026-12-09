@@ -1,4 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 bundle="$(cd "$(dirname "$0")" && pwd)"
-exec "$bundle/slot-java" "$bundle/runtime/classes:$bundle/runtime/lib/*" CampaignArena "$bundle/runtime/assets"
+entry=CampaignArena
+if [[ -f "$bundle/runtime/paired-entry" ]]; then entry=ResearchPair; fi
+exec "$bundle/slot-java" "$bundle/runtime/classes:$bundle/runtime/lib/*" "$entry" "$bundle/runtime/assets"

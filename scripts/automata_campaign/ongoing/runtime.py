@@ -205,6 +205,7 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
                 str(classes),
                 *sorted((HERE.parent / "arena").glob("*.java")),
                 HERE / "ResearchPair.java",
+                HERE / "ReviewReplay.java",
                 HERE / "ProductionProbe.java",
             ],
             check=True,

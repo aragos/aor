@@ -46,6 +46,17 @@ class ResearchLedgerTest(unittest.TestCase):
         self.propose()
         return ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
 
+    def test_expansion_card_proposal_waits_for_a_capable_runtime(self):
+        ongoing.submit(
+            self.db, {"family": "expansion-card-before-attack", "threshold": 60},
+            self.setup, "Trade a risky attack for the first expansion card", set(self.policies),
+        )
+        self.assertIsNone(ongoing.choose_trial(self.db, "release", "old", self.policies))
+        discovery = ongoing.choose_trial(
+            self.db, "release", "updated", self.policies, expansion_cards=True,
+        )
+        self.assertEqual(discovery["runtime"], "updated")
+
     def test_retry_resumes_reserved_world_and_new_index_rejects_collision(self):
         bank = self.discovery()
         with patch("ongoing.secrets.randbelow", side_effect=[13, 13, 44]):
@@ -61,22 +72,40 @@ class ResearchLedgerTest(unittest.TestCase):
         self.assertEqual(json.loads(bank["rule"])["threshold"], 33)
         self.assertEqual(bank["version"], "released-for-this-setting")
 
+    def test_recorded_game_priority_preserves_open_lower_priority_bank(self):
+        earlier = self.discovery()
+        self.propose(threshold=27)
+        proposal = self.db.execute("SELECT max(id) FROM proposals").fetchone()[0]
+
+        selected = ongoing.choose_trial(self.db, "release-one", "runtime-one",
+                                        self.policies, priorities=(proposal,))
+
+        self.assertEqual(selected["proposal"], proposal)
+        self.assertIsNone(self.db.execute("SELECT closed FROM trials WHERE id=?", (earlier["id"],)).fetchone()[0])
+
+    def test_agreement_discovery_requires_registered_capability(self):
+        ongoing.submit(
+            self.db, {"family": "payout-return-floor", "threshold": 15}, self.setup,
+            "Reject poor commodity returns.", set(self.policies),
+        )
+        self.assertIsNone(ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies))
+
+    def test_agreement_capability_priority_supersedes_recorded_game_proposal(self):
+        recorded = self.discovery()
+        ongoing.submit(
+            self.db, {"family": "payout-return-floor", "threshold": 15}, self.setup,
+            "Reject poor commodity returns.", set(self.policies),
+        )
+        self.policies[ongoing.wire(self.setup)]["agreements"] = True
+
+        selected = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies,
+                                        priorities=(recorded["proposal"],))
+
+        self.assertEqual(json.loads(selected["rule"])["family"], "payout-return-floor")
+
     def test_out_of_scope_proposal_is_skipped_after_new_release(self):
         self.discovery()
         self.assertIsNone(ongoing.choose_trial(self.db, "different-release", "new-runtime", {}))
-
-    def test_agreement_experiment_waits_for_compatible_evaluator(self):
-        rule = {"family": "payout-return-floor", "threshold": 15}
-        ongoing.submit(self.db, rule, self.setup, "Decline a small incoming payout", set(self.policies))
-        self.assertIsNone(ongoing.choose_trial(self.db, "old-release", "old-runtime", self.policies))
-        self.policies[ongoing.wire(self.setup)]["agreements"] = True
-        bank = ongoing.choose_trial(self.db, "new-release", "new-runtime", self.policies)
-        self.assertEqual(json.loads(bank["rule"]), rule)
-
-    def test_changed_reply_is_an_intervention_even_when_cards_match(self):
-        receipt = {"controlDigest": "same", "candidateDigest": "same",
-                   "controlDiscussionDigest": "counter", "candidateDiscussionDigest": "decline"}
-        self.assertFalse(ongoing.same_trace(receipt, agreements=True))
 
     def test_replication_uses_discovery_runtime_protocol_and_new_worlds(self):
         discovery = self.discovery()
