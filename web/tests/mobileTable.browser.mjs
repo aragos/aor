@@ -115,12 +115,14 @@ if (process.argv[1]?.endsWith('/mobileTable.browser.mjs')) {
         await page.wait(`document.querySelector('.withdraw-bid') && document.querySelector('.sheet-toggle')?.checkVisibility()`,
             'Live pending bid has Undo beside the action toggle');
         for (const label of ['Hide actions', 'Show actions']) {
-            const buttons = await page.evaluate(`['.undo-action', '.sheet-toggle'].map(selector => {
-                const button = document.querySelector('.decision-toolbar ' + selector);
-                return {height: button.getBoundingClientRect().height, text: button.textContent.trim()};
-            })`);
-            assert.equal(buttons[0].height, buttons[1].height, 'Undo and the action toggle have the same height');
-            assert.equal(buttons[1].text, label, 'The action toggle has only its text label');
+            const layout = await page.evaluate(`(() => {
+                const toggle = document.querySelector('.sheet-toggle');
+                const hit = toggle.getBoundingClientRect();
+                const undo = document.querySelector('.undo-action').getBoundingClientRect();
+                return {width: hit.width, height: hit.height, label: toggle.getAttribute('aria-label'),
+                    separate: hit.left >= undo.right || hit.bottom <= undo.top};
+            })()`);
+            assert.deepEqual(layout, {width: 44, height: 44, label, separate: true});
             await page.evaluate(`document.querySelector('.sheet-toggle').click()`);
         }
     }

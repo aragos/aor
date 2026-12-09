@@ -124,9 +124,10 @@ export async function checkActionContext(page, web, baseline) {
 
     const hand = Array.from({length: 12}, (_, index) => ({reference: `drag-${index}`, definition: card.definition}));
     await show({events: [], game: {hand, cardOffers: []}});
+    if (await page.evaluate(`document.querySelector('.table-hand').classList.contains('hand-expanded')`)) await click('.hand-toggle');
     await page.wait(`document.querySelector('.hand-cards[data-draggable="true"]')`, 'overflowing hand is draggable');
     await page.evaluate(`document.querySelector('.hand-cards').scrollIntoView({block:'center'})`);
-    const bounds = await page.evaluate(`(() => {const b=document.querySelector('.hand-cards').getBoundingClientRect();return {x:b.x+250,y:b.y+45};})()`);
+    const bounds = await page.evaluate(`(() => {const b=document.querySelector('.hand-cards').getBoundingClientRect();return {x:b.x+250,y:b.y+16};})()`);
     const count = await page.evaluate('window.mapCommands.length');
     await page.send('Input.dispatchMouseEvent', {type: 'mouseMoved', ...bounds});
     await page.send('Input.dispatchMouseEvent', {type: 'mousePressed', ...bounds, button: 'left', buttons: 1, clickCount: 1});

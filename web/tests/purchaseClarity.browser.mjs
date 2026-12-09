@@ -24,6 +24,7 @@ export async function checkPurchaseClarity(page, web, baseline) {
         assert.equal(count, players.find(player => player.id === id).advances.length);
         assert.match(label, /Advances: \d+/);
     }
+    await page.evaluate(`document.querySelector('.hand-toggle').click()`);
     const density = await page.evaluate(`(() => {const hand=document.querySelector('.hand-cards'), card=hand.querySelector('.hand-card');return {width:card.getBoundingClientRect().width,visible:Math.floor(hand.clientWidth/(card.getBoundingClientRect().width+8))};})()`);
     assert(density.width <= 205 && density.visible >= 4, 'Compact hand displays at least four cards at desktop width');
     await page.evaluate(`document.querySelector('.table-hand').scrollIntoView({block:'center'})`);

@@ -85,12 +85,30 @@ async function checkMapToolbar(page, web) {
     const mapWidth = () => page.evaluate(`document.querySelector('.world-map').getBoundingClientRect().width`);
     const actionsVisible = () => page.evaluate(`document.querySelector('.workspace-side').checkVisibility()`);
     const compactWidth = await mapWidth();
+    const playerToggle = `document.querySelector('.players-size-toggle')`;
+    const playerHeight = () => page.evaluate(`document.querySelector('.player-overview').getBoundingClientRect().height`);
+    const fullPlayers = await playerHeight();
+    await page.evaluate(`${playerToggle}.click()`);
+    assert((await playerHeight()) < fullPlayers, 'The upper player strip gives height back to the map');
+    assert.equal(await page.evaluate(`document.querySelectorAll('.player-overview[data-compact=true] .player-summary').length`), 3);
+    assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Minimizing players preserves the bid draft');
+    await page.evaluate(`${playerToggle}.click()`);
+    assert.equal(await playerHeight(), fullPlayers);
+
     const sizeButton = `document.querySelector('.map-size-toggle')`;
     assert.equal(await page.evaluate(`${sizeButton}.getAttribute('aria-label')`), 'Expand map');
-    assert.equal(await page.evaluate(`${sizeButton}.textContent`), '');
+    assert.equal(await page.evaluate(`${sizeButton}.dataset.edge`), 'right');
     await page.evaluate(`${sizeButton}.focus(); document.activeElement.click()`);
     assert((await mapWidth()) > compactWidth + 200, 'Expanded desktop map uses the action column width');
     assert.equal(await actionsVisible(), false, 'Expanded map hides the action pane');
+    const edgePositions = await page.evaluate(`(() => {
+        const players = ${playerToggle}.getBoundingClientRect();
+        const map = ${sizeButton}.getBoundingClientRect();
+        const zoom = document.querySelector('.map-zoom').getBoundingClientRect();
+        return {stacked: players.bottom <= map.top, zoomClear: zoom.right <= map.left};
+    })()`);
+    assert.deepEqual(edgePositions, {stacked: true, zoomClear: true});
+
     assert.equal(await page.evaluate(`(() => {
         const hand = document.querySelector('.table-hand').getBoundingClientRect();
         const map = document.querySelector('.workspace-main').getBoundingClientRect();

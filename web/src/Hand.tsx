@@ -9,6 +9,7 @@ import {CardRecurrence} from './CardRecurrence';
 import {LeaderCredit, leaderCreditNote} from './LeaderCredit';
 import {CommodityPayoutHelp} from './HelpLink';
 import {useDragScroll} from './useDragScroll';
+import {PanelEdgeToggle} from './PanelEdgeToggle';
 
 /** Reveal a card within the hand's own viewport, without moving the board or page. */
 function revealCard(container: HTMLDivElement, card: Element) {
@@ -31,25 +32,20 @@ function revealCard(container: HTMLDivElement, card: Element) {
 }
 
 /** The viewer's held cards are the shared selection surface for play, discard and trade. */
-export function Hand({snapshot, busy = false}: {snapshot: Snapshot; busy?: boolean}) {
+export function Hand({snapshot, busy, mobile}: {snapshot: Snapshot; busy: boolean; mobile: boolean}) {
     const {selectedCard, setSelectedCard, setSelected, setSelectedAdvance, setPicker, inspection,
         setInspection, selectedAction, setSelectedAction, setWorkspace, selectedArea, setSelectedArea} = useMapSelection();
-    const [expanded, setExpanded] = useState(false);
-    const [needsExpansion, setNeedsExpansion] = useState(false);
-    const hand = useRef<HTMLElement>(null);
-    const measureOverflow = useRef<() => void>(undefined);
+    const [desktopExpanded, setDesktopExpanded] = useState(true);
+    const [mobileExpanded, setMobileExpanded] = useState(false);
+    const expanded = mobile ? mobileExpanded : desktopExpanded;
     const compactScroll = useRef(0);
     const expandedScroll = useRef(0);
-    const previousExpanded = useRef(false);
+    const previousExpanded = useRef(expanded);
     const references = snapshot.game.hand.map(card => card.reference).join('|');
     const drag = useDragScroll(`${references}|${expanded}`);
     const decisions = finiteDecisions(snapshot);
     const selectedReference = selectedCard || decisions.find(decision =>
         decision.subject.kind === 'card' && decision.command === selectedAction)?.subject.id;
-
-    useLayoutEffect(() => {
-        if (!references) setExpanded(false);
-    }, [references]);
 
     useLayoutEffect(() => {
         const container = drag.ref.current;
@@ -66,69 +62,34 @@ export function Hand({snapshot, busy = false}: {snapshot: Snapshot; busy?: boole
 
     useLayoutEffect(() => {
         const container = drag.ref.current;
-        const section = hand.current;
-        if (!container || !section) return;
-        let width = container.clientWidth;
-        let height = container.clientHeight;
-        const measure = () => {
-            const style = getComputedStyle(section);
-            // Ignore the toggle's own width so showing it cannot manufacture persistent overflow.
-            const availableWidth = section.clientWidth - parseFloat(style.paddingLeft) -
-                parseFloat(style.paddingRight);
-            const cards = [...container.querySelectorAll<HTMLElement>('[data-hand-card]')];
-            const contentClipped = cards.some(card => card.scrollHeight > card.clientHeight + 1 ||
-                card.scrollWidth > card.clientWidth + 1);
-            setNeedsExpansion(cards.length > 0 && (matchMedia('(max-width: 700px)').matches ||
-                container.scrollWidth > availableWidth + 1 ||
-                container.scrollHeight > container.clientHeight + 1 || contentClipped));
-            if (width === container.clientWidth && height === container.clientHeight) return;
-            width = container.clientWidth;
-            height = container.clientHeight;
+        if (!container) return;
+        const observer = new ResizeObserver(() => {
             const focused = document.activeElement;
             const card = focused instanceof Element && container.contains(focused)
                 ? focused.closest('.object-control')
                 : container.querySelector('[data-hand-card][aria-pressed="true"]');
             if (card) revealCard(container, card);
-        };
-        measureOverflow.current = measure;
-        const observer = new ResizeObserver(measure);
-        observer.observe(section);
-        observer.observe(container);
-        const layout = container.querySelector('.hand-card-layout');
-        if (layout) observer.observe(layout);
-        [...container.querySelectorAll('.object-control')].forEach(card => {
-            observer.observe(card);
-            const button = card.querySelector('[data-hand-card]');
-            if (button) observer.observe(button);
         });
-        measure();
-        return () => {
-            measureOverflow.current = undefined;
-            observer.disconnect();
-        };
-    }, [drag.ref, references, expanded]);
-
-    useLayoutEffect(() => {
-        measureOverflow.current?.();
-    }, [snapshot.game.hand, snapshot.game.cardOffers, snapshot.game.cardInspections,
-        snapshot.game.commodityPayouts]);
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [drag.ref]);
 
     function setHandExpanded(next: boolean) {
+        if (expanded === next) return;
         const container = drag.ref.current;
         if (container) {
             if (expanded) expandedScroll.current = container.scrollTop;
             else compactScroll.current = container.scrollLeft;
         }
-        setExpanded(next);
+        if (mobile) setMobileExpanded(next);
+        else setDesktopExpanded(next);
     }
 
-    return <section ref={hand} className={`table-hand ${expanded ? 'hand-expanded' : ''}`}
-        data-empty={snapshot.game.hand.length === 0} data-overflow={needsExpansion}
-        aria-label={t('game.hand')}>
-        {(expanded || needsExpansion) && <button type="button" className="secondary hand-toggle"
-            aria-expanded={expanded} aria-controls="hand-cards" onClick={() => setHandExpanded(!expanded)}>
-            {t(expanded ? 'hand.collapse' : 'hand.expand')}
-        </button>}
+    return <section className={`table-hand ${expanded ? 'hand-expanded' : ''}`}
+        data-empty={!references} aria-label={t('game.hand')}>
+        {references && <PanelEdgeToggle edge="top" className="hand-toggle" expanded={expanded}
+            controls="hand-cards" label={t(expanded ? 'hand.collapse' : 'hand.expand')}
+            onToggle={() => setHandExpanded(!expanded)}/>}
         <div id="hand-cards" className="hand-cards" {...drag} onFocusCapture={event => {
             const card = event.target.closest('.object-control');
             if (card && drag.ref.current) revealCard(drag.ref.current, card);
@@ -162,7 +123,7 @@ export function Hand({snapshot, busy = false}: {snapshot: Snapshot; busy?: boole
                             setInspection(card.definition.kind === 'commodity' && selectedAction !== finite.command
                                 ? {kind: 'card', id: card.reference} : null);
                             setSelectedAction(selectedAction === finite.command ? '' : finite.command);
-                            setHandExpanded(false);
+                            if (mobile) setHandExpanded(false);
                             return;
                         }
                         if (!offer?.playable) {
@@ -174,7 +135,7 @@ export function Hand({snapshot, busy = false}: {snapshot: Snapshot; busy?: boole
                         setSelectedCard(card.reference);
                         setSelected(''); setSelectedAdvance('');
                         if (selectedCard !== card.reference) setPicker(null);
-                        setHandExpanded(false);
+                        if (mobile) setHandExpanded(false);
                     }}>
                     <h3>{t(card.definition.messageId)}</h3>
                     {card.definition.kind === 'event' && <span className="hand-card-summary">
