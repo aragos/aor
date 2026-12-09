@@ -20,6 +20,24 @@ import kotlin.test.Test
 
 class ApplicationTest {
     @Test
+    fun feedbackCanBeSubmittedWithAPrivateSeatLink() = withGame {
+        val reportId = java.util.UUID.randomUUID()
+        val response =
+            client.post("$url/feedback") {
+                bearerAuth(tokens[0])
+                contentType(ContentType.Application.Json)
+                setBody(
+                    """{"operationId":"$reportId","revision":2,"message":"Is this price correct?"}"""
+                )
+            }
+
+        val report = FileFeedbackStore(directory).read(reportId)
+        assertThat(response.status).isEqualTo(HttpStatusCode.Created)
+        assertThat(report.summary.playerName).isEqualTo("Alice")
+        assertThat(report.gameLog.toString()).doesNotContain(tokens[0])
+    }
+
+    @Test
     fun retiredPlanningUpgradeRouteIsUnavailable() = withGame {
         val response =
             client.post("$url/planning-upgrade") {

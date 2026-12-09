@@ -9,6 +9,7 @@ data class StorageImportResult(
     val games: Int,
     val archives: Int,
     val receipts: Int,
+    val feedbackReports: Int,
 )
 
 /**
@@ -41,7 +42,7 @@ fun importFileStorage(directory: Path, database: PostgresDatabase): StorageImpor
             statement.execute(
                 """
                 LOCK TABLE accounts, games, game_revisions, game_players, game_archives,
-                    administration_audit IN ACCESS EXCLUSIVE MODE
+                    administration_audit, feedback_queue, feedback_reports IN ACCESS EXCLUSIVE MODE
                 """
                     .trimIndent()
             )
@@ -50,6 +51,8 @@ fun importFileStorage(directory: Path, database: PostgresDatabase): StorageImpor
                     """
                     SELECT EXISTS(SELECT FROM accounts) OR EXISTS(SELECT FROM games)
                         OR EXISTS(SELECT FROM administration_audit)
+                        OR EXISTS(SELECT FROM feedback_reports)
+                        OR EXISTS(SELECT FROM feedback_queue WHERE delivery IS NOT NULL)
                     """
                         .trimIndent()
                 )
@@ -110,7 +113,11 @@ fun importFileStorage(directory: Path, database: PostgresDatabase): StorageImpor
                     statement.executeUpdate()
                 }
         }
-        StorageImportResult(accounts.size, ids.size, archives, receipts.size)
+        val sourceFeedback = FileFeedbackStore(directory)
+        val targetFeedback = PostgresFeedbackStore(database)
+        val count = sourceFeedback.forEachReport(targetFeedback::importReport)
+        targetFeedback.restoreDelivery(sourceFeedback.pendingDelivery())
+        StorageImportResult(accounts.size, ids.size, archives, receipts.size, count)
     }
 }
 

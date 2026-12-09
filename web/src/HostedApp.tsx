@@ -7,6 +7,7 @@ import {browserLocalPersistence, createUserWithEmailAndPassword, getAuth, Google
 import type {Auth, User} from 'firebase/auth';
 import {errorCode, request, setAuthentication} from './api';
 import type {Account, ApplicationConfig, CreatedGame, GamePage, GameSummary, Session} from './api';
+import {FeedbackInbox, FeedbackInboxLink} from './FeedbackInbox';
 import {AutomatedOpponents} from './AutomatedOpponents';
 import {ChoiceButtons} from './DecisionControls';
 import {defaultVariants, migrateVariants, validVariants, Variants} from './Variants';
@@ -317,7 +318,19 @@ function GameRow({game}: {game: GameSummary}) {
         <span className="game-row-stage">{game.stage && t(`stage.${game.stage}`)}</span></>;
 }
 
-export function Dashboard({me, automataVersion, signIn}: {me?: Account; automataVersion?: string; signIn?: ReactNode}) {
+interface DashboardProps {me?: Account; automataVersion?: string; signIn?: ReactNode}
+
+export function Dashboard(props: DashboardProps) {
+    if (new URLSearchParams(window.location.search).get('feedback') === '1') {
+        if (props.me?.admin) return <FeedbackInbox key={props.me.id}/>;
+        if (!props.me) return <main className="portal"><section className="public-account">
+            <h1>{t('feedback.admin.signIn')}</h1>{props.signIn}
+        </section></main>;
+    }
+    return <GameDirectory {...props}/>;
+}
+
+function GameDirectory({me, automataVersion, signIn}: DashboardProps) {
     const [hasTurn, setHasTurn] = useState(false);
     useTurnFavicon(hasTurn);
     useEffect(() => me && startPolling({intervalMs: 30000, backgroundIntervalMs: 30000,
@@ -370,7 +383,7 @@ export function Dashboard({me, automataVersion, signIn}: {me?: Account; automata
         } catch (failure) {setError(message(failure));} finally {setBusy(false);}
     }
     return <main className={me ? 'portal' : 'portal public-portal'}>
-        {me ? <header className="portal-header"><div><p className="eyebrow"><AppLogo/></p><h1>{t('hosted.games')}</h1></div><AccountControls showGames={false}/></header>
+        {me ? <header className="portal-header"><div><p className="eyebrow"><AppLogo/></p><h1>{t('hosted.games')}</h1></div>{me.admin && <FeedbackInboxLink key={me.id}/>}<AccountControls showGames={false}/></header>
             : <PublicIntro showSignIn/>}
         <section className="panel games-panel" aria-labelledby={me ? undefined : 'public-games-title'}>
             <div className="game-list-toolbar">

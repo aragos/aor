@@ -311,6 +311,14 @@ export async function request<T>(path: string, token?: string, body?: unknown, s
         throw failure;
     }
 }
+/** Authenticated file downloads share the credential, error and request-deadline contracts. */
+export function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+    return bounded(async current => {
+        const response = await fetchResponse(path, undefined, undefined, undefined, current);
+        if (!response.ok) return responseJson<never>(response);
+        return response.blob();
+    }, signal);
+}
 /** A 304 retains the authorized view. Obsolete reads cannot publish after cancellation. */
 export async function requestSnapshot(path: string, token?: string, etag?: string, signal?: AbortSignal) {
     return bounded(async current => {

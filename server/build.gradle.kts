@@ -55,6 +55,13 @@ tasks.register<JavaExec>("exportMapCatalog") {
     )
 }
 
+tasks.register<JavaExec>("localFeedback") {
+    group = "application"
+    description = "Lists, exports or reviews feedback in a stopped local file store."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.aragos.aor.LocalFeedbackKt")
+}
+
 tasks.register<JavaExec>("importFileStorage") {
     group = "application"
     description =

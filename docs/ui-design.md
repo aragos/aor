@@ -16,6 +16,7 @@ Paths are relative to [web/src](../web/src/).
 | Effects / prices | `CardPlayEffects.tsx`, `MiseryPreview.tsx`, `AdvancePrice.tsx` |
 | History / plans / consent | `Activity.tsx`, `HistoryEditor.tsx`, `RewindReview.tsx`, `ActivityPlanner.tsx`, `Abandonment.tsx` |
 | Auth / polling / requests | `HostedApp.tsx`, `api.ts`, `polling.ts`, `favicon.ts` |
+| Feedback form, screen selection and administrator inbox | `PlayerFeedback.tsx`, `FeedbackCrop.tsx`, `FeedbackInbox.tsx` |
 | Identity / text / preferences | `IdentityLabel.tsx`, `messages.ts`, `labels.ts`, `preferences.ts` |
 
 ## Interaction contracts
@@ -55,6 +56,10 @@ Paths are relative to [web/src](../web/src/).
   separate hit target outside its border.
 - Patronage commits directly from the exposed leader beside its protection cost and projected cash
   balances. Keep one claim action per leader, including while preparing a plan.
+- Human seats open feedback from the speech bubble in the header. Opening the form preserves the
+  current game action. On phones the form opens as a bottom sheet. Players can drag to select an
+  image, or move the selection with arrow keys and resize it with Shift and arrow keys. Preview,
+  replace or remove the crop before sending. [Player feedback](design.md#player-feedback) owns the log contract.
 - Table tools use a stable tab row; reselecting the active tab closes it. Open panels also show a
   Close action in the upper left, above the scrolling content; closed panels show no Close action.
   Content scrolls above the row on desktop and below it in the phone Players workspace. Personal

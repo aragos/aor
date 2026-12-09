@@ -39,7 +39,7 @@ class StorageImportTest {
 
                 val result = importFileStorage(directory, fixture.database)
 
-                assertThat(result).isEqualTo(StorageImportResult(3, 1, 1, 1))
+                assertThat(result).isEqualTo(StorageImportResult(3, 1, 1, 1, 0))
                 assertThat(json.readTree(fixture.store.document(game.gameId)))
                     .isEqualTo(json.readTree(before))
                 assertThat(fixture.accounts.find(players[0].id)?.mayCreateGames).isTrue()

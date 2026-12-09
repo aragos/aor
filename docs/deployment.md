@@ -33,6 +33,9 @@ Production is a Render Docker service, PostgreSQL 18 and Firebase email/password
 | `AOR_FIREBASE_PROJECT_ID` / `AOR_FIREBASE_WEB_API_KEY` | Required auth project / public web config |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `/etc/secrets/firebase-admin.json` |
 | `AOR_ADMIN_UIDS` | Exact stable UIDs; empty grants no admin |
+| `AOR_FEEDBACK_RESEND_API_KEY` | Server-side Resend sending key for feedback notifications |
+| `AOR_FEEDBACK_EMAIL_FROM` / `AOR_FEEDBACK_EMAIL_TO` | Verified sender address / administrator mailbox |
+| `AOR_PUBLIC_ORIGIN` | HTTPS origin for inbox links, defaults to `RENDER_EXTERNAL_URL` |
 | `AOR_GAME_CREATION_POLICY` | `approved` (default) or `registered` |
 | `AOR_STORAGE` | Image: `postgres`; local: inferred from database URL, else `file` |
 | `AOR_DATABASE_URL` / `DATABASE_URL` | Secret PostgreSQL URL; first takes precedence |
@@ -129,6 +132,35 @@ python3 scripts/game-admin.py --url https://play.example.com --token-file /tmp/a
 python3 scripts/game-admin.py --url https://play.example.com --token-file /tmp/aor.admin-token.json export --include-archives --output /tmp/aor-games.json
 ./gradlew :server:verifyGameLogs -PgameLogs=/tmp/aor-games.json
 ```
+
+## Player feedback
+
+In the hosted lobby, **Feedback** shows how many reports are waiting across all administrators.
+The inbox opens directly at `/play?feedback=1` after sign-in. **Download ZIP** exports one
+report with `report.md`, `game-log.json` and, when attached, `selected-area.png`. **Mark reviewed**
+removes the report from the waiting count and keeps it available to download.
+
+To enable email, configure the Resend sending key, sender, recipient and public origin above and
+restart the server. Resend must authorize the sender. The first report in an empty waiting queue
+schedules one email linking to the inbox. Additional reports accumulate under the same notification
+until the last waiting report is reviewed. Clearing the queue cancels any unsent notification.
+Failed deliveries retry in the background. After a lost acknowledgement, Resend deduplicates
+retries for 24 hours. [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys)
+
+The inbox works independently of email configuration and availability and refreshes every 30 seconds.
+
+For a local private-link installation, the operator can access the file-backed inbox with the
+server stopped. Pass its data directory and the report ID from the listing.
+
+```sh
+./gradlew :server:localFeedback --args="/path/to/data list"
+./gradlew :server:localFeedback --args="/path/to/data export REPORT_ID /private/path/report.zip"
+./gradlew :server:localFeedback --args="/path/to/data review REPORT_ID"
+```
+
+Back up the complete data directory or PostgreSQL database to retain feedback, attachments, review
+status and pending email delivery. Keep a restored copy's email delivery disabled while the
+original installation is serving traffic.
 
 ## Saved-game compatibility
 

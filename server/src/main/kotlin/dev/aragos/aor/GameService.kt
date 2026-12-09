@@ -540,22 +540,7 @@ class GameService(
     internal fun getRevision(id: String, access: GameAccess, revision: Int): GameSnapshot {
         val stored = store.read(id)
         val player = viewer(stored, access)
-        if (revision !in (stored.baseRevision + 1)..stored.revision) {
-            throw ServiceFailure(404, "REVISION_NOT_FOUND")
-        }
-        return snapshot(
-            stored.copy(
-                revisions = stored.revisions.take(revision - stored.baseRevision),
-                pendingBids = emptyMap(),
-                submissionVersions = emptyMap(),
-                submissionReceipts = emptyMap(),
-                plans = emptyMap(),
-                planVersions = emptyMap(),
-                planReceipts = emptyMap(),
-                planExecutions = emptyMap(),
-            ),
-            player,
-        )
+        return snapshot(stored.atRevision(revision), player)
     }
 
     private fun snapshot(stored: StoredGame, player: PlayerId?): GameSnapshot {

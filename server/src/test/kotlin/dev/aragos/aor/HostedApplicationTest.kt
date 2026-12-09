@@ -9,16 +9,22 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Base64
 import java.util.UUID
+import java.util.zip.ZipInputStream
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import org.junit.Assume.assumeFalse
@@ -994,6 +1000,121 @@ class HostedApplicationTest(private val postgres: Boolean) {
 
         assertThat(failure.code).isEqualTo("ARCHIVE_NOT_FOUND")
     }
+
+    @Test
+    fun feedbackContainsTheAuthorsVisibleHistoryAtTheRequestedRevision() = withHosted {
+        val game = game().gameId
+        val before = json.readTree(get("/api/games/$game", "alice").bodyAsText())
+        command(game, "alice", 2, "bid-capital 5")
+        command(game, "bob", 2, "bid-capital 3")
+        command(game, "carol", 2, "bid-capital 1")
+        val id = UUID.randomUUID()
+
+        val response = post("/api/games/$game/feedback", "alice", feedbackRequest(id, revision = 2))
+
+        val report = json.readTree(get("/api/admin/feedback/$id", "admin").bodyAsText())
+        assertThat(response.status).isEqualTo(HttpStatusCode.Created)
+        assertThat(report["gameLog"]["history"]).isEqualTo(before["history"])
+        assertThat(report["gameLog"]["events"]).isEqualTo(before["events"])
+        assertThat(report["gameLog"]["history"].toString()).contains("<hidden>")
+        assertThat(report["summary"]["playerName"].asText()).isEqualTo("@alice")
+        assertThat(report["summary"]["revision"].asInt()).isEqualTo(2)
+        assertThat(report["imagePng"].isNull).isTrue()
+    }
+
+    @Test
+    fun feedbackRequiresTheReportingPlayersSeatEvenForAdministrators() = withHosted {
+        val game = game().gameId
+        val responses =
+            listOf("outsider", "admin").map { actor ->
+                post("/api/games/$game/feedback", actor, feedbackRequest()).status
+            }
+        assertThat(responses).containsExactly(HttpStatusCode.Forbidden, HttpStatusCode.Forbidden)
+    }
+
+    @Test
+    fun feedbackInboxRequiresAdministratorAuthorityAtEveryEndpoint() = withHosted {
+        val id = UUID.randomUUID()
+        val endpoints = listOf("", "/count", "/$id", "/$id/download")
+        val reads = endpoints.map { endpoint ->
+            get("/api/admin/feedback$endpoint", "alice").status
+        }
+        val update = post("/api/admin/feedback/$id/review", "alice", emptyMap<String, String>())
+
+        assertThat(reads.toSet()).containsExactly(HttpStatusCode.Forbidden)
+        assertThat(update.status).isEqualTo(HttpStatusCode.Forbidden)
+    }
+
+    @Test
+    fun feedbackDownloadIncludesAnOfflineReportLogAndSelectedCrop() = withHosted {
+        val game = game().gameId
+        val id = UUID.randomUUID()
+        val image =
+            ByteArrayOutputStream()
+                .also { bytes ->
+                    ImageIO.write(BufferedImage(3, 2, BufferedImage.TYPE_INT_RGB), "PNG", bytes)
+                }
+                .toByteArray()
+        val request =
+            feedbackRequest(id) + ("imagePng" to Base64.getEncoder().encodeToString(image))
+        post("/api/games/$game/feedback", "bob", request)
+
+        val response = get("/api/admin/feedback/$id/download", "admin")
+
+        val files =
+            ZipInputStream(response.bodyAsBytes().inputStream()).use { zip ->
+                buildMap {
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        put(entry.name, zip.readBytes())
+                    }
+                }
+            }
+        assertThat(response.headers[HttpHeaders.CacheControl]).isEqualTo("no-store")
+        assertThat(files.keys).containsExactly("report.md", "game-log.json", "selected-area.png")
+        assertThat(files["report.md"]?.decodeToString()).contains("A preview looked wrong.")
+        assertThat(files["selected-area.png"]).isEqualTo(image)
+        assertThat(json.readTree(files["game-log.json"])["history"].isArray).isTrue()
+        val count = json.readTree(get("/api/admin/feedback/count", "admin").bodyAsText())
+        assertThat(count["waitingCount"].asInt()).isEqualTo(1)
+    }
+
+    @Test
+    fun feedbackReviewClearsWaitingBadgeButLeavesReportDownloadable() = withHosted {
+        val game = game().gameId
+        val id = UUID.randomUUID()
+        post("/api/games/$game/feedback", "carol", feedbackRequest(id))
+
+        val response = post("/api/admin/feedback/$id/review", "admin", emptyMap<String, String>())
+
+        val waiting = json.readTree(get("/api/admin/feedback?status=waiting", "admin").bodyAsText())
+        val all = json.readTree(get("/api/admin/feedback", "admin").bodyAsText())
+        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(waiting["waitingCount"].asInt()).isEqualTo(0)
+        assertThat(waiting["reports"].size()).isEqualTo(0)
+        assertThat(all["reports"].single()["reviewed"].asBoolean()).isTrue()
+        assertThat(get("/api/admin/feedback/$id/download", "admin").status)
+            .isEqualTo(HttpStatusCode.OK)
+    }
+
+    @Test
+    fun feedbackRejectsMalformedImagesWithoutCreatingAReport() = withHosted {
+        val game = game().gameId
+        val response =
+            post("/api/games/$game/feedback", "bob", feedbackRequest() + ("imagePng" to "dGV4dA=="))
+        val count = json.readTree(get("/api/admin/feedback/count", "admin").bodyAsText())
+
+        assertThat(json.readTree(response.bodyAsText())["code"].asText())
+            .isEqualTo("INVALID_FEEDBACK_IMAGE")
+        assertThat(count["waitingCount"].asInt()).isEqualTo(0)
+    }
+
+    private fun feedbackRequest(id: UUID = UUID.randomUUID(), revision: Int = 2): Map<String, Any> =
+        mapOf(
+            "operationId" to id.toString(),
+            "revision" to revision,
+            "message" to "A preview looked wrong.",
+        )
 
     private fun withHosted(block: suspend HostedFixture.() -> Unit) =
         HostedFixture(postgres).use { fixture ->

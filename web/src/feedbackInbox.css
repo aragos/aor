@@ -1,0 +1,28 @@
+.feedback-inbox-link { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; font-weight: 650; }
+.feedback-inbox-link strong { padding: .05rem .5rem; background: var(--pending-fill); color: var(--pending-ink); border-radius: 1rem; }
+.feedback-queue-bar, .feedback-pages { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.feedback-queue-bar { margin: 1rem 0; }
+.feedback-queue-bar label { margin: 0; }
+.feedback-inbox.panel { padding: 0; display: grid; grid-template-columns: minmax(13rem, 32%) minmax(0,1fr); overflow: hidden; }
+.feedback-list { min-width: 0; max-height: max(24rem, calc(100dvh - 14rem)); overflow: auto; border-right: 1px solid var(--resource-border); }
+.feedback-list:only-child { grid-column: 1 / -1; border: 0; }
+.feedback-list > p, .feedback-pages { margin: 1rem; }
+.feedback-row { width: 100%; display: grid; gap: .25rem; text-align: left; justify-content: stretch; background: var(--surface); color: var(--ink); border: 0; border-bottom: 1px solid var(--resource-border); border-left: 4px solid transparent; border-radius: 0; }
+.feedback-row:hover, .feedback-row[aria-current] { background: var(--selected-fill); color: var(--selected); }
+.feedback-row[aria-current] { border-left-color: var(--link); }
+.feedback-row:focus-visible { outline-offset: -4px; }
+.feedback-excerpt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feedback-row small { color: var(--muted); }
+.feedback-detail { padding: 1.35rem; min-width: 0; overflow-wrap: anywhere; }
+.feedback-detail h2 { margin: 0; }
+.feedback-detail header p { margin: .2rem 0; }
+.feedback-detail h3 { margin: 1.25rem 0 .35rem; }
+.feedback-message { white-space: pre-wrap; margin: .35rem 0; }
+.feedback-image { display: block; max-width: 100%; height: auto; }
+.feedback-log { margin-top: 1rem; }
+.feedback-log pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; }
+@media(max-width:700px) {
+    .feedback-inbox.panel { display: block; }
+    .feedback-list { border-right: 0; border-bottom: 1px solid var(--resource-border); max-height: 32dvh; overflow-y: auto; }
+    .feedback-detail { padding: 1rem; }
+}
