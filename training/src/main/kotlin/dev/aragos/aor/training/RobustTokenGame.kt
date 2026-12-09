@@ -374,6 +374,8 @@ internal object RobustTokenGame {
                     deadlineNanos = deadline,
                     controllers = controllers,
                     trace = trace,
+                    compactControllerView =
+                        input.leadingRivalRetargeting != null && input.tokenNeighborMixture == null,
                 )
         val terminal = ArenaGame.from(game).copy(elapsedMillis = 0)
         CoordinatedEsAttempts.terminal(terminal)

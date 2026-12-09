@@ -155,6 +155,7 @@ data class SimulatedGame(
  * outcomes through ordinary engine entries. No policy receives this authority's state or RNG.
  */
 class Simulation(private val maxDecisions: Int = 12000) {
+    /** [compactControllerView] shares the decision projection with compatible controllers. */
     fun play(
         configuration: TrainingConfiguration,
         seed: Int,
@@ -164,6 +165,7 @@ class Simulation(private val maxDecisions: Int = 12000) {
         trace: SimulationTrace? = null,
         controllers: Map<Int, SimulationController> = emptyMap(),
         stateObserver: SimulationStateObserver? = null,
+        compactControllerView: Boolean = false,
     ): SimulatedGame {
         require(competitors.size == configuration.playerCount) {
             "Every simulated seat requires one competitor."
@@ -213,10 +215,10 @@ class Simulation(private val maxDecisions: Int = 12000) {
                 checkNotNull(state.prompts().singleOrNull()) {
                     "A running game requires one decision: ${configuration.id}/$seed."
                 }
-            val actors =
+            val (actors, choice) =
                 when (prompt) {
-                    is Prompt.SinglePlayer -> listOf(prompt.player)
-                    is Prompt.MultiPlayer -> prompt.players
+                    is Prompt.SinglePlayer -> listOf(prompt.player) to prompt.choice
+                    is Prompt.MultiPlayer -> prompt.players to prompt.choice
                     is Prompt.System ->
                         error("Training authority must resolve system requests first.")
                 }
@@ -224,11 +226,22 @@ class Simulation(private val maxDecisions: Int = 12000) {
             val actions = actors.mapIndexed { actorIndex, actor ->
                 val seat = players.indexOfFirst { it.id == actor }
                 val competitor = competitors[seat]
-                val observation = BotObservations.from(state, actor)
+                val decisionView = if (compactControllerView) state.viewForDecision(actor) else null
+                val observation =
+                    decisionView?.let {
+                        BotObservations.from(
+                            it,
+                            state.legalChoices(actor),
+                            actor,
+                            choice,
+                            state.header.rulesVersion,
+                        )
+                    } ?: BotObservations.from(state, actor)
                 observation.candidates.flatMapTo(features) { it.features.keys }
                 val policySeed = simulationPolicySeed(seed, step, seat)
                 val controller = controlled[seat]?.takeIf { it.controls(observation.decision) }
-                val view = if (controller != null) state.viewForPlayer(actor) else null
+                val view =
+                    if (controller != null) decisionView ?: state.viewForPlayer(actor) else null
                 val tokenQuotes =
                     SimulationTokenQuotes.create(
                         state,
@@ -285,7 +298,8 @@ class Simulation(private val maxDecisions: Int = 12000) {
                         number = step + actorIndex,
                         snapshotEntryCount = snapshotEntryCount,
                         commandEntryIndex = snapshotEntryCount + actorIndex,
-                        view = accepted?.acceptedView ?: state.viewForDecision(actor),
+                        view =
+                            accepted?.acceptedView ?: decisionView ?: state.viewForDecision(actor),
                         observation = acceptedObservation,
                         chosen = candidate,
                         model = competitor.model,
