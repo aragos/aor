@@ -19,16 +19,38 @@ fun main(arguments: Array<String>) {
             --mode coverage|train|evaluate  --output PATH  --hours HOURS (maximum 72)
             --workers N  --configurations 1..128  --seeds N  --seed N
             --rounds N  --batch N  --model PATH  --difficulty EASY|NORMAL|HARD
+            --compress-journal PATH  Archive a stopped trainer's existing game journal.
             Reuse a train output directory to resume its original model and completed rounds.
             Outputs: trainer.log, coverage.json, checkpoint.json, candidate.json, model.json,
-            evaluation.json, state.json and append-only games.jsonl/rounds.jsonl.
+            evaluation.json, state.json, games/*.jsonl.gz, active games.jsonl and rounds.jsonl.
             """
                 .trimIndent()
         )
         return
     }
+    if (arguments.firstOrNull() == "--compress-journal") {
+        require(arguments.size == 2) { "Supply the output directory of the stopped trainer." }
+        val directory = Path.of(arguments[1])
+        require(
+            Files.isRegularFile(directory.resolve("games.jsonl")) ||
+                Files.isDirectory(directory.resolve("games"))
+        ) {
+            "The output directory must contain a standalone game journal."
+        }
+        GameJournal.record(TrainingArtifacts(directory)) {}
+        return
+    }
     val options = TrainingOptions.parse(arguments.toList())
     val artifacts = TrainingArtifacts(options.output)
+    GameJournal.record(artifacts) { journal -> runTraining(options, artifacts, journal) }
+    artifacts.write("finished.json", mapOf("at" to Instant.now().toString()))
+}
+
+private fun runTraining(
+    options: TrainingOptions,
+    artifacts: TrainingArtifacts,
+    journal: GameJournal,
+) {
     val startedAt = runStart(options.output)
     val maximumDeadline = startedAt.plus(Duration.ofHours(72))
     val requestedDeadline = Instant.now().plusMillis((options.hours * 3_600_000).toLong())
@@ -53,7 +75,7 @@ fun main(arguments: Array<String>) {
     )
     val completed: (SimulatedGame) -> Unit = { game ->
         ledger.add(game)
-        artifacts.append("games.jsonl", game)
+        journal.append(game)
     }
     Tournaments(options.workers, deadlineNanos).use { tournaments ->
         when (options.mode) {
@@ -94,7 +116,6 @@ fun main(arguments: Array<String>) {
         }
     }
     artifacts.write("coverage.json", ledger.report())
-    artifacts.write("finished.json", mapOf("at" to Instant.now().toString()))
 }
 
 private fun train(

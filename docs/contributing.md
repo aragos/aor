@@ -89,6 +89,14 @@ count may change. Sampled process-group limits cap CPU at 80% of logical cores a
 memory; they do not reserve hardware. Logs/checkpoints stay in ignored `.aor-training/`; training
 never reads production games or secrets.
 
+Completed standalone games retain their original JSONL records. The writer seals `games.jsonl`
+into numbered `games/*.jsonl.gz` segments at 4 MiB, on restart and at normal completion.
+Read segments in filename order, then the active tail. After an interrupted rotation, the numbered plain segment is authoritative
+until recovery finishes publishing its gzip copy. The next launch completes that rotation.
+To compress an older stopped run without playing games, use
+`training/build/install/training/bin/training --compress-journal OUTPUT`. Its checkpoint and
+training allowance are independent of the journal.
+
 For throughput work, run `./gradlew :training:benchmark --args=".aor-training/before.json"`,
 then repeat after the change with `--args=".aor-training/after.json .aor-training/before.json"`.
 The benchmark warms up before measuring 24 repeated games across 3–6 players, both maps and
