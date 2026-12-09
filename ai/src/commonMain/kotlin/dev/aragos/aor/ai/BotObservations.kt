@@ -16,7 +16,6 @@ import dev.aragos.aor.MapRule
 import dev.aragos.aor.MiseryChangeView
 import dev.aragos.aor.PlayerEconomy
 import dev.aragos.aor.PlayerId
-import dev.aragos.aor.Prompt
 import dev.aragos.aor.ProvinceDefinition
 import dev.aragos.aor.ProvinceId
 import dev.aragos.aor.RULES_VERSION
@@ -63,23 +62,11 @@ object BotObservations {
     }
 
     fun from(state: GameState, seat: PlayerId): BotObservation {
-        val prompt = state.prompts().singleOrNull()
         val decision =
-            when (prompt) {
-                is Prompt.SinglePlayer -> {
-                    require(prompt.player == seat) {
-                        "Only the deciding seat can request a bot move."
-                    }
-                    prompt.choice
+            requireNotNull(state.playerPrompts().singleOrNull { seat in it.players }) {
+                    "A bot observation requires an outstanding decision for the seat."
                 }
-                is Prompt.MultiPlayer -> {
-                    require(seat in prompt.players) {
-                        "The seat has no outstanding sealed decision."
-                    }
-                    prompt.choice
-                }
-                else -> error("A bot observation requires a player decision.")
-            }
+                .choice
         return from(
             state.viewForDecision(seat),
             state.legalChoices(seat),

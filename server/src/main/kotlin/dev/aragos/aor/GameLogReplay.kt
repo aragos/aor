@@ -32,6 +32,7 @@ internal fun replayUpgradedLog(
                 header["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
             automaticChaosOrderFromTurn =
                 header["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+            parallelOpeningReturns = header["parallelOpeningReturns"]?.boolean() ?: false,
         )
     try {
         if (entries.map(TextCodec::parse).map(Entry::toText) != entries) {

@@ -603,15 +603,11 @@ data class ActivityView(
 ) {
     companion object {
         internal fun from(state: GameState): ActivityView {
-            val prompt = state.prompts().singleOrNull()
+            val prompt = state.prompts().firstOrNull()
             return ActivityView(
                 state.flow.actor,
                 (prompt as? Prompt.SinglePlayer)?.player,
-                when (prompt) {
-                    is Prompt.SinglePlayer -> prompt.choice
-                    is Prompt.MultiPlayer -> prompt.choice
-                    else -> null
-                },
+                (prompt as? Prompt.PlayerDecision)?.choice,
                 if (state.stage == Stage.PURCHASE) state.flow.purchaseStep else null,
                 state.activityStart,
                 state.decisionStart,

@@ -43,10 +43,10 @@ class BotCompletionTest {
     }
 
     @Test
-    fun recordedBotCommandsAndAuthorityOutcomesReplayWithoutRunningThePolicy() {
+    fun recordedBotCommandsAndParallelOpeningReplayWithoutRunningThePolicy() {
         val header = header(3)
         val entries = mutableListOf<Entry>()
-        val finished = complete(3, RuleOptions(), 923, entries)
+        val finished = complete(3, RuleOptions(drawThreeKeepTwo = true), 923, entries)
 
         val replayed = entries.fold(GameState(header)) { state, entry -> state.step(entry) }
 
@@ -77,15 +77,10 @@ class BotCompletionTest {
                 return state
             }
             val entry =
-                when (val prompt = state.prompts().single()) {
+                when (val prompt = state.prompts().first()) {
                     is Prompt.System -> outcome(state, prompt.need, random)
                     else -> {
-                        val seat =
-                            when (prompt) {
-                                is Prompt.SinglePlayer -> prompt.player
-                                is Prompt.MultiPlayer -> prompt.players.first()
-                                else -> error("The player prompt must identify its seat.")
-                            }
+                        val seat = (prompt as Prompt.PlayerDecision).players.first()
                         val observation = BotObservations.from(state, seat)
                         val difficulty = BotDifficulty.entries[state.playerIds.indexOf(seat) % 3]
                         Entry.Action(

@@ -72,6 +72,7 @@ internal object GameDocuments {
                     node["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
                 automaticChaosOrderFromTurn =
                     node["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+                parallelOpeningReturns = node["parallelOpeningReturns"]?.boolean() ?: false,
             )
         val credentialNode = root.field("credentials")
         require(credentialNode.isObject) {
@@ -410,11 +411,10 @@ internal object GameDocuments {
             "Private operation receipts retain at most sixteen distinct canonical UUIDs per owner."
         }
         if (game.pendingBids.isNotEmpty()) {
-            val participants =
-                (state.prompts().singleOrNull() as? Prompt.MultiPlayer)?.players.orEmpty()
+            val participants = state.sealedPrompt()?.players.orEmpty()
             require(
                 participants.containsAll(game.pendingBids.keys) &&
-                    game.pendingBids.size < participants.size
+                    (state.stage == Stage.SETUP_RETURN || game.pendingBids.size < participants.size)
             ) {
                 "Pending private decisions must form an incomplete batch of the " +
                     "current participants."
@@ -423,6 +423,7 @@ internal object GameDocuments {
         game.pendingBids.forEach { (player, amount) ->
             val command =
                 when (state.stage) {
+                    Stage.SETUP_RETURN,
                     Stage.BIDDING -> Command.BidCapital(amount)
                     Stage.TOKEN_PURCHASE -> Command.BuyTokens(amount)
                     else ->
@@ -815,8 +816,7 @@ internal object GameDocuments {
         actions: List<Entry.Action>,
         accepts: (Command) -> Boolean,
     ) {
-        val participants =
-            (state.prompts().singleOrNull() as? Prompt.MultiPlayer)?.players.orEmpty()
+        val participants = state.sealedPrompt()?.players.orEmpty()
         require(
             actions.map(Entry.Action::actor) == state.playerIds.filter(participants::contains) &&
                 actions.all { action -> accepts(action.command) }

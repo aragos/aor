@@ -10,11 +10,13 @@ data class RuleOptions(
     val map: MapRule = MapRule.STANDARD,
     val drawThreeKeepTwo: Boolean = false,
 ) {
-    /** Whether the opening deck can supply the configured draw and return sequence. */
-    fun supportsInitialDeal(playerCount: Int): Boolean =
-        !drawThreeKeepTwo ||
-            cardsForEpoch(Epoch.ONE).count { initialCard.accepts(CardData.definition(it)) } >=
-                playerCount * 2 + 1
+    /** Parallel returns require three cards per player; older deals reused returned cards. */
+    fun supportsInitialDeal(playerCount: Int, parallelReturns: Boolean = true): Boolean {
+        if (!drawThreeKeepTwo) return true
+        val required = if (parallelReturns) playerCount * 3 else playerCount * 2 + 1
+        return cardsForEpoch(Epoch.ONE).count { initialCard.accepts(CardData.definition(it)) } >=
+            required
+    }
 
     /** Physical cards assigned to an epoch before recycled discards are added. */
     fun cardsForEpoch(epoch: Epoch): List<String> = decks.assigned[epoch.ordinal]

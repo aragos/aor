@@ -25,11 +25,13 @@ export function Controls({snapshot, busy, submit, quotePurchase}: {snapshot: Sna
     const [capital, setCapital] = useState('');
     const [position, setPosition] = useState('');
     const previousBid = useRef(snapshot.pendingBid);
-    const previousStage = useRef(snapshot.game.stage);
+    const eligibleCapitalBid = snapshot.legalChoices.commands.includes('bid-capital');
+    const bidPhase = eligibleCapitalBid ? 'BIDDING' : snapshot.game.stage;
+    const previousStage = useRef(bidPhase);
     useEffect(() => {
-        if (previousStage.current !== snapshot.game.stage) {
+        if (previousStage.current !== bidPhase) {
             setBid(String(snapshot.pendingBid ?? 0));
-            previousStage.current = snapshot.game.stage;
+            previousStage.current = bidPhase;
             previousBid.current = snapshot.pendingBid;
             return;
         }
@@ -39,7 +41,7 @@ export function Controls({snapshot, busy, submit, quotePurchase}: {snapshot: Sna
             setBid(current => current === previous ? String(snapshot.pendingBid) : current);
         }
         previousBid.current = snapshot.pendingBid;
-    }, [snapshot.pendingBid, snapshot.game.stage]);
+    }, [snapshot.pendingBid, bidPhase]);
     const stage = snapshot.game.stage;
     const capitalChoices = snapshot.legalChoices.commands.filter(choice => choice.startsWith('choose-capital '));
     const turnChoices = snapshot.legalChoices.commands.filter(choice => choice.startsWith('choose-turn-position '));
@@ -75,7 +77,7 @@ export function Controls({snapshot, busy, submit, quotePurchase}: {snapshot: Sna
             <div className="turn-order-help"><HelpLink topic="turn-order" label={t('reference.turnOrder')} compact={false}/></div>}
         {eligiblePurchase && <div className="token-stock-summary"><span>{t('game.tokens')}</span><strong>{me.stockTokens}</strong></div>}
         {eligiblePurchase && quoteError && <p className="blocker">{t(`error.${quoteError}`)}</p>}
-        {((stage === 'BIDDING' && me.misery !== null) || eligiblePurchase) && <DecisionForm onSubmit={event => { event.preventDefault(); if (!busy && (!isTokenPurchase || (validPurchase && quoted))) void submit(`${isTokenPurchase ? 'buy-tokens' : 'bid-capital'} ${bid}`); }}>
+        {(eligibleCapitalBid || eligiblePurchase) && <DecisionForm onSubmit={event => { event.preventDefault(); if (!busy && (!isTokenPurchase || (validPurchase && quoted))) void submit(`${isTokenPurchase ? 'buy-tokens' : 'bid-capital'} ${bid}`); }}>
             <label htmlFor="bid">{t(isTokenPurchase ? 'controls.tokenPurchase' : 'controls.bid')}</label>
             <div className="inline-form"><NumberInput id="bid" min={snapshot.legalChoices.bidMin ?? 0} max={snapshot.legalChoices.bidMax ?? 40} step={1} value={bid} onValueChange={setBid} aria-describedby={isTokenPurchase ? 'purchase-preview' : undefined} required/>
                 <DecisionAction type="submit" className="bid-action" disabled={busy || (isTokenPurchase && (!validPurchase || !quoted))}>

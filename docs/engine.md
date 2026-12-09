@@ -51,7 +51,9 @@ revisions. Earlier turns and exports without this field replay their original ti
 
 Draw-three-keep-two is additive and disabled by default. Older creation revisions containing the
 original four options remain valid and retain the one-card setup and ordinary turn 1 draw. New
-creation revisions explicitly record the variant; returns and reshuffles replay without randomness.
+creation revisions explicitly record the variant. The header's `parallelOpeningReturns` flag deals
+all candidate hands before any returns. Headers from older saves keep the sequential deal and
+original supply requirement. Recorded draws, returns and reshuffles replay without randomness.
 
 Activity identifies one phase's work including interruptions. Replay-derived `activity.decisionEntry`
 identifies the presentation decision even when actor/prompt repeats; it is neither a revision nor a

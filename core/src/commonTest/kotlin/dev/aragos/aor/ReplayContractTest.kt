@@ -52,7 +52,7 @@ class ReplayContractTest {
         accept("p1: set-option initial-card no-events")
         accept("p1: start")
         repeat(30) {
-            when (val prompt = state.prompts().single()) {
+            when (val prompt = state.prompts().first()) {
                 is Prompt.System ->
                     when (val need = prompt.need) {
                         is SystemNeed.Shuffle ->
@@ -67,7 +67,11 @@ class ReplayContractTest {
                     accept(
                         "${prompt.player}: ${state.legalChoices(prompt.player).commands.first()}"
                     )
-                is Prompt.MultiPlayer -> Unit
+                is Prompt.MultiPlayer ->
+                    if (prompt.choice == "return-card") {
+                        val player = prompt.players.last()
+                        accept("$player: ${state.legalChoices(player).commands.first()}")
+                    } else Unit
             }
         }
         assertEquals(Stage.BIDDING, state.stage)

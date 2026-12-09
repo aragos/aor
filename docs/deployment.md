@@ -84,6 +84,10 @@ Automatic Chaos ordering archives existing saves and starts at the first turn wi
 token reveal. Recorded reveals, including any pending tie decisions, retain their original rules.
 The upgrade checkpoint requires a compatible reader.
 
+Parallel opening returns are recorded in new game headers. Existing games replay their recorded
+opening deal. A rollback after starting a parallel opening requires a reader that understands the
+new header flag and deal sequence.
+
 ## Import file storage
 
 Stop the format-7 file server, privately copy its complete directory, configure SQL secrets and run:

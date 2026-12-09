@@ -33,8 +33,8 @@ letters are uppercase. Arguments are whitespace-separated, without quoting or co
 | Command | Who and when; parameter constraints |
 | --- | --- |
 | `start` | Automatically recorded for the creator during game creation; freezes configuration and requests the opening shuffle and draws. Retained for engine replay. |
-| `return-card <reference>` | Draw-three-keep-two opening choice; return one of your three cards for a recorded shuffle into the deck, keeping two before capital bids. |
-| `bid-capital <amount>` | Each player during private capital bidding; integer $0–$40. Bids reveal together. |
+| `return-card <reference>` | Draw-three-keep-two opening choice; return one of your three cards for a recorded shuffle into the deck, keeping two and opening your capital bid. |
+| `bid-capital <amount>` | Integer $0–$40. With draw-three-keep-two, each player can bid as soon as they have returned a card. Bids reveal together once everyone has submitted. |
 | `choose-capital <capital>` | Current capital chooser; the capital must remain available. |
 | `buy-tokens <amount>` | Each active player during private Order of Play. Pays the absolute amount, including negative bids; only positive amounts buy pool tokens, capped by stock. Must be affordable in full. |
 | `choose-turn-position <slot>` | Current chooser within an equal-purchase group. Insert into slots 1 through the provisional group's size plus 1. |

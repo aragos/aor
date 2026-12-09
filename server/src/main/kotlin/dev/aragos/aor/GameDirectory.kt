@@ -96,17 +96,10 @@ internal object GameDirectory {
     fun summary(game: StoredGame, viewer: AccountId?, accounts: AccountStore? = null): GameSummary {
         val state = game.state()
         val seat = game.memberships.entries.singleOrNull { it.value == viewer?.value }?.key
-        val prompt = state.prompts().singleOrNull()
         val actionPlayers =
-            if (game.status != GameStatus.ACTIVE) {
-                emptyList()
-            } else {
-                when (prompt) {
-                    is Prompt.SinglePlayer -> listOf(prompt.player)
-                    is Prompt.MultiPlayer -> prompt.players.filter { it !in game.pendingBids }
-                    else -> emptyList()
-                }
-            }
+            if (game.status == GameStatus.ACTIVE) {
+                game.readyPrompts(state).flatMap(Prompt.PlayerDecision::players)
+            } else emptyList()
         val responders =
             if (game.status == GameStatus.ACTIVE) GameAbandonment.open(game)?.outstanding.orEmpty()
             else emptyList()

@@ -205,7 +205,8 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const hasContext = !!(cardAction || advanceAction || selectedAction || (province && !picker && expanding));
     const objectAction = !!(cardAction || advanceAction);
     const selectedName = selectedCard ? snapshot.game.hand.find(card => card.reference === selectedCard)?.definition.messageId : null;
-    const prompt = snapshot.prompt?.messageId.slice('prompt.'.length);
+    const eligibleCapitalBid = snapshot.legalChoices.commands.includes('bid-capital');
+    const prompt = eligibleCapitalBid ? 'bid-capital' : snapshot.prompt?.messageId.slice('prompt.'.length);
     const competitionProvince = snapshot.game.activity?.competitionProvince;
     const decisionTitle = prompt === 'cathedral' && competitionProvince
         ? <LabelMessage text={t('table.prompt.cathedralProvince')}
@@ -239,7 +240,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             <header className="game-header">
                 <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1><div className="game-heading"><strong className="game-name" title={snapshot.name}>{snapshot.name}</strong>
                     <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p></div></div>
-                <PhaseTimeline stage={liveSnapshot.game.stage} spectator={spectator}/>
+                <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
                 {me && !snapshot.accountId && <details className="private-seat-link"><summary>{t('links.yourSeat').replace('{name}', me.name)}</summary>
                     <p>{t('links.keepPrivate')}</p><a className="button secondary" download="aor-private-seat.txt"
                         href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${me.name}\n${window.location.href}\n`)}`}>{t('links.save')}</a>

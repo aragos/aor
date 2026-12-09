@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {decisionIdentity, targetSelection} from '../src/decision.ts';
 
 const baseline = {gameId:'game',viewerId:'p1',revision:1,prompt:{messageId:'prompt.expand',players:['p1','p2']},
-    game:{turnNumber:1,stage:'EXPANSION',activity:{actor:'p1',decisionPlayer:'p1',choice:'expand',decisionEntry:3}}};
+    legalChoices:{commands:[]},game:{turnNumber:1,stage:'EXPANSION',activity:{actor:'p1',decisionPlayer:'p1',choice:'expand',decisionEntry:3}}};
 
 test('private readiness and polling preserve the committed decision identity', () => {
     assert.equal(decisionIdentity({...baseline,revision:2,prompt:{...baseline.prompt,players:['p2']}}), decisionIdentity(baseline));

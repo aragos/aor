@@ -42,6 +42,8 @@ data class GameHeader(
     val darkCaravanFromTurn: Int? = 1,
     /** First turn with automatic Chaos ordering. Null retains the ordering of older exports. */
     val automaticChaosOrderFromTurn: Int? = 1,
+    /** Deal all opening candidates before returns. Older recorded deals interleave both actions. */
+    val parallelOpeningReturns: Boolean = true,
 ) {
     init {
         require(players.size in 3..6) { "A game requires 3 through 6 players." }
@@ -174,10 +176,21 @@ data class GameState(
                 ?: pendingRoll()?.let { decision ->
                     SystemNeed.GameRoll(decision.kind, decision.diceCount, decision.players)
                 }
-        return listOfNotNull(
-            need?.let(Prompt::System) ?: TurnEngine.prompt(this) ?: stage.prompt(this)
-        )
+        if (need != null) return listOf(Prompt.System(need))
+
+        val primary = TurnEngine.prompt(this) ?: stage.prompt(this)
+        val earlyBids =
+            if (stage == Stage.SETUP_RETURN) {
+                SetupDeal.bidPrompt(this).takeIf { it.players.isNotEmpty() }
+            } else null
+        return listOfNotNull(primary, earlyBids)
     }
+
+    fun playerPrompts(): List<Prompt.PlayerDecision> =
+        prompts().filterIsInstance<Prompt.PlayerDecision>()
+
+    fun sealedPrompt(): Prompt.MultiPlayer? =
+        playerPrompts().filterIsInstance<Prompt.MultiPlayer>().singleOrNull { it.batchesActions }
 
     /** Draw requests share card references and validation across setup and repeatable turns. */
     internal fun pendingDraw(): SystemNeed.Draw? {
@@ -270,8 +283,9 @@ data class GameState(
 
     /** Private batch readiness changes eligibility without replacing the shared decision. */
     private fun decisionPrompt(): Prompt? =
-        when (val prompt = prompts().singleOrNull()) {
-            is Prompt.MultiPlayer -> prompt.copy(players = emptyList())
+        when (val prompt = prompts().firstOrNull()) {
+            is Prompt.MultiPlayer ->
+                if (prompt.batchesActions) prompt.copy(players = emptyList()) else prompt
             else -> prompt
         }
 

@@ -84,8 +84,7 @@ internal fun GameState.applyShuffle(cards: List<String>): GameState {
             copy(stage = Stage.INITIAL_DRAW, deck = cards.toList(), deckHistory = history)
         ShufflePurpose.SETUP_RETURN ->
             copy(
-                stage =
-                    if (SetupDeal.nextPlayer(this) == null) Stage.BIDDING else Stage.INITIAL_DRAW,
+                stage = SetupDeal.afterReturnShuffle(this),
                 deck = cards.toList(),
                 deckHistory = history,
             )

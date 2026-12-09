@@ -4,12 +4,13 @@ package dev.aragos.aor
 internal object SetupDeal {
     fun initialCards(state: GameState): List<String> = state.rules.cardsForEpoch(Epoch.ONE)
 
-    /**
-     * Validate supply before setup; sequential returns leave one candidate beyond all kept hands.
-     */
+    /** Validate the supply of distinct, eligible cards before any opening draws. */
     fun validate(state: GameState) {
         checkRule(
-            state.rules.supportsInitialDeal(state.playerIds.size),
+            state.rules.supportsInitialDeal(
+                state.playerIds.size,
+                state.header.parallelOpeningReturns,
+            ),
             ViolationCode.INSUFFICIENT_INITIAL_CARDS,
         )
     }
@@ -20,8 +21,31 @@ internal object SetupDeal {
         return state.playerIds.getOrNull((state.deckHistory.nextDraw - 1) / cardsPerPlayer)
     }
 
-    fun choosingPlayer(state: GameState): PlayerId =
-        state.playerIds.first { state.playerState(it).hand.size == 3 }
+    fun hasOpeningChoice(state: GameState, player: PlayerId): Boolean =
+        state.playerState(player).hand.size == 3
+
+    private fun returningPlayers(state: GameState): List<PlayerId> =
+        state.playerIds.filter { hasOpeningChoice(state, it) }
+
+    fun returnPrompt(state: GameState): Prompt.PlayerDecision =
+        if (state.header.parallelOpeningReturns) {
+            Prompt.MultiPlayer(returningPlayers(state), "return-card", batchesActions = false)
+        } else {
+            Prompt.SinglePlayer(returningPlayers(state).single(), "return-card")
+        }
+
+    fun canBid(state: GameState, player: PlayerId): Boolean =
+        state.stage == Stage.BIDDING ||
+            (state.stage == Stage.SETUP_RETURN && state.playerState(player).hand.size == 2)
+
+    fun bidPrompt(state: GameState): Prompt.MultiPlayer =
+        Prompt.MultiPlayer(
+            players =
+                state.playerIds.filter { player ->
+                    canBid(state, player) && state.playerState(player).capitalBid == null
+                },
+            choice = "bid-capital",
+        )
 
     /** Filtering only the opening deal leaves excluded physical cards in the draw pile. */
     fun nextCard(state: GameState): String? =
@@ -34,19 +58,27 @@ internal object SetupDeal {
         }
 
     fun afterInitialDraw(state: GameState): GameState {
-        if (state.rules.drawThreeKeepTwo) {
-            return if (state.players.values.any { it.hand.size == 3 }) {
-                state.copy(stage = Stage.SETUP_RETURN)
-            } else {
-                state
-            }
+        val dealComplete = nextPlayer(state) == null
+        if (!state.rules.drawThreeKeepTwo) {
+            return if (dealComplete) state.copy(stage = Stage.BIDDING) else state
         }
-        return if (nextPlayer(state) == null) state.copy(stage = Stage.BIDDING) else state
+        val readyToReturn =
+            if (state.header.parallelOpeningReturns) dealComplete
+            else state.playerIds.any { hasOpeningChoice(state, it) }
+        return if (readyToReturn) state.copy(stage = Stage.SETUP_RETURN) else state
     }
+
+    fun afterReturnShuffle(state: GameState): Stage =
+        when {
+            state.header.parallelOpeningReturns &&
+                state.playerIds.any { hasOpeningChoice(state, it) } -> Stage.SETUP_RETURN
+            nextPlayer(state) != null -> Stage.INITIAL_DRAW
+            else -> Stage.BIDDING
+        }
 
     fun returnCard(state: GameState, actor: PlayerId, reference: String): GameState {
         checkRule(state.stage == Stage.SETUP_RETURN, ViolationCode.WRONG_PHASE)
-        checkRule(actor == choosingPlayer(state), ViolationCode.WRONG_PLAYER)
+        checkRule(hasOpeningChoice(state, actor), ViolationCode.WRONG_PLAYER)
         val hand = state.playerState(actor).hand
         val card =
             hand.singleOrNull { it.reference == reference }

@@ -117,6 +117,25 @@ data class StoredGame(
     /** Entry-time public audit facts belong to this exact immutable revision history. */
     internal fun auditEvents(): List<HistoryEventView> = cachedAuditEvents
 
+    /** Another seat's opening return leaves this player's dealt hand and private bid intact. */
+    internal fun hasOnlyOtherOpeningReturnsSince(revision: Int, player: PlayerId): Boolean {
+        if (!header.parallelOpeningReturns) return false
+        val reviewed = revisions.indexOfLast { it.id == revision }
+        return reviewed >= 0 &&
+            revisions.subList(reviewed + 1, revisions.size).all { change ->
+                change.author != player &&
+                    change.replaceFrom == null &&
+                    change.command.startsWith("return-card ")
+            }
+    }
+
+    internal fun readyPrompts(state: GameState): List<Prompt.PlayerDecision> =
+        state.playerPrompts().map { prompt ->
+            if (prompt is Prompt.MultiPlayer && prompt.batchesActions) {
+                prompt.copy(players = prompt.players.filterNot(pendingBids::containsKey))
+            } else prompt
+        }
+
     fun state(): GameState =
         cachedState
             ?: synchronized(this) {
@@ -254,9 +273,9 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
         state.step(Entry.Action(actor = player, command = createCommand(value)))
         val pending = pendingValues + (player to value)
         val required =
-            (state.prompts().singleOrNull() as? Prompt.MultiPlayer)?.players
-                ?: error("private submissions require a simultaneous player prompt.")
-        if (required.any { participant -> participant !in pending }) {
+            state.sealedPrompt()?.players
+                ?: error("Private submissions require a simultaneous player prompt.")
+        if (state.stage == Stage.SETUP_RETURN || required.any { it !in pending }) {
             return withPending(pending)
         }
         return commit(
@@ -346,7 +365,13 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
                 entries = entries.map(TextCodec::print),
                 defersPhaseOutcomes = deferPhase,
             )
-        return stored.copy(revisions = stored.revisions + revision, submissionVersions = emptyMap())
+        val action = entries.firstOrNull() as? Entry.Action
+        return stored.copy(
+            revisions = stored.revisions + revision,
+            submissionVersions =
+                if (action?.command is Command.ReturnCard) stored.submissionVersions
+                else emptyMap(),
+        )
     }
 
     private fun resolveOutcomes(
@@ -408,10 +433,10 @@ internal fun requireCompletedTransaction(state: GameState) {
         "A revision cannot stop before required system outcomes have completed."
     }
     require(
-        state.stage != Stage.BIDDING ||
+        (state.stage != Stage.SETUP_RETURN && state.stage != Stage.BIDDING) ||
             state.players.values.all { player -> player.capitalBid == null }
     ) {
-        "private bids may enter history only as a complete, revealed batch."
+        "Private bids may enter history only as a complete, revealed batch."
     }
     require(
         state.stage != Stage.TOKEN_PURCHASE ||
