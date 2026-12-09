@@ -16,6 +16,8 @@ enum class PayoutSize {
 enum class AgreementOperation {
     PROPOSE_PAYOUT,
     PROPOSE_ATTACK,
+    COUNTER,
+    ACCEPT,
     JOIN,
     DECLINE,
     WITHDRAW,
@@ -89,7 +91,7 @@ data class AgreementRequest(
         val preference = operation == AgreementOperation.PREFERENCE
         require(
             (target != null) == (payout || attack) &&
-                (size != null) == payout &&
+                (size != null) == (payout || operation == AgreementOperation.COUNTER) &&
                 (allies != null) == attack &&
                 (allies == null || allies in 1..2) &&
                 (offerId != null) == !(payout || attack || preference) &&
@@ -104,17 +106,23 @@ data class AgreementResponse(
     val player: PlayerId,
     val operation: AgreementOperation,
     val revision: Int,
+    val size: PayoutSize? = null,
 ) {
     init {
+        require((size != null) == (operation == AgreementOperation.COUNTER)) {
+            "Only a payout counteroffer carries a return payout size."
+        }
         require(
             operation in
                 setOf(
+                    AgreementOperation.COUNTER,
+                    AgreementOperation.ACCEPT,
                     AgreementOperation.JOIN,
                     AgreementOperation.DECLINE,
                     AgreementOperation.WITHDRAW,
                 )
         ) {
-            "An agreement response must join, decline or withdraw."
+            "An agreement response must counter, accept, join, decline or withdraw."
         }
         require(revision > 0) { "An agreement response must reference a committed game revision." }
     }
@@ -146,41 +154,74 @@ data class AgreementOffer(
         ) {
             "A payout requires its size, scale and one partner; an attack requires one or two allies."
         }
-        val votes = mutableMapOf<PlayerId, AgreementOperation>()
-        var previous = revision
-        for (response in responses) {
-            require(response.revision >= previous && invites(response.player)) {
-                "Every response must come from an invited seat in chronological order."
+        var previousRevision = revision
+        for ((index, response) in responses.withIndex()) {
+            require(response.revision >= previousRevision) {
+                "Agreement responses must follow the proposal in chronological order."
             }
-            val signed = votes.values.count { it == AgreementOperation.JOIN }
-            val prior = votes[response.player]
-            val allowed =
-                if (response.operation == AgreementOperation.WITHDRAW) {
-                    prior == AgreementOperation.JOIN && signed < allies
-                } else {
-                    prior == null
-                }
-            require(allowed) {
-                "Each invitee can respond once and withdraw a signature before reaching quorum."
+            val prior = responses.subList(0, index)
+            // Saved payout favors from before counteroffers used a single recipient signature.
+            val legacyJoin =
+                payout &&
+                    index == 0 &&
+                    response.player == target &&
+                    response.operation == AgreementOperation.JOIN
+            require(legacyJoin || response.operation in repliesFor(response.player, prior)) {
+                "The response must come from the seat authorized to answer these terms."
             }
-            votes[response.player] = response.operation
-            previous = response.revision
+            previousRevision = response.revision
         }
     }
 
-    fun invites(player: PlayerId): Boolean =
-        player != proposer &&
-            if (kind == AgreementKind.PAYOUT) player == target else player != target
+    private fun repliesFor(
+        player: PlayerId,
+        prior: List<AgreementResponse>,
+    ): List<AgreementOperation> {
+        if (kind == AgreementKind.PAYOUT) {
+            return when {
+                prior.isEmpty() && player == target ->
+                    listOf(AgreementOperation.COUNTER, AgreementOperation.DECLINE)
+                prior.lastOrNull()?.operation == AgreementOperation.COUNTER && player == proposer ->
+                    listOf(AgreementOperation.ACCEPT, AgreementOperation.DECLINE)
+                else -> emptyList()
+            }
+        }
+        if (player == proposer || player == target) return emptyList()
+        return when (prior.lastOrNull { it.player == player }?.operation) {
+            null -> listOf(AgreementOperation.JOIN, AgreementOperation.DECLINE)
+            AgreementOperation.JOIN ->
+                if (attackVolunteers(prior).size < allies) {
+                    listOf(AgreementOperation.WITHDRAW)
+                } else {
+                    emptyList()
+                }
+            else -> emptyList()
+        }
+    }
 
-    internal fun signatories(): List<PlayerId> =
-        listOf(proposer) +
-            responses
-                .associate { it.player to it.operation }
-                .filterValues { it == AgreementOperation.JOIN }
-                .keys
+    private fun attackVolunteers(prior: List<AgreementResponse>): Set<PlayerId> =
+        prior
+            .associate { it.player to it.operation }
+            .filterValues { it == AgreementOperation.JOIN }
+            .keys
 
-    internal fun view(viewer: PlayerId?, remaining: List<PlayerId>): AgreementOfferView {
+    private fun signatories(): List<PlayerId> =
+        when (kind) {
+            AgreementKind.ATTACK -> listOf(proposer) + attackVolunteers(responses)
+            AgreementKind.PAYOUT ->
+                when (responses.lastOrNull()?.operation) {
+                    AgreementOperation.ACCEPT,
+                    AgreementOperation.JOIN -> listOf(proposer, target)
+                    else -> emptyList()
+                }
+        }
+
+    internal fun view(viewer: PlayerId?, responders: List<PlayerId>): AgreementOfferView {
         val signers = signatories()
+        val agreed = signers.size > allies
+        val pendingResponders =
+            if (agreed) emptyList()
+            else responders.filter { AgreementOperation.DECLINE in repliesFor(it, responses) }
         return AgreementOfferView(
             id = id,
             revision = revision,
@@ -190,31 +231,29 @@ data class AgreementOffer(
             kind = kind,
             target = target,
             size = size,
+            returnSize = responses.firstOrNull()?.size,
             allies = allies,
             scale = scale,
             responses = responses,
             signatories = signers,
-            agreed = signers.size > allies,
-            operations = operations(viewer, remaining),
+            agreed = agreed,
+            pendingResponders =
+                if (
+                    kind == AgreementKind.ATTACK && signers.size + pendingResponders.size <= allies
+                ) {
+                    emptyList()
+                } else {
+                    pendingResponders
+                },
+            operations = operations(viewer, responders),
         )
     }
 
     internal fun operations(
         player: PlayerId?,
-        remaining: List<PlayerId>,
-    ): List<AgreementOperation> {
-        if (player == null || player !in remaining || !invites(player)) return emptyList()
-        return when (responses.lastOrNull { it.player == player }?.operation) {
-            null -> listOf(AgreementOperation.JOIN, AgreementOperation.DECLINE)
-            AgreementOperation.JOIN ->
-                listOf(AgreementOperation.WITHDRAW)
-                    .takeIf {
-                        signatories().size <= allies
-                    }
-                    .orEmpty()
-            else -> emptyList()
-        }
-    }
+        responders: List<PlayerId>,
+    ): List<AgreementOperation> =
+        if (player != null && player in responders) repliesFor(player, responses) else emptyList()
 }
 
 data class AgreementState(
@@ -232,11 +271,14 @@ data class AgreementOfferView(
     val kind: AgreementKind,
     val target: PlayerId,
     val size: PayoutSize?,
+    val returnSize: PayoutSize?,
     val allies: Int,
     val scale: PayoutScale?,
     val responses: List<AgreementResponse>,
     val signatories: List<PlayerId>,
     val agreed: Boolean,
+    /** Seats whose replies can still bring this open proposal to agreement. */
+    val pendingResponders: List<PlayerId>,
     val operations: List<AgreementOperation>,
 )
 

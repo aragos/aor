@@ -233,7 +233,10 @@ canonical UUID `operationId` and an `operation`. A proposal's operation ID also 
 | --- | --- |
 | `PROPOSE_PAYOUT` | Opponent `target` and `size` (`LOW`, `MEDIUM` or `HIGH`). |
 | `PROPOSE_ATTACK` | Opponent `target` and additional `allies` (1 or 2). |
-| `JOIN`, `DECLINE`, `WITHDRAW` | UUID `offerId`. |
+| `COUNTER` | Payout recipient supplies the UUID `offerId` and the `size` they offer the proposer in return, using the original scale. |
+| `ACCEPT` | Original payout proposer accepts the recipient's counteroffer by UUID `offerId`. |
+| `DECLINE` | UUID `offerId` for an invitation or a counteroffer awaiting the caller's reply. |
+| `JOIN`, `WITHDRAW` | Volunteer signs a coordinated attack or withdraws a conditional signature by UUID `offerId`. |
 | `PREFERENCE` | Boolean `alwaysDecline`. |
 
 Live snapshots project the public offers, signatures and responses in `agreements`, alongside the

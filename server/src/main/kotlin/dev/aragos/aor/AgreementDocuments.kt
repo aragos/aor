@@ -43,6 +43,7 @@ internal object AgreementDocuments {
                         operation =
                             AgreementOperation.valueOf(response.field("operation").string()),
                         revision = response.field("revision").integer(),
+                        size = response.optionalField("size")?.string()?.let(PayoutSize::valueOf),
                     )
                 },
         )

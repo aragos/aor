@@ -344,7 +344,7 @@ class HostedApplicationTest(private val postgres: Boolean) {
     }
 
     @Test
-    fun offTurnBotAgreementAppearsInThePublicSpectatorFeed() = withHosted {
+    fun spectatorsSeeBothPayoutsWhenTheSenderAcceptsAnOffTurnBotCounteroffer() = withHosted {
         val id = existingAutomatedGame().gameId
         val ready =
             store.update(id) { game ->
@@ -384,7 +384,7 @@ class HostedApplicationTest(private val postgres: Boolean) {
             )
         val work = json.readTree(claimed.bodyAsText())
 
-        val joined =
+        val counter =
             post(
                 "/api/games/$id/bots/agreements",
                 "alice",
@@ -392,20 +392,37 @@ class HostedApplicationTest(private val postgres: Boolean) {
                     "runnerId" to runner,
                     "epoch" to work.field("epoch").integer(),
                     "seat" to "p2",
-                    "operation" to "JOIN",
+                    "operation" to "COUNTER",
+                    "size" to "HIGH",
                     "offerId" to offerId,
                     "operationId" to UUID.randomUUID(),
                     "expectedRevision" to ready.revision,
                     "expectedAgreementVersion" to work.field("agreementVersion").integer(),
                 ),
             )
+        val accepted =
+            post(
+                "/api/games/$id/agreements",
+                "alice",
+                mapOf(
+                    "operation" to "ACCEPT",
+                    "offerId" to offerId,
+                    "operationId" to UUID.randomUUID(),
+                    "expectedRevision" to ready.revision,
+                ),
+            )
         val spectator = json.readTree(client.get("/api/games/$id").bodyAsText())
         val offer = spectator.field("agreements").field("offers").single()
 
-        assertThat(joined.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(counter.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(accepted.status).isEqualTo(HttpStatusCode.OK)
         assertThat(spectator.field("revision").integer()).isEqualTo(ready.revision)
         assertThat(offer.field("signatories").map { it.string() }).containsExactly("p1", "p2")
-        assertThat(offer.field("responses").single().field("operation").string()).isEqualTo("JOIN")
+        assertThat(offer.field("size").string()).isEqualTo("LOW")
+        assertThat(offer.field("returnSize").string()).isEqualTo("HIGH")
+        assertThat(offer.field("responses").map { it.field("operation").string() })
+            .containsExactly("COUNTER", "ACCEPT")
+            .inOrder()
         assertThat(offer.field("agreed").boolean()).isTrue()
     }
 

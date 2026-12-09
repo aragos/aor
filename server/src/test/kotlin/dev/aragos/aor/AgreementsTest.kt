@@ -36,9 +36,126 @@ class AgreementsTest {
         assertThat(view.proposer).isEqualTo(first)
         assertThat(view.target).isEqualTo(second)
         assertThat(view.size).isEqualTo(PayoutSize.HIGH)
+        assertThat(view.pendingResponders).containsExactly(second)
         assertThat(view.scale).isEqualTo(Agreements.view(initial, null).scale)
         assertThat(view.agreed).isFalse()
         assertThat(view.operations).isEmpty()
+    }
+
+    @Test
+    fun returnPayoutIsPublicButRequiresTheOriginalSendersConsent() {
+        val initial = cardPlay()
+        val offer = payout(initial)
+        val posted = Agreements.apply(initial, first, offer)
+
+        val countered = Agreements.apply(posted, second, counter(posted, offer))
+
+        val public = Agreements.view(countered, null).offers.single()
+        assertThat(public.returnSize).isEqualTo(PayoutSize.LOW)
+        assertThat(public.pendingResponders).containsExactly(first)
+        assertThat(public.agreed).isFalse()
+        assertThat(public.signatories).isEmpty()
+        assertThat(Agreements.view(countered, first).offers.single().operations)
+            .containsExactly(AgreementOperation.ACCEPT, AgreementOperation.DECLINE)
+        assertThat(Agreements.view(countered, second).offers.single().operations).isEmpty()
+        assertThat(Agreements.view(countered, third).offers.single().operations).isEmpty()
+    }
+
+    @Test
+    fun senderMayDisagreeWithReturnedTermsWithoutRecordingAnAgreement() {
+        val initial = cardPlay()
+        val offer = payout(initial)
+        val posted = Agreements.apply(initial, first, offer)
+        val countered = Agreements.apply(posted, second, counter(posted, offer))
+
+        val declined =
+            Agreements.apply(
+                countered,
+                first,
+                accept(countered, offer).copy(operation = AgreementOperation.DECLINE),
+            )
+
+        val view = Agreements.view(declined, second).offers.single()
+        assertThat(view.agreed).isFalse()
+        assertThat(view.signatories).isEmpty()
+        assertThat(view.returnSize).isEqualTo(PayoutSize.LOW)
+        assertThat(view.pendingResponders).isEmpty()
+        assertThat(view.responses.map(AgreementResponse::operation))
+            .containsExactly(AgreementOperation.COUNTER, AgreementOperation.DECLINE)
+            .inOrder()
+        assertThat(view.operations).isEmpty()
+    }
+
+    @Test
+    fun recipientCannotUnilaterallyAgreeToTheOriginalOffer() {
+        val initial = cardPlay()
+        val offer = payout(initial)
+        val posted = Agreements.apply(initial, first, offer)
+        val join =
+            AgreementRequest(
+                UUID.randomUUID(),
+                posted.revision,
+                AgreementOperation.JOIN,
+                offerId = offer.operationId,
+            )
+
+        val failure = assertFailsWith<ServiceFailure> { Agreements.apply(posted, second, join) }
+
+        assertThat(failure.code).isEqualTo("AGREEMENT_RESPONSE_UNAVAILABLE")
+    }
+
+    @Test
+    fun independentPayoutOffersCanReachEveryOtherSeat() {
+        val initial = cardPlay()
+        val offer = payout(initial)
+        val firstOffer = Agreements.apply(initial, first, offer)
+
+        val twoOffers =
+            Agreements.apply(
+                firstOffer,
+                first,
+                offer.copy(operationId = UUID.randomUUID(), target = third),
+            )
+
+        val view = Agreements.view(twoOffers, first)
+        assertThat(view.offers.map(AgreementOfferView::target)).containsExactly(second, third)
+        assertThat(view.payoutTargets).isEmpty()
+        assertThat(view.attackTargets.map(AgreementAttackTarget::target))
+            .containsExactly(second, third)
+        assertThat(Agreements.view(twoOffers, second).payoutTargets).containsExactly(first, third)
+    }
+
+    @Test
+    fun theSameSenderCannotRepeatAnOfferToTheSameRecipient() {
+        val initial = cardPlay()
+        val offer = payout(initial)
+        val posted = Agreements.apply(initial, first, offer)
+
+        val failure =
+            assertFailsWith<ServiceFailure> {
+                Agreements.apply(
+                    posted,
+                    first,
+                    offer.copy(operationId = UUID.randomUUID(), size = PayoutSize.LOW),
+                )
+            }
+
+        assertThat(failure.code).isEqualTo("AGREEMENT_ALREADY_PROPOSED")
+    }
+
+    @Test
+    fun automaticDeclineAlsoAnswersAnIncomingCounteroffer() {
+        val initial = cardPlay()
+        val offer = payout(initial)
+        val posted = Agreements.apply(initial, first, offer)
+        val optedOut = Agreements.apply(posted, first, optOut(posted))
+
+        val countered = Agreements.apply(optedOut, second, counter(optedOut, offer))
+
+        val public = Agreements.view(countered, null).offers.single()
+        assertThat(public.responses.last())
+            .isEqualTo(AgreementResponse(first, AgreementOperation.DECLINE, initial.revision))
+        assertThat(public.agreed).isFalse()
     }
 
     @Test
@@ -47,7 +164,8 @@ class AgreementsTest {
         val offer = payout(game)
         val proposed = Agreements.apply(game, first, offer)
 
-        val signed = Agreements.apply(proposed, second, reply(proposed, offer))
+        val countered = Agreements.apply(proposed, second, counter(proposed, offer))
+        val signed = Agreements.apply(countered, first, accept(countered, offer))
 
         val publicOffer = Agreements.view(signed, null).offers.single()
         assertThat(publicOffer.agreed).isTrue()
@@ -60,7 +178,8 @@ class AgreementsTest {
         val game = cardPlay()
         val proposal = payout(game)
         val posted = Agreements.apply(game, first, proposal)
-        val accepted = Agreements.apply(posted, second, reply(posted, proposal))
+        val countered = Agreements.apply(posted, second, counter(posted, proposal))
+        val accepted = Agreements.apply(countered, first, accept(countered, proposal))
 
         val after =
             listOf(third, second, first).fold(accepted) { position, player ->
@@ -128,11 +247,11 @@ class AgreementsTest {
     }
 
     @Test
-    fun retryAfterAnotherSeatJoinsReturnsTheOriginalResultOnlyOnce() {
+    fun retryAfterTheRecipientCountersReturnsTheOriginalResultOnlyOnce() {
         val game = cardPlay()
         val offer = payout(game)
         val posted = Agreements.apply(game, first, offer)
-        val joined = Agreements.apply(posted, second, reply(posted, offer))
+        val joined = Agreements.apply(posted, second, counter(posted, offer))
 
         val retried = Agreements.apply(joined, first, offer)
 
@@ -186,8 +305,18 @@ class AgreementsTest {
         val view = offer.view(third, listOf(third))
 
         assertThat(view.agreed).isTrue()
+        assertThat(view.pendingResponders).isEmpty()
         assertThat(view.signatories).containsExactly(first, third, fourth).inOrder()
         assertThat(view.operations).isEmpty()
+    }
+
+    @Test
+    fun aCoalitionStopsWaitingWhenTooFewVolunteersCanStillJoin() {
+        val offer = coalition(emptyList())
+
+        val view = offer.view(first, listOf(first, second, third))
+
+        assertThat(view.pendingResponders).isEmpty()
     }
 
     @Test
@@ -196,13 +325,14 @@ class AgreementsTest {
         val offer = payout(base)
         val proposed = Agreements.apply(base, first, offer)
         val passed = driver.submit(proposed, third, "pass")
-        val agreed = Agreements.apply(passed, second, reply(passed, offer))
+        val agreed = Agreements.apply(passed, second, counter(passed, offer))
         val historic = agreed.copy(revisions = base.revisions)
 
         val view = Agreements.view(historic, second, historical = true)
 
         assertThat(view.offers.single().responses).isEmpty()
         assertThat(view.offers.single().agreed).isFalse()
+        assertThat(view.offers.single().pendingResponders).isEmpty()
         assertThat(view.windowId).isNull()
         assertThat(view.alwaysDecline).isNull()
     }
@@ -231,11 +361,20 @@ class AgreementsTest {
             size = PayoutSize.HIGH,
         )
 
-    private fun reply(game: StoredGame, offer: AgreementRequest): AgreementRequest =
+    private fun counter(game: StoredGame, offer: AgreementRequest): AgreementRequest =
         AgreementRequest(
             UUID.randomUUID(),
             game.revision,
-            AgreementOperation.JOIN,
+            AgreementOperation.COUNTER,
+            size = PayoutSize.LOW,
+            offerId = offer.operationId,
+        )
+
+    private fun accept(game: StoredGame, offer: AgreementRequest): AgreementRequest =
+        AgreementRequest(
+            UUID.randomUUID(),
+            game.revision,
+            AgreementOperation.ACCEPT,
             offerId = offer.operationId,
         )
 

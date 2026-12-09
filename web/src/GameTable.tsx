@@ -36,6 +36,7 @@ import {HelpLink, ReferenceCatalogContext, ReferenceGameContext} from './HelpLin
 import {PersonalOptions, usePersonalOptions} from './PersonalOptions';
 import {useStoredSetting} from './preferences';
 import {AgreementPanel, AgreementReminders} from './Agreements';
+import {agreementAttention} from './agreementAttention';
 import type {WriteAgreement} from './Agreements';
 import {AbandonmentStatus, AbandonmentTools} from './Abandonment';
 import type {WriteAbandonment} from './Abandonment';
@@ -109,8 +110,13 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     }, [activityPinned, setWorkspace, workspace]);
     const agreements = liveSnapshot.agreements;
     const showAgreements = !!agreements && (!!agreements.windowId || agreements.offers.length > 0);
-    const invitations = agreements?.offers.filter(offer => offer.operations.includes('JOIN')).length ?? 0;
-    const invitationLabel = t(invitations === 1 ? 'agreements.invitation' : 'agreements.invitations', {count: invitations});
+    const attention = agreementAttention(liveSnapshot);
+    const agreementTabLabel = [
+        t('table.agreements'),
+        attention.reply && t(attention.reply === 1 ? 'agreements.needsReply' : 'agreements.needReplies', {count: attention.reply}),
+        attention.pending && t(attention.pending === 1 ? 'agreements.waitingOne' : 'agreements.waitingMany', {count: attention.pending}),
+    ].filter(Boolean).join(' · ');
+    const attentionCount = attention.reply || attention.pending;
     useEffect(() => {
         if (!showAgreements && workspace === 'agreements') setWorkspace('map');
     }, [showAgreements, setWorkspace, workspace]);
@@ -298,7 +304,10 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <nav className="workspace-tabs" role="tablist" aria-label={t('table.workspace')} aria-orientation={mobile ? 'vertical' : 'horizontal'}>
                     {tabs.map(tab => <button type="button" key={tab} role="tab" id={`tab-${tab}`} aria-selected={workspace === tab}
                         tabIndex={workspace === tab ? 0 : -1}
-                        title={t(`table.${tab}`)} aria-label={tab === 'agreements' && invitations ? `${t('table.agreements')} · ${invitationLabel}` : t(`table.${tab}`)} aria-controls={`workspace-${tab}`} onClick={() => setWorkspace(tab)} onKeyDown={event => {
+                        title={tab === 'agreements' ? agreementTabLabel : t(`table.${tab}`)}
+                        aria-label={tab === 'agreements' ? agreementTabLabel : t(`table.${tab}`)}
+                        data-agreement-attention={tab === 'agreements' ? attention.state : undefined}
+                        aria-controls={`workspace-${tab}`} onClick={() => setWorkspace(tab)} onKeyDown={event => {
                             if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
                                 event.preventDefault();
                                 const next = tabs[(tabs.indexOf(tab) + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : tabs.length - 1)) % tabs.length];
@@ -309,8 +318,14 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                                 const next = event.key === 'Home' ? tabs[0] : tabs[tabs.length - 1];
                                 setWorkspace(next); document.getElementById(`tab-${next}`)?.focus();
                             }
-                        }}><TableIcon kind={tab === 'markets' ? 'commodities' : tab}/><span>{t(`table.${tab}`)}</span>{tab === 'agreements' && invitations > 0 && <small className="agreement-count">{invitations}</small>}{tab === 'advances' && me && <small>{me.advances.length}</small>}</button>)}
+                        }}><TableIcon kind={tab === 'markets' ? 'commodities' : tab}/><span>{t(`table.${tab}`)}</span>
+                        {tab === 'agreements' && attention.state && <small className="agreement-tab-status">
+                            {t(`agreements.tab.${attention.state}${mobile ? '.short' : ''}`)}
+                            {!mobile && attentionCount > 1 && ` (${attentionCount})`}
+                        </small>}
+                        {tab === 'advances' && me && <small>{me.advances.length}</small>}</button>)}
                 </nav>
+                <span className="sr-only" role="status">{attention.state && agreementTabLabel}</span>
                 <div className="map-controls" ref={setMapControlsHost} hidden={workspace !== 'map'}/>
                 {!mobile && workspace === 'map' && <PanelEdgeToggle edge="right" className="map-size-toggle"
                     expanded={expandedMap} label={mapSizeLabel} controls="workspace-map"

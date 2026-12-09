@@ -332,7 +332,7 @@ export function Dashboard(props: DashboardProps) {
 
 function GameDirectory({me, automataVersion, signIn}: DashboardProps) {
     const [hasTurn, setHasTurn] = useState(false);
-    useTurnFavicon(hasTurn);
+    useTurnFavicon(hasTurn ? 'ready' : 'waiting');
     useEffect(() => me && startPolling({intervalMs: 30000, backgroundIntervalMs: 30000,
         paused: () => false, onError: () => {},
         poll: async signal => {

@@ -52,6 +52,8 @@ private fun JsonNode.agreementRequest(bot: Boolean): AgreementRequest {
         when (operation) {
             AgreementOperation.PROPOSE_PAYOUT -> listOf("target", "size")
             AgreementOperation.PROPOSE_ATTACK -> listOf("target", "allies")
+            AgreementOperation.COUNTER -> listOf("offerId", "size")
+            AgreementOperation.ACCEPT,
             AgreementOperation.JOIN,
             AgreementOperation.DECLINE,
             AgreementOperation.WITHDRAW -> listOf("offerId")

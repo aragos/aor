@@ -194,13 +194,13 @@ export interface GameStatisticsPoint {
     players: {player: string; score: number | null; advances: number; cash: number; misery: number | null}[];
 }
 export type PayoutSize = 'LOW' | 'MEDIUM' | 'HIGH';
-export type AgreementResponse = 'JOIN' | 'DECLINE' | 'WITHDRAW';
+export type AgreementResponse = 'JOIN' | 'DECLINE' | 'WITHDRAW' | 'COUNTER' | 'ACCEPT';
 export interface PayoutScale {mediumFrom: number; highFrom: number}
 export interface AgreementOfferView {
     id: string; revision: number; turn: number; windowId: string; proposer: string; kind: 'PAYOUT' | 'ATTACK';
-    target: string; size: PayoutSize | null; scale: PayoutScale | null; allies: number;
-    responses: {player: string; operation: AgreementResponse; revision: number}[];
-    signatories: string[]; agreed: boolean; operations: AgreementResponse[];
+    target: string; size: PayoutSize | null; returnSize: PayoutSize | null; scale: PayoutScale | null; allies: number;
+    responses: {player: string; operation: AgreementResponse; size: PayoutSize | null; revision: number}[];
+    signatories: string[]; agreed: boolean; pendingResponders: string[]; operations: AgreementResponse[];
 }
 export interface AgreementsView {
     windowId: string | null; turn: number | null; remainingPlayers: string[];
@@ -210,7 +210,8 @@ export interface AgreementsView {
 export type AgreementRequest =
     | {operation: 'PROPOSE_PAYOUT'; target: string; size: PayoutSize}
     | {operation: 'PROPOSE_ATTACK'; target: string; allies: number}
-    | {operation: AgreementResponse; offerId: string}
+    | {operation: 'COUNTER'; offerId: string; size: PayoutSize}
+    | {operation: Exclude<AgreementResponse, 'COUNTER'>; offerId: string}
     | {operation: 'PREFERENCE'; alwaysDecline: boolean};
 export interface Snapshot {
     agreements?: AgreementsView; agreementReceipts?: string[];

@@ -1,11 +1,16 @@
 import {useEffect} from 'react';
 import type {Snapshot} from './api';
+import {agreementAttention} from './agreementAttention';
 
-const ready = new URL('./assets/favicon-ready.svg', import.meta.url).href;
-const waiting = new URL('./assets/favicon-waiting.svg', import.meta.url).href;
+const icons = {
+    ready: new URL('./assets/favicon-ready.svg', import.meta.url).href,
+    waiting: new URL('./assets/favicon-waiting.svg', import.meta.url).href,
+    reply: new URL('./assets/favicon-reply.svg', import.meta.url).href,
+};
+type FaviconState = keyof typeof icons;
 
 /** Page metadata updates synchronously, including when background UI rendering is deferred. */
-export function setTurnFavicon(canAct: boolean) {
+export function setTurnFavicon(state: FaviconState) {
     let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (!icon) {
         icon = document.createElement('link');
@@ -13,18 +18,22 @@ export function setTurnFavicon(canAct: boolean) {
         icon.type = 'image/svg+xml';
         document.head.appendChild(icon);
     }
-    const href = canAct ? ready : waiting;
+    const href = icons[state];
     if (icon.href !== href) icon.href = href;
 }
 
-export function hasPlayerAction(snapshot: Snapshot): boolean {
-    return snapshot.viewerId !== null && snapshot.status !== 'CANCELLED' && snapshot.status !== 'ABANDONED' &&
-        snapshot.game.stage !== 'FINISHED' && ((snapshot.prompt?.players.includes(snapshot.viewerId) ?? false) || (snapshot.abandonment?.outstanding.includes(snapshot.viewerId) ?? false));
+export function gameFavicon(snapshot: Snapshot): FaviconState {
+    const viewer = snapshot.viewerId;
+    if (!viewer || snapshot.status === 'CANCELLED' || snapshot.status === 'ABANDONED' ||
+        snapshot.game.stage === 'FINISHED') return 'waiting';
+    if (agreementAttention(snapshot).reply > 0) return 'reply';
+    const action = snapshot.prompt?.players.includes(viewer) || snapshot.abandonment?.outstanding.includes(viewer);
+    return action ? 'ready' : 'waiting';
 }
 
-export function useTurnFavicon(canAct: boolean) {
+export function useTurnFavicon(state: FaviconState) {
     useEffect(() => {
-        setTurnFavicon(canAct);
-        return () => setTurnFavicon(false);
-    }, [canAct]);
+        setTurnFavicon(state);
+        return () => setTurnFavicon('waiting');
+    }, [state]);
 }

@@ -32,8 +32,13 @@ data class BotAgreementSeat(
             }
             return game.bots.keys.mapNotNull { seat ->
                 val view = Agreements.view(game, seat)
-                if (seat !in view.remainingPlayers) return@mapNotNull null
                 val currentOffers = view.offers.filter { it.windowId == view.windowId }
+                if (
+                    seat !in view.remainingPlayers &&
+                        currentOffers.none { it.operations.isNotEmpty() }
+                ) {
+                    return@mapNotNull null
+                }
                 val playing = choices[seat] == "play-cards"
                 val plays =
                     if (playing && currentOffers.any { seat in it.signatories }) {
@@ -43,7 +48,12 @@ data class BotAgreementSeat(
                     seat = seat,
                     table = view.copy(offers = currentOffers),
                     scores = scores,
-                    cards = CardGame.agreementProspects(state, seat),
+                    cards =
+                        if (seat in view.remainingPlayers) {
+                            CardGame.agreementProspects(state, seat)
+                        } else {
+                            emptyList()
+                        },
                     played = plays,
                     playing = playing,
                 )

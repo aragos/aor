@@ -1,9 +1,13 @@
 package dev.aragos.aor
 
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.google.common.truth.Truth.assertThat
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 
@@ -22,15 +26,87 @@ class AgreementStorageTest {
     fun restartingRestoresAReciprocalOfferAndItsPublicReplyWithoutChangingPlay() {
         val before = cardPlayGame()
         val offer = proposal(before)
-        val agreed = Agreements.apply(offer, partner, reply(offer))
-        source.create(agreed)
+        val countered = Agreements.apply(offer, partner, reply(offer))
+        source.create(countered)
 
         val recovered = FileGameStore(directory).read(before.id)
 
-        assertThat(recovered.agreements).isEqualTo(agreed.agreements)
+        assertThat(recovered.agreements).isEqualTo(countered.agreements)
         assertThat(recovered.effectiveEntries()).isEqualTo(before.effectiveEntries())
         assertThat(recovered.state()).isEqualTo(before.state())
         assertThat(recovered.revision).isEqualTo(before.revision)
+    }
+
+    @Test
+    fun anOldSaveWithAJoinedFavorKeepsItsAgreementAndContinuesPlay() {
+        val offered = proposal(cardPlayGame())
+        val countered = Agreements.apply(offered, partner, reply(offered))
+        source.create(countered)
+        val old = json.readTree(source.document(offered.id))
+        val oldAgreements = old.field("agreements")
+        val response =
+            oldAgreements.field("offers").single().field("responses").single() as ObjectNode
+        response.put("operation", "JOIN")
+        response.remove("size")
+        val receipt = oldAgreements.field("receipts").field(partner.value).single() as ObjectNode
+        receipt.put("operation", "JOIN")
+        receipt.remove("size")
+
+        val restored = GameDocuments.read(offered.id, old)
+        val continued = GameDriver(FixedRandom()).submit(restored, proposer, "pass")
+
+        val view = Agreements.view(continued, proposer).offers.single()
+        assertThat(view.agreed).isTrue()
+        assertThat(view.signatories).containsExactly(proposer, partner)
+        assertThat(view.returnSize).isNull()
+        assertThat(view.responses.single().operation).isEqualTo(AgreementOperation.JOIN)
+        assertThat(continued.revision).isGreaterThan(offered.revision)
+    }
+
+    @Test
+    fun racingToAcceptAndDeclineRecordsOnlyOneDecisionOnAReloadedCounteroffer() {
+        val offered = proposal(cardPlayGame())
+        source.create(Agreements.apply(offered, partner, reply(offered)))
+        val store = FileGameStore(directory)
+        val executor = Executors.newFixedThreadPool(2)
+        val start = CountDownLatch(1)
+        try {
+            val attempts =
+                listOf(AgreementOperation.ACCEPT, AgreementOperation.DECLINE).map { operation ->
+                    executor.submit<String> {
+                        start.await()
+                        try {
+                            store.update(offered.id) { game ->
+                                Agreements.apply(
+                                    game,
+                                    proposer,
+                                    AgreementRequest(
+                                        UUID.randomUUID(),
+                                        offered.revision,
+                                        operation,
+                                        offerId = game.agreements.offers.single().id,
+                                    ),
+                                )
+                            }
+                            "committed"
+                        } catch (failure: ServiceFailure) {
+                            failure.code
+                        }
+                    }
+                }
+
+            start.countDown()
+            val results = attempts.map { it.get(10, TimeUnit.SECONDS) }
+
+            assertThat(results).containsExactly("committed", "AGREEMENT_RESPONSE_UNAVAILABLE")
+            val offer = store.read(offered.id).agreements.offers.single()
+            assertThat(offer.responses.map(AgreementResponse::player))
+                .containsExactly(partner, proposer)
+                .inOrder()
+            assertThat(offer.responses.first().size).isEqualTo(PayoutSize.LOW)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test
@@ -109,7 +185,8 @@ class AgreementStorageTest {
         AgreementRequest(
             operationId = UUID.randomUUID(),
             expectedRevision = game.revision,
-            operation = AgreementOperation.JOIN,
+            operation = AgreementOperation.COUNTER,
+            size = PayoutSize.LOW,
             offerId = game.agreements.offers.single().id,
         )
 

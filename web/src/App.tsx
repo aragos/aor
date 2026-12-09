@@ -14,7 +14,7 @@ import {GameTable} from './GameTable';
 import {sendPlayerFeedback} from './feedbackSubmission';
 import type {PurchaseQuote} from './GameTable';
 import {MapSelectionProvider} from './map/MapSelection';
-import {hasPlayerAction, setTurnFavicon} from './favicon';
+import {gameFavicon, setTurnFavicon} from './favicon';
 import {startPolling} from './polling';
 import {AutomatedOpponents} from './AutomatedOpponents';
 import {useBotAutomation} from './ai/useBotAutomation';
@@ -92,7 +92,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
     function clearAuthorizedSnapshot(code: string) {
         etag.current = undefined;
         acceptedSnapshot.current = undefined;
-        setTurnFavicon(false);
+        setTurnFavicon('waiting');
         setSnapshot(null);
         setConnectionError(code);
     }
@@ -107,7 +107,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
         const content = JSON.stringify(next);
         if (content !== acceptedSnapshot.current) activityAt.current = Date.now();
         acceptedSnapshot.current = content;
-        setTurnFavicon(hasPlayerAction(next));
+        setTurnFavicon(gameFavicon(next));
         setSnapshot(next);
     }
 
@@ -131,7 +131,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
     useEffect(() => {
         let active = true;
         let readSequence = 0;
-        setTurnFavicon(false);
+        setTurnFavicon('waiting');
         const stop = startPolling({intervalMs: pollInterval, paused: () => busyRef.current, activityAt: () => activityAt.current,
             poll: async signal => {
                 const current = ++sequence.current;
@@ -149,7 +149,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
                     else setConnectionError(code);
                 }
             }});
-        return () => {active = false; stop(); setTurnFavicon(false);};
+        return () => {active = false; stop(); setTurnFavicon('waiting');};
     }, [path, token, pollInterval]);
 
     async function mutate(endpoint: string, operation: Record<string, unknown>): Promise<Snapshot | null> {

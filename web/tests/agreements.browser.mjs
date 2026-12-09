@@ -13,8 +13,8 @@ async function click(page, selector) {
     await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 }
 
-async function select(page, label, value) {
-    const control = `[...document.querySelectorAll('.agreement-composer label')].find(label =>
+async function select(page, label, value, scope = '.agreement-composer') {
+    const control = `[...document.querySelectorAll(${JSON.stringify(scope + ' label')})].find(label =>
         label.firstChild.textContent.trim() === ${JSON.stringify(label)})?.querySelector('select')`;
     await page.wait(`${control}?.checkVisibility()`, label);
     await page.evaluate(`(() => {const select = ${control};
@@ -36,6 +36,48 @@ async function accessibleButton(page, scope, label) {
     })()`);
     assert(reachable, label + ' is reachable within the scrolled workspace');
     await page.evaluate(`${button}.click()`);
+}
+
+async function submitProposal(page, kind, target) {
+    const before = await page.evaluate("document.querySelectorAll('[data-offer-id]').length");
+    await accessibleButton(page, '.agreement-composer', 'Send offer');
+    await page.wait(`document.querySelectorAll('[data-offer-id]').length === ${before + 1}`, 'public proposal posted');
+    await page.wait(`!${visible('.agreement-composer')}`, 'new offer form folds away after posting');
+    const state = await page.snapshot();
+    const offer = state.agreements.offers.find(offer =>
+        offer.proposer === state.viewerId && offer.kind === kind && offer.target === target);
+    assert(offer, 'The public proposal has the requested recipient or target');
+    return offer.id;
+}
+
+const offerRow = id => `[data-offer-id="${id}"]`;
+const iconHref = "document.querySelector('link[rel=icon]').href";
+
+async function checkAttention(page, state, label) {
+    const tab = exists('#tab-agreements');
+    await page.wait(`${tab}?.getAttribute('aria-label') === ${JSON.stringify('Agreements' + (label ? ' · ' + label : ''))}`,
+        label || 'Agreement tab cleared');
+    const badge = '#tab-agreements .agreement-tab-status';
+    assert.equal(await page.evaluate(`${tab}.getAttribute('data-agreement-attention')`), state);
+    assert.equal(await page.evaluate(visible(badge)), state ? true : undefined);
+    assert.equal(await page.evaluate(`getComputedStyle(${tab}, '::after').content !== 'none'`), Boolean(state),
+        'The status dot appears only while the seat has an open negotiation');
+}
+
+async function tabAppearance(page, selector) {
+    return page.evaluate(`(() => {
+        const style = getComputedStyle(${exists(selector)});
+        return [style.backgroundColor, style.color, style.borderBottom, style.borderLeft];
+    })()`);
+}
+
+async function openMarkedTab(page) {
+    const selected = await tabAppearance(page, '.workspace-tabs [aria-selected=true]');
+    const unselected = await tabAppearance(page, '.workspace-tabs [aria-selected=false]:not(#tab-agreements)');
+    assert.deepEqual(await tabAppearance(page, '#tab-agreements'), unselected, 'A marked tab still looks unselected');
+    await click(page, '#tab-agreements');
+    await page.wait(`${exists('#tab-agreements')}.getAttribute('aria-selected') === 'true'`, 'Agreements tab selected');
+    assert.deepEqual(await tabAppearance(page, '#tab-agreements'), selected, 'A marked tab uses the usual selection styling');
 }
 
 async function playCardsTable() {
@@ -87,6 +129,7 @@ const pages = [];
 try {
     const preference = await visit(offline);
     pages.push(preference);
+    const idleIcon = await preference.evaluate(iconHref);
     await click(preference, '#tool-tab-personal');
     const checkbox = `[...document.querySelectorAll('.personal-options label')]
         .find(label => label.textContent.includes('Always decline agreement offers'))?.querySelector('input')`;
@@ -97,30 +140,104 @@ try {
 
     const actor = await visit(first);
     pages.push(actor);
+    const readyIcon = await actor.evaluate(iconHref);
     const opening = await game.snapshot(first);
     const draft = commodity(opening);
     const handSelector = `[data-hand-card="${draft.reference}"]`;
     await click(actor, handSelector);
     await actor.wait(`${exists(handSelector)}?.getAttribute('aria-pressed') === 'true'`, 'draft selected');
     await click(actor, '#tab-agreements');
+    await click(actor, '.agreement-new-offer');
     await select(actor, 'Recipient', last.id);
     await select(actor, 'Payout size', 'HIGH');
     await actor.viewportScreenshot(join(artifacts, 'agreements-compose-desktop.png'));
-    await accessibleButton(actor, '.agreement-composer', 'Propose agreement');
-    await actor.wait(visible('[data-offer-id]'), 'public payout offer');
-    const payoutId = await actor.evaluate(`document.querySelector('[data-offer-id]').dataset.offerId`);
-    const payoutRow = `[data-offer-id="${payoutId}"]`;
+    const payoutId = await submitProposal(actor, 'PAYOUT', last.id);
+    const payoutRow = offerRow(payoutId);
+    await checkAttention(actor, 'pending', 'Awaiting a reply on 1 offer');
+    assert.equal(await actor.evaluate(iconHref), readyIcon, 'The active sender can keep playing while waiting');
+
+    await click(actor, '.agreement-new-offer');
+    await select(actor, 'Recipient', target.id);
+    await select(actor, 'Payout size', 'LOW');
+    const rejectedId = await submitProposal(actor, 'PAYOUT', target.id);
+    const rejectedRow = offerRow(rejectedId);
+    await click(actor, '.agreement-new-offer');
+    await select(actor, 'Recipient', offline.id);
+    await submitProposal(actor, 'PAYOUT', offline.id);
+    const allOffers = (await game.snapshot(first)).agreements;
+    assert.deepEqual(allOffers.offers.map(offer => offer.target).sort(), [target.id, last.id, offline.id].sort(),
+        'One player can approach every other seat in the same phase');
+    assert.equal(allOffers.payoutTargets.length, 0);
+    assert.deepEqual(allOffers.offers.find(offer => offer.target === offline.id).responses.map(reply => reply.operation),
+        ['DECLINE'], 'The offline player automatically declines the personal payout offer');
+    await checkAttention(actor, 'pending', 'Awaiting replies on 2 offers');
+    await click(actor, '#tab-map');
+    await actor.viewportScreenshot(join(artifacts, 'agreements-waiting-map-desktop.png'));
+
+    const targetPage = await visit(target);
+    pages.push(targetPage);
+    await checkAttention(targetPage, 'reply', '1 offer needs your reply');
+    const replyIcon = await targetPage.evaluate(iconHref);
+    assert.match(await fetch(replyIcon).then(response => response.text()), /#b45309/, 'A reply uses the amber shield');
+    await openMarkedTab(targetPage);
+    await select(targetPage, 'Return payout', 'HIGH', rejectedRow);
+    await accessibleButton(targetPage, rejectedRow, 'Send counteroffer');
+    await targetPage.wait(`${exists(rejectedRow + ' header strong')}?.textContent === 'Counteroffer'`, 'pending counteroffer');
+    await checkAttention(targetPage, 'pending', 'Awaiting a reply on 1 offer');
+    assert.equal(await targetPage.evaluate(iconHref), idleIcon, 'The counteroffer sender returns to idle while waiting');
+    await actor.wait(`document.hidden && ${iconHref} === ${JSON.stringify(replyIcon)}`,
+        'a counteroffer changes the sender’s background favicon');
+    const waiting = (await game.snapshot(offline)).agreements.offers.find(offer => offer.id === rejectedId);
+    assert.equal(waiting.returnSize, 'HIGH', 'An uninvolved seat sees the return offer');
+    assert.equal(waiting.agreed, false, 'The recipient alone cannot agree on both players’ terms');
+    await click(targetPage, '.agreement-new-offer');
+    await select(targetPage, 'Recipient', last.id);
+    const otherTrade = offerRow(await submitProposal(targetPage, 'PAYOUT', last.id));
+
+    await actor.send('Page.bringToFront');
+    await checkAttention(actor, 'reply', '1 offer needs your reply · Awaiting a reply on 1 offer');
+    await click(actor, '#tab-agreements');
+    await accessibleButton(actor, rejectedRow, 'Decline');
+    await actor.wait(`!${exists(rejectedRow + ' button')}`, 'a declined counter has no further responses');
+    const rejected = (await game.snapshot(target)).agreements.offers.find(offer => offer.id === rejectedId);
+    assert.deepEqual(rejected.responses.map(reply => [reply.player, reply.operation]), [
+        [target.id, 'COUNTER'], [first.id, 'DECLINE'],
+    ]);
+    assert.equal(rejected.agreed, false);
+    await checkAttention(actor, 'pending', 'Awaiting a reply on 1 offer');
+    assert.equal(await actor.evaluate(iconHref), readyIcon, 'Answering the counter restores the active turn icon');
+    await close(pages.pop());
 
     const volunteer = await visit(last, true);
     pages.push(volunteer);
-    await click(volunteer, '#tab-agreements');
+    await checkAttention(volunteer, 'reply', '2 offers need your reply');
+    assert.equal(await volunteer.evaluate(`${exists('#tab-agreements small')}.textContent`), 'Reply');
+    await openMarkedTab(volunteer);
     await volunteer.wait(visible(payoutRow), 'public payout shown on phone');
     assert.match(await volunteer.evaluate(`${exists(payoutRow)}.textContent`), /high/i);
+    await select(volunteer, 'Return payout', 'LOW', payoutRow);
+    const trades = await volunteer.evaluate(`[...document.querySelectorAll('.agreement-offer')].slice(0, 2).map(card => {
+        const title = document.getElementById(card.getAttribute('aria-labelledby'));
+        const group = card.querySelector('[role=group]');
+        return {title: title.textContent, labelled: card.contains(title) && group?.getAttribute('aria-labelledby') === title.id,
+            band: group?.querySelector('select')?.value};
+    })`);
+    assert(trades.every(trade => trade.labelled), 'Each set of reply controls is named for its own offer');
+    assert.notEqual(trades[0].title, trades[1].title, 'The two pending trades name different proposers');
+    assert.deepEqual(trades.map(trade => trade.band), ['MEDIUM', 'LOW'], 'Return drafts belong to their individual offers');
+    const buttonTops = await volunteer.evaluate(`[...document.querySelectorAll(${JSON.stringify(payoutRow + ' button')})]
+        .map(button => button.getBoundingClientRect().top)`);
+    assert.equal(buttonTops[0], buttonTops[1], 'The counteroffer and decline buttons stay together on a phone');
+    await volunteer.viewportScreenshot(join(artifacts, 'agreements-two-trades-phone.png'));
+    await accessibleButton(volunteer, otherTrade, 'Decline');
+    await checkAttention(volunteer, 'reply', '1 offer needs your reply');
+    assert.equal(await volunteer.evaluate(`${exists(payoutRow + ' select')}.value`), 'LOW',
+        'Declining one offer leaves the other offer and its drafted return intact');
+    await click(volunteer, '.agreement-new-offer');
     await select(volunteer, 'Proposal', 'ATTACK');
     await select(volunteer, 'Attack target', target.id);
-    await accessibleButton(volunteer, '.agreement-composer', 'Propose agreement');
-    const attackRow = `[data-offer-id]:not(${payoutRow})`;
-    await volunteer.wait(visible(attackRow), 'attack proposal on phone');
+    const attackRow = offerRow(await submitProposal(volunteer, 'ATTACK', target.id));
+    await checkAttention(volunteer, 'reply', '1 offer needs your reply · Awaiting a reply on 1 offer');
     await click(volunteer, attackRow + ' summary');
     await volunteer.wait(`/declined/i.test(${exists(attackRow + ' .agreement-responses')}?.textContent)`,
         'offline seat’s public automatic decline');
@@ -143,18 +260,41 @@ try {
     assert.equal(lastRound.prompt.players[0], last.id);
     const played = await game.send(last, commodity(lastRound).command);
 
-    // The final player's first card leaves their round open. They can still agree at this point.
+    // The last actor still has the rest of their card round. The sponsor has already passed.
     await volunteer.send('Page.bringToFront');
     await volunteer.wait(`document.querySelector('#tool-tab-commands small')?.textContent.endsWith(' ${played.revision}')`,
         'the final player sees the current card-play revision');
     if (!(await volunteer.evaluate(visible(payoutRow)))) await click(volunteer, '#tab-agreements');
-    await accessibleButton(volunteer, payoutRow, 'Agree');
-    await volunteer.wait(`/agreed/i.test(${exists(payoutRow + ' header strong')}?.textContent)`, 'signed payout');
+    assert.equal(await volunteer.evaluate(`${exists(payoutRow + ' select')}.value`), 'LOW',
+        'The phone counteroffer draft survives other public offers, polling and ordinary card play');
+    await select(volunteer, 'Return payout', 'MEDIUM', payoutRow);
+    await accessibleButton(volunteer, payoutRow, 'Send counteroffer');
+    await volunteer.wait(`${exists(payoutRow + ' header strong')}?.textContent === 'Counteroffer'`, 'second counteroffer');
+    await checkAttention(volunteer, 'pending', 'Awaiting a reply on 1 offer');
+    assert.equal(await volunteer.evaluate(iconHref), readyIcon, 'The final player has their normal turn icon while waiting');
+    await actor.send('Page.bringToFront');
+    await click(actor, '#tab-agreements');
+    await actor.wait(`${exists(payoutRow + ' header strong')}?.textContent === 'Counteroffer'`, 'sender reviews both bands');
+    const terms = await actor.evaluate(`${exists(payoutRow)}.innerText`);
+    assert.match(terms, /high/i);
+    assert.match(terms, /medium/i);
+    await actor.evaluate(`${exists(payoutRow)}.scrollIntoView({block:'center'})`);
+    await actor.viewportScreenshot(join(artifacts, 'agreements-review-counter-desktop.png'));
+    await accessibleButton(actor, payoutRow, 'Accept trade');
+    await actor.wait(`${exists(payoutRow + ' header strong')}?.textContent === 'Agreed'`, 'sender accepted both terms');
+    await checkAttention(actor, null, '');
+    assert.equal(await actor.evaluate(iconHref), idleIcon, 'The passed sender returns to idle');
     const signed = (await game.snapshot(last)).agreements;
-    assert(signed.windowId, 'Ordinary Play Cards window remains open for multi-card rounds');
-    assert(signed.offers.every(offer => offer.agreed));
-    assert.deepEqual(signed.offers.find(offer => offer.id === payoutId).signatories, [first.id, last.id]);
-
+    assert(signed.windowId, 'The ordinary Play Cards window remains open throughout the final round');
+    const trade = signed.offers.find(offer => offer.id === payoutId);
+    assert.deepEqual([trade.size, trade.returnSize, trade.agreed], ['HIGH', 'MEDIUM', true]);
+    assert.deepEqual(trade.responses.map(reply => [reply.player, reply.operation]), [
+        [last.id, 'COUNTER'], [first.id, 'ACCEPT'],
+    ]);
+    assert.deepEqual(trade.signatories.slice().sort(), [first.id, last.id].sort());
+    await volunteer.send('Page.bringToFront');
+    await checkAttention(volunteer, null, '');
+    assert.equal(await volunteer.evaluate(iconHref), readyIcon, 'The active player returns to their regular turn favicon');
     await game.send(last, 'pass');
     await volunteer.wait(`${exists('.agreement-history')} && !${exists('.agreement-composer, .agreement-reminders')}
         && !${exists('[data-offer-id] button')}`, 'historical agreements after the phase ends');
@@ -166,7 +306,7 @@ try {
     const publicOffers = offers => offers.map(({operations, ...offer}) => offer);
     assert.deepEqual(publicOffers(after.offers), publicOffers(signed.offers),
         'The attack target sees both full proposals and their responses after phase exit');
-    console.log('Passed public agreements, offline auto-decline, live card draft preservation, final rounds, phone controls and history.');
+    console.log('Passed multi-recipient payout trades, public counteroffers, acceptance and decline, offline auto-decline, live card drafts, final rounds and phone controls.');
 } finally {
     for (const page of pages) await close(page);
 }
