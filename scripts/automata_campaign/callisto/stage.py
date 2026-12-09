@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify, package and stage the qualification runtime on a configured SSH worker."""
 import argparse
+import fcntl
 import gzip
 import hashlib
 import json
@@ -8,8 +9,10 @@ from pathlib import Path
 import shlex
 import subprocess
 import tarfile
+import tempfile
 
 HERE = Path(__file__).resolve().parent
+ARCHIVE_NAME = "qualification-runtime.tar.gz"
 
 
 def ssh_host(value):
@@ -18,12 +21,34 @@ def ssh_host(value):
     return value
 
 
-def digest(path):
+def stream_digest(stream):
     result = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1048576), b""):
-            result.update(chunk)
+    for chunk in iter(lambda: stream.read(1048576), b""):
+        result.update(chunk)
     return result.hexdigest()
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return stream_digest(stream)
+
+
+def write_archive(data, files):
+    # Keep the historical gzip filename so the same frozen files reproduce the same remote ID.
+    with gzip.GzipFile(filename=ARCHIVE_NAME, fileobj=data, mode="wb", compresslevel=1, mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w|") as tar:
+            for source, name in files:
+                info = tarfile.TarInfo(name)
+                info.mode = 0o500 if name in {"run", "slot-java"} else 0o400
+                info.size = source.stat().st_size
+                with source.open("rb") as stream:
+                    tar.addfile(info,stream)
+
+
+def publish_json(temp, out, name, value):
+    path = temp / name
+    path.write_text(json.dumps(value, indent=2) + "\n")
+    path.replace(out / name)
 
 
 def main():
@@ -47,31 +72,40 @@ def main():
             raise ValueError(f"Frozen qualification input differs: {name}")
     files = [(manifest, "manifest.json"), *((root / f, f) for f in sorted(frozen)),
              (HERE / "run", "run"), (HERE / "slot-java", "slot-java")]
-    archive = out / "qualification-runtime.tar.gz"
-    with archive.open("wb") as data, gzip.GzipFile(fileobj=data, mode="wb", compresslevel=1, mtime=0) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w|") as tar:
-            for source, name in files:
-                info = tarfile.TarInfo(name)
-                info.mode = 0o500 if name in {"run", "slot-java"} else 0o400
-                info.size = source.stat().st_size
-                with source.open("rb") as stream:
-                    tar.addfile(info,stream)
-    checks = [digest(path) for path in (manifest,archive,HERE / "run",HERE / "slot-java")]
-    transport = {"manifestSha256": checks[0], "archiveSha256": checks[1], "wrapperSha256": checks[2],
-                 "slotLauncherSha256": checks[3], "bytes": archive.stat().st_size, "frozenFileCount": len(frozen),
-                 "reservedDiskGiB": 20, "maxWorkers": 10, "heapMiBPerWorker": 600, "jdkPath": "/usr/bin/java"}
-    (out / "transport.json").write_text(json.dumps(transport, indent=2)+"\n")
-    if options.stage:
-        command = shlex.join(["python3", "-c", (HERE / "install.py").read_text(), *checks])
-        with archive.open("rb") as stream:
-            result = subprocess.check_output(["ssh","-o","BatchMode=yes","-o","ConnectTimeout=8","--",options.host,command], stdin=stream)
-        receipt = json.loads(result)
-        if receipt["manifestSha256"] != checks[0] or receipt["verifiedFiles"] != len(frozen):
-            raise ValueError("Remote verifier receipt differs from expected frozen manifest")
-        (out / "installed.json").write_text(json.dumps(receipt, indent=2)+"\n")
-        print(receipt["worker"])
-    else:
-        print(json.dumps(transport))
+    with tempfile.TemporaryDirectory(dir=out) as directory:
+        temp = Path(directory)
+        export = temp / ARCHIVE_NAME
+        # An interrupted SSH transfer releases the spool even if the process is killed.
+        with (tempfile.TemporaryFile(dir=out) if options.stage else export.open("w+b")) as archive:
+            write_archive(archive, files)
+            size = archive.tell()
+            archive.seek(0)
+            checks = [digest(manifest), stream_digest(archive), digest(HERE / "run"), digest(HERE / "slot-java")]
+            transport = {
+                "manifestSha256": checks[0], "archiveSha256": checks[1], "wrapperSha256": checks[2],
+                "slotLauncherSha256": checks[3], "bytes": size, "frozenFileCount": len(frozen),
+                "reservedDiskGiB": 20, "maxWorkers": 10, "heapMiBPerWorker": 600, "jdkPath": "/usr/bin/java",
+            }
+            if options.stage:
+                archive.seek(0)
+                command = shlex.join(["python3", "-c", (HERE / "install.py").read_text(), *checks])
+                result = subprocess.check_output(
+                    ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "--", options.host, command],
+                    stdin=archive,
+                )
+                receipt = json.loads(result)
+                if (receipt["manifestSha256"] != checks[0] or receipt["archiveSha256"] != checks[1]
+                        or receipt["verifiedFiles"] != len(frozen)):
+                    raise ValueError("Remote verifier receipt differs from expected frozen manifest")
+
+        with (out / "publication.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if options.stage:
+                publish_json(temp, out, "installed.json", receipt)
+            else:
+                export.replace(out / ARCHIVE_NAME)
+            publish_json(temp, out, "transport.json", transport)
+        print(receipt["worker"] if options.stage else json.dumps(transport))
 
 
 if __name__ == "__main__":

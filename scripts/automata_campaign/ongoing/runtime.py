@@ -1,11 +1,14 @@
 """Bind reproducible research runtimes to the tested production selector for every setup."""
 
+import errno
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -103,6 +106,43 @@ def check_route_games(cli, pack, policies):
     if runner.returncode:
         raise ValueError("Release-bound route smoke did not close cleanly")
     (pack / "route-smoke.json").write_text(json.dumps(records, sort_keys=True, indent=2) + "\n")
+
+
+def share_frozen_inputs(runtimes, pack, files):
+    """Reuse read-only library and asset files from published packs on the same filesystem."""
+    pending = {name for name in files if name.startswith(("lib/", "assets/"))}
+    for name in pending:
+        path = pack / name
+        path.chmod(stat.S_IMODE(path.stat().st_mode) & ~0o222)
+
+    link = pack.parent / "shared-input"
+    for manifest_file in runtimes.glob("*/*/manifest.json"):
+        donor = manifest_file.parent
+        if not re.fullmatch("[0-9a-f]{64}", donor.name):
+            continue
+        for name in tuple(pending):
+            source = donor / name
+            try:
+                attributes = source.lstat()
+            except FileNotFoundError:
+                continue
+            target = pack / name
+            wanted = target.stat()
+            if attributes.st_mode != wanted.st_mode or attributes.st_size != wanted.st_size:
+                continue
+            try:
+                os.link(source, link, follow_symlinks=False)
+            except OSError as error:
+                if error.errno in (errno.EXDEV, errno.EPERM, errno.ENOTSUP, errno.EMLINK, errno.ENOENT):
+                    continue  # The private, verified copy is already in place.
+                raise
+            if link.lstat().st_mode != wanted.st_mode or sha256(link) != files[name]:
+                link.unlink()
+                continue
+            link.replace(target)
+            pending.remove(name)
+        if not pending:
+            break
 
 
 def install(home, repo, release, libs, assets, java_home, parity, attestation):
@@ -219,11 +259,14 @@ def install(home, repo, release, libs, assets, java_home, parity, attestation):
         (pack / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
         identity = sha256(pack / "manifest.json")
         packdir = dest / identity
-        if not packdir.exists():
-            pack.rename(packdir)
-        active = Path(tmp) / "active"
-        active.write_text(identity + "\n")
-        active.replace(dest / "active")
+        with (home / "runtime-publication.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not packdir.exists():
+                share_frozen_inputs(dest.parent, pack, manifest["files"])
+                pack.rename(packdir)
+            active = Path(tmp) / "active"
+            active.write_text(identity + "\n")
+            active.replace(dest / "active")
     return full
 
 
