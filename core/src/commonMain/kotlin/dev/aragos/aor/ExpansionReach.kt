@@ -40,20 +40,34 @@ object ExpansionReach {
         destination: ProvinceId,
     ): List<ExpansionRoute> {
         val profile = context.player(player)
-        if (profile.chaos || destination !in context.provinceIds) return emptyList()
-        val target = context.province(destination)
+        if (profile.chaos) return emptyList()
+        val target = context.configuration.province(destination) ?: return emptyList()
         if (!canEnter(profile, target)) return emptyList()
         val neighbors = context.configuration.landNeighbors[destination].orEmpty()
+        val caravanVias =
+            if (AdvanceId.CARAVAN in profile.advances) {
+                neighbors.filter { via ->
+                    via != destination &&
+                        canEnter(profile, context.province(via)) &&
+                        !opponentFills(context, player, via)
+                }
+            } else emptyList()
         val shipsAvailable = target.coastal && profile.ships.fleet != ShippingFleet.NONE
         val routes = buildList {
             for (base in context.bases(player)) {
                 if (base == destination) add(ExpansionRoute.Local(base))
                 if (base in neighbors) add(ExpansionRoute.Land(base))
-                addAll(caravanRoutes(context, profile, base, destination, neighbors))
+                if (caravanVias.isNotEmpty()) {
+                    val baseNeighbors = context.configuration.landNeighbors[base].orEmpty()
+                    for (via in caravanVias) {
+                        if (via in baseNeighbors) add(ExpansionRoute.Caravan(base, via))
+                    }
+                }
                 if (shipsAvailable) addAll(shippingRoutes(context, profile, base, target))
             }
         }
-        return if (routes.size < 2) routes else routes.distinct().sortedWith(routeOrder)
+        // Bases and intermediate provinces are unique. Galley paths per base differ by sea count.
+        return if (routes.size < 2) routes else routes.sortedWith(routeOrder)
     }
 
     private val routeOrder =
@@ -206,25 +220,6 @@ object ExpansionReach {
         province.access.all { requirement ->
             requirement.isSatisfiedBy(profile.advances)
         }
-
-    private fun caravanRoutes(
-        context: BoardRulesContext,
-        profile: BoardPlayerProfile,
-        base: ProvinceId,
-        destination: ProvinceId,
-        neighbors: Set<ProvinceId>,
-    ): List<ExpansionRoute.Caravan> {
-        if (AdvanceId.CARAVAN !in profile.advances) return emptyList()
-        return context.configuration.landNeighbors[base]
-            .orEmpty()
-            .filter { via ->
-                via != destination &&
-                    via in neighbors &&
-                    canEnter(profile, context.province(via)) &&
-                    !opponentFills(context, profile.player, via)
-            }
-            .map { via -> ExpansionRoute.Caravan(base, via) }
-    }
 
     private fun shippingRoutes(
         context: BoardRulesContext,

@@ -143,13 +143,15 @@ data class GameView(
     val windmillOffer: WindmillOfferView? = null,
     /** Signed bids from up to eight completed prior turns, oldest first; only at token bidding. */
     val pastTokenPurchases: List<Map<PlayerId, Int>> = emptyList(),
+    /** Markets currently dominated by markers gained through expansion this turn. */
+    val recentMarketExpansion: Set<ProvinceId> = emptySet(),
 ) {
     /** Public fields reused by full and decision-only views of the same immutable state. */
     internal class Common(state: GameState) {
         val activity: ActivityView = ActivityView.from(state)
         val board: List<ProvinceView> =
             state.board.pieces.map { (province, pieces) -> ProvinceView.from(province, pieces) }
-        val catalog: PublicCatalog = PublicCatalog.from(state.catalog)
+        val catalog: PublicCatalog = state.catalog.publicCatalog
         val scores: List<ScoreView> = ScoreView.from(state)
         val commodityPayouts: List<CommodityPayoutView> by lazy { CommodityPayoutView.from(state) }
         val unplayedCards: List<CardDefinition> by lazy { CardAvailability.unplayed(state) }
@@ -186,6 +188,14 @@ data class GameView(
                 pastTokenPurchases =
                     if (state.stage == Stage.TOKEN_PURCHASE) state.recentTokenPurchases
                     else emptyList(),
+                recentMarketExpansion =
+                    if (state.stage == Stage.EXPANSION) {
+                        state.flow.markerOrigins
+                            .filterValues {
+                                it == MarkerPlacementOrigin.EXPANSION
+                            }
+                            .keys
+                    } else emptySet(),
                 provisionalTieOrder = state.turnOrderSelection.ties.firstOrNull()?.placed.orEmpty(),
                 board = common.board,
                 catalog = common.catalog,
@@ -545,12 +555,17 @@ data class PublicCatalog(
     /** Counts of newly introduced commodity cards for each configured epoch. */
     val commodityCards: List<CommodityCardCountView> = emptyList(),
 ) {
+    private val provincesById by lazy { provinces.associateBy(ProvinceDefinition::id) }
+
+    /** Looks up an available province in this game's public reference data. */
+    fun province(id: ProvinceId): ProvinceDefinition? = provincesById[id]
+
     companion object {
         fun forPlayers(
             playerCount: Int,
             rules: RuleOptions = RuleOptions(),
             version: CatalogVersion = CatalogVersion.CATALOG_16,
-        ): PublicCatalog = from(CatalogConfiguration(playerCount, rules, version))
+        ): PublicCatalog = rules.catalogFor(playerCount, version).publicCatalog
 
         internal fun from(configuration: CatalogConfiguration): PublicCatalog {
             val playerCount = configuration.playerCount

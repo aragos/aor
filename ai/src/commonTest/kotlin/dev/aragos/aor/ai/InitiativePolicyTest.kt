@@ -4,14 +4,18 @@ import dev.aragos.aor.ContestedExpansionProspectView
 import dev.aragos.aor.ExpansionForecastView
 import dev.aragos.aor.GameHeader
 import dev.aragos.aor.GameState
+import dev.aragos.aor.MarkerView
 import dev.aragos.aor.PeacefulExpansionProspectView
+import dev.aragos.aor.PieceSide
 import dev.aragos.aor.Player
 import dev.aragos.aor.PlayerId
 import dev.aragos.aor.ProvinceId
+import dev.aragos.aor.ProvinceView
 import dev.aragos.aor.Stage
 import dev.aragos.aor.TokenPurchaseOfferView
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class InitiativePolicyTest {
@@ -58,8 +62,74 @@ class InitiativePolicyTest {
     private val config = InitiativePolicyConfig(2, .5, 1.0, false, 0.0)
 
     @Test
+    fun twoLowBidsByTheSameRivalActivateTheResponseAfterThreeReveals() {
+        val regular = players.associateWith { 21 }
+        val low = regular + (players[1] to 20)
+
+        val triggered =
+            PersistentLowBidResponse(tokenMargin = 1, earlyBias = .48)
+                .appliesTo(view.copy(pastTokenPurchases = listOf(low, regular, low)), seat)
+
+        assertTrue(triggered)
+    }
+
+    @Test
+    fun lowBidsByDifferentRivalsDoNotActivateTheResponse() {
+        val regular = players.associateWith { 21 }
+        val rounds = players.drop(1).map { rival -> regular + (rival to 20) }
+
+        val triggered =
+            PersistentLowBidResponse(tokenMargin = 1, earlyBias = .48)
+                .appliesTo(view.copy(pastTokenPurchases = rounds), seat)
+
+        assertFalse(triggered)
+    }
+
+    @Test
     fun usesTheCheapestUsefulUndercut() {
         assertEquals("buy-tokens 20", InitiativePolicy.bid(view, seat, "buy-tokens 21", 7, config))
+    }
+
+    @Test
+    fun aZeroOrderWeightDoesNotPayForAnUndercut() {
+        assertEquals(
+            "buy-tokens 21",
+            InitiativePolicy.bid(view, seat, "buy-tokens 21", 7, config, orderWeight = 0.0),
+        )
+    }
+
+    @Test
+    fun exposedOrdinaryIncomeCanMakeLaterExpansionWorthTheHigherBid() {
+        val exposed =
+            view.copy(
+                board =
+                    listOf(
+                        ProvinceView(ProvinceId("florence"), MarkerView(seat, PieceSide.COLOURED)),
+                        ProvinceView(
+                            ProvinceId("genoa"),
+                            MarkerView(players[1], PieceSide.COLOURED),
+                        ),
+                    ),
+                pastTokenPurchases = List(2) { players.associateWith { 21 } },
+            )
+        val timing =
+            PhaseInitiativePolicy.conservative.copy(
+                allocation = config.copy(tokenPenalty = .1),
+                earlyBias = .25,
+            )
+
+        val ordinary = PhaseInitiativePolicy.bid(exposed, seat, "buy-tokens 21", 7, timing)
+        val protective =
+            PhaseInitiativePolicy.bid(
+                exposed,
+                seat,
+                "buy-tokens 21",
+                7,
+                timing.copy(secureMarkerIncome = 2.0),
+            )
+
+        assertEquals("buy-tokens 20", ordinary)
+        assertEquals("buy-tokens 21", protective)
     }
 
     @Test

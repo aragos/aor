@@ -1,5 +1,7 @@
 package dev.aragos.aor
 
+import kotlinx.collections.immutable.toPersistentList
+
 /**
  * Typed card rejections; transport and command handlers translate these into presentation errors.
  */
@@ -116,8 +118,26 @@ data class CardContext(
                 "The card refers to an unavailable province: $id.",
             )
 
-    val activePlayers: Map<PlayerId, CardPlayerContext>
-        get() = players.filterValues(CardPlayerContext::isActive)
+    val activePlayers: Map<PlayerId, CardPlayerContext> by lazy {
+        players.filterValues(CardPlayerContext::isActive)
+    }
+
+    // Forecasts request every commodity for every owner from the same board snapshot.
+    private val currentMarketsByOwner by lazy {
+        val byOwner = mutableMapOf<PlayerId, MutableMap<Commodity, MutableList<ProvinceId>>>()
+        for ((location, marker) in markers.entries.sortedBy { (location, _) -> location.value }) {
+            val markets = byOwner.getOrPut(marker.owner) { mutableMapOf() }
+            for (commodity in province(location).commodities) {
+                markets.getOrPut(commodity) { mutableListOf() }.add(location)
+            }
+        }
+        byOwner.mapValues { (_, markets) ->
+            markets.mapValues { (_, locations) -> locations.toPersistentList() }
+        }
+    }
+
+    internal fun currentCommodityMarkets(player: PlayerId, commodity: Commodity): List<ProvinceId> =
+        currentMarketsByOwner[player]?.let { markets -> markets[commodity] }.orEmpty()
 }
 
 /** Permanent card obsolescence; temporary Enlightened Ruler protection does not set these flags. */
@@ -746,14 +766,18 @@ object CardRules {
         commodity: Commodity,
         basis: CommodityHoldingBasis = CommodityHoldingBasis.COLOURED_MARKERS,
     ): List<ProvinceId> =
-        context.markers
-            .filter { (province, marker) ->
-                marker.owner == player &&
-                    (marker.coloured || basis == CommodityHoldingBasis.CURRENT_MARKERS) &&
-                    commodity in context.province(province).commodities
-            }
-            .keys
-            .sortedBy(ProvinceId::value)
+        if (basis == CommodityHoldingBasis.CURRENT_MARKERS) {
+            context.currentCommodityMarkets(player, commodity)
+        } else {
+            context.markers
+                .filter { (province, marker) ->
+                    marker.owner == player &&
+                        marker.coloured &&
+                        commodity in context.province(province).commodities
+                }
+                .keys
+                .sortedBy(ProvinceId::value)
+        }
 
     /** Only the first queued adjustment affects this payout; non-owners never gain a box. */
     fun commodityPayoutBox(

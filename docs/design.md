@@ -137,6 +137,42 @@ each human still consents. The host can inspect bot secrets/modify policy; worke
 rendering, not secrets. Replay needs neither policy nor model. [Training](contributing.md#opponent-training)
 is independent of production storage and promotes only compatible, evaluated models.
 
+The loopback preview can load an independently evaluated continuation model through
+`AOR_CONTINUATION_BOT_ASSET`. Supply the absolute path to the exact JSON checked by
+`BroadPreviewPolicy`. The setting applies to new four- and five-player Hard seats outside the
+coordinated pilot setup. Saved seats keep their profile and asset hash, so keep each referenced
+asset available when reopening preview games.
+`AOR_THREE_PLAYER_CONTINUATION_BOT_ASSET` selects the newer three-player model for new games.
+Set `AOR_SIX_PLAYER_BOT_ASSET` to the verified broad model JSON to enable phase-aware token bids
+for new six-player Hard seats.
+The newer playtest responses can be enabled per player count with
+`AOR_PLAYTEST_RESPONSE_<count>_ASSET`. Each setting requires the corresponding verified baseline
+model and binds new seats to that count's response profile. Use `AOR_INDULGENCE_RESPONSE_<count>_ASSET`
+to select the independently evaluated Holy Indulgence response for new Hard seats.
+`AOR_RELIGION_RESPONSE_<count>_ASSET` also enables the verified Patronage and misery-relief tier
+weights for that player count.
+`AOR_INITIATIVE_RESPONSE_4_ASSET` and `AOR_INITIATIVE_RESPONSE_6_ASSET` retain those advance
+weights and increase the priority of earlier turn order in token bids for new Hard seats.
+`AOR_INITIATIVE_RESPONSE_5_ASSET` applies the stronger timing preference after the same active rival
+underbids the other rivals by at least one token in two of the last three revealed rounds.
+`AOR_MARKET_CONTROL_RESPONSE_<count>_ASSET` enables the market-control policies for new local
+Hard seats with three through six players. Use the three-player continuation model for three
+players, the continuation model for four and five, and the broad model for six. Four-player
+admission covers the continuation configurations. Each policy values a completed market's income
+and commodity opportunities. Three-player marker-income weights depend on the opening deal.
+New three-player seats give slightly more weight to moving early. The four-
+and five-player settings select stronger marker-income policies for new seats. The four- and
+six-player settings put less weight on moving early to preserve more tokens for expansion.
+New five-player seats put less weight on moving early when a rival repeatedly underbids.
+Both five-player opening policies consider a narrower range of bid adjustments.
+These settings also load the earlier profiles for saved seats.
+`AOR_EXACT_FOUR_MARKET_CONTROL_ASSET` takes the absolute path to `web/src/ai/jointModel.json`.
+It selects `aor-market-control-exact-four-hard-1` for new four-player Hard seats on the standard
+map with No Crusades, deck modification, immediate Master Art discard, and single-card deals.
+The profile values market marker income in Epochs I and II and uses the evaluated joint actor
+for card and purchase decisions. Set the asset alongside the existing preview settings when
+reopening games that use different stored profiles.
+
 ### Offline policy selection and experiments
 
 Offline [training](../training/src/main/kotlin/dev/aragos/aor/training/) runs as a standalone executable,

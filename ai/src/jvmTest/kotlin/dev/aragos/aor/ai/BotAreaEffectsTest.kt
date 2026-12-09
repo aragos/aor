@@ -90,7 +90,7 @@ class BotAreaEffectsTest {
     }
 
     @Test
-    fun oldModelsRetainTheSameScoresAndChoicesWithoutAreaWeights() {
+    fun oldModelsRetainTheSameScoresWithoutAreaWeights() {
         val observation = BotObservations.from(fixture(), p1)
         val original =
             observation.copy(
@@ -103,10 +103,6 @@ class BotAreaEffectsTest {
         assertThat(observation.candidates.map { BotPolicy.score(it) })
             .containsExactlyElementsIn(original.candidates.map { BotPolicy.score(it) })
             .inOrder()
-        for (difficulty in BotDifficulty.entries) {
-            assertThat(BotPolicy.choose(observation, difficulty, 17))
-                .isEqualTo(BotPolicy.choose(original, difficulty, 17))
-        }
     }
 
     @Test

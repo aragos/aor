@@ -1,5 +1,6 @@
 package dev.aragos.aor.ai
 
+import dev.aragos.aor.EventId
 import kotlin.math.abs
 
 /** The same selected first action and advisory total value used by the live bounded planner. */
@@ -40,8 +41,12 @@ object BotPolicy {
             if (difficulty == BotDifficulty.HARD) {
                 BotLeaderTiming.scores(observation, activeModel, ordinaryScores)
             } else ordinaryScores
+        val eligible =
+            if (observation.decision == "play-cards") {
+                blackDeathCandidates(observation.candidates)
+            } else observation.candidates
         val ranked =
-            observation.candidates.sortedWith(
+            eligible.sortedWith(
                 compareByDescending<BotCandidate> { candidate ->
                         checkNotNull(scores[candidate.command]) {
                             "Every bot candidate requires a cached score."
@@ -69,6 +74,28 @@ object BotPolicy {
                     BotTargetTieBreak.choose(observation, deferred, activeModel, seed, scores)
                 }
             }
+        }
+    }
+
+    /** Keep useful targets in the model's ranking and defer avoidable self-only damage. */
+    internal fun blackDeathCandidates(candidates: List<BotCandidate>): List<BotCandidate> {
+        val blackDeath = "card.${EventId.BLACK_DEATH.cardId}"
+        val targets = candidates.filter { blackDeath in it.features }
+        if (targets.isEmpty()) return candidates
+        val canDefer = candidates.size > targets.size
+        val ownLoss = BotEconomicFeature.AREA_OWN_LOSS.key
+        val rivalLoss = BotEconomicFeature.AREA_OPPONENT_LOSS.key
+        return candidates.filterNot { candidate ->
+            if (blackDeath !in candidate.features || (candidate.features[rivalLoss] ?: 0.0) > 0.0) {
+                return@filterNot false
+            }
+            val own = candidate.features[ownLoss] ?: 0.0
+            canDefer && own < 0.0 ||
+                targets.any { alternative ->
+                    val otherOwn = alternative.features[ownLoss] ?: 0.0
+                    val otherRivals = alternative.features[rivalLoss] ?: 0.0
+                    otherOwn >= own && (otherOwn > own || otherRivals > 0.0)
+                }
         }
     }
 
@@ -145,6 +172,9 @@ object BotPolicy {
         add(lower, node)
     }
 
+    private fun isReserveShortfall(name: String): Boolean =
+        name == "reserveShortfall" || name.endsWith(".reserveShortfall")
+
     private fun plan(
         observation: BotObservation,
         ranked: List<BotCandidate>,
@@ -199,15 +229,22 @@ object BotPolicy {
         val options = eligible.map { candidate ->
             val step = expansion?.steps[candidate.command]
             val intrinsic =
-                candidate.features.entries.sumOf { (name, value) ->
-                    if (
-                        name == "reserveShortfall" ||
-                            name.endsWith(".reserveShortfall") ||
-                            BotModels.reservedFeature(name) ||
-                            (interest != null && name == BotEconomicFeature.FOREGONE_INTEREST.key)
-                    ) {
-                        0.0
-                    } else value * (model.weights[name] ?: 0.0)
+                if (interest == null && candidate.features.keys.none(::isReserveShortfall)) {
+                    // The ranking already scored candidates that have no bundle costs to replace.
+                    checkNotNull(scores[candidate.command]) {
+                        "Every bundled candidate requires a cached score."
+                    }
+                } else {
+                    candidate.features.entries.sumOf { (name, value) ->
+                        if (
+                            isReserveShortfall(name) ||
+                                BotModels.reservedFeature(name) ||
+                                (interest != null &&
+                                    name == BotEconomicFeature.FOREGONE_INTEREST.key)
+                        ) {
+                            0.0
+                        } else value * (model.weights[name] ?: 0.0)
+                    }
                 }
             SearchOption(
                 candidate,

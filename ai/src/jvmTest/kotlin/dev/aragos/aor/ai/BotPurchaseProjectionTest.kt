@@ -9,12 +9,17 @@ import dev.aragos.aor.CatalogConfiguration
 import dev.aragos.aor.GameHeader
 import dev.aragos.aor.GameState
 import dev.aragos.aor.HandCard
+import dev.aragos.aor.MarkerView
 import dev.aragos.aor.MiseryChangeView
+import dev.aragos.aor.MiseryStep
+import dev.aragos.aor.OverseasGroup
+import dev.aragos.aor.PieceSide
 import dev.aragos.aor.Player
 import dev.aragos.aor.PlayerAdvances
 import dev.aragos.aor.PlayerId
 import dev.aragos.aor.PlayerState
 import dev.aragos.aor.ProvinceId
+import dev.aragos.aor.ProvinceView
 import dev.aragos.aor.PurchaseStep
 import dev.aragos.aor.Stage
 import dev.aragos.aor.TextCodec
@@ -34,7 +39,74 @@ class BotPurchaseProjectionTest {
             BotEconomicFeature.ENDGAME_ADVANCE_INCOME_CORRECTION.key,
             BotEconomicFeature.FOREGONE_INTEREST.key,
             BotEconomicFeature.FINAL_ADVANCE_SCORE.key,
+            BotPurchaseFeature.INDULGENCE_SWING.key,
+            BotPurchaseFeature.INDULGENCE_COUNTER.key,
+            BotPurchaseFeature.OVERSEAS_ACCESS.key,
+            BotPurchaseFeature.OVERSEAS_CONTEST.key,
         )
+
+    @Test
+    fun holyIndulgenceCountsAnActiveOwnerAndIgnoresASeatInChaos() {
+        val view = fixture(Stage.PURCHASE, cash = 100).viewForDecision(p1)
+        val players =
+            view.players.map { player ->
+                when (player.id) {
+                    ids[1] -> player.copy(advances = setOf(AdvanceId.HOLY_INDULGENCE))
+                    ids[2] -> player.copy(misery = MiseryStep.CHAOS)
+                    else -> player
+                }
+            }
+
+        val features =
+            BotPurchaseProjection(view.copy(players = players), p1)
+                .publicAdvancePressure(AdvanceId.HOLY_INDULGENCE)
+
+        assertThat(features)
+            .containsExactly(
+                BotPurchaseFeature.INDULGENCE_SWING.key,
+                2.0,
+                BotPurchaseFeature.INDULGENCE_COUNTER.key,
+                2.0,
+            )
+    }
+
+    @Test
+    fun navigationReceivesMoreAccessValueThanOneOfItsPrerequisites() {
+        val view = fixture(Stage.PURCHASE, cash = 100).viewForDecision(p1)
+        val projection = BotPurchaseProjection(view, p1)
+        val key = BotPurchaseFeature.OVERSEAS_ACCESS.key
+
+        val prerequisite = projection.publicAdvancePressure(AdvanceId.THE_HEAVENS)[key]
+        val direct = projection.publicAdvancePressure(AdvanceId.OCEAN_NAVIGATION)[key]
+
+        assertThat(requireNotNull(prerequisite) { "The Heavens should open a navigation path." })
+            .isGreaterThan(0.0)
+        assertThat(direct).isGreaterThan(prerequisite)
+    }
+
+    @Test
+    fun navigationCanContestAnEstablishedRivalsRemainingOverseasMarkets() {
+        val view = fixture(Stage.PURCHASE, cash = 100).viewForDecision(p1)
+        val farEast =
+            requireNotNull(view.catalog) { "The purchase fixture requires a public catalog." }
+                .provinces
+                .first { it.overseas == OverseasGroup.FAR_EAST }
+        val rivals =
+            view.players.map { player ->
+                if (player.id == ids[1]) {
+                    player.copy(advances = setOf(AdvanceId.OCEAN_NAVIGATION))
+                } else {
+                    player
+                }
+            }
+        val market = ProvinceView(farEast.id, MarkerView(ids[1], PieceSide.COLOURED))
+        val contested = view.copy(players = rivals, board = view.board + market)
+
+        val features =
+            BotPurchaseProjection(contested, p1).publicAdvancePressure(AdvanceId.OCEAN_NAVIGATION)
+
+        assertThat(features[BotPurchaseFeature.OVERSEAS_CONTEST.key]).isGreaterThan(0.0)
+    }
 
     @Test
     fun finalMasterArtValuesItsDiscountedPriceToPointsExchange() {

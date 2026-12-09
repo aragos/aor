@@ -43,13 +43,32 @@ fun createConfiguredGameService(environment: Map<String, String> = System.getenv
             }
             path
         }
+    val exactMarketPolicy =
+        botAsset("AOR_EXACT_FOUR_MARKET_CONTROL_ASSET")?.let(ExactFourMarketPreviewPolicy::read)
+    val coordinatedPolicy =
+        botAsset("AOR_COORDINATED_BOT_ASSET")?.let(CoordinatedPreviewPolicy::read)
     return GameService(
         store,
-        serverBotPolicy =
-            botAsset("AOR_COORDINATED_BOT_ASSET")?.let(CoordinatedPreviewPolicy::read),
+        serverBotPolicy = exactMarketPolicy ?: coordinatedPolicy,
         broadBotPolicy = botAsset("AOR_BROAD_BOT_ASSET")?.let(BroadPreviewPolicy::read),
         threePlayerBotPolicy =
             botAsset("AOR_THREE_PLAYER_BOT_ASSET")?.let(BroadPreviewPolicy::readThreePlayer),
+        variantBotPolicies =
+            listOfNotNull(coordinatedPolicy.takeIf { exactMarketPolicy != null }) +
+                PreviewResponse.entries.flatMap { response ->
+                    response.playerCounts.mapNotNull { count ->
+                        botAsset(response.assetSetting(count))?.let {
+                            BroadPreviewPolicy.readPlaytestResponse(it, count, response)
+                        }
+                    }
+                } +
+                listOfNotNull(
+                    botAsset("AOR_THREE_PLAYER_CONTINUATION_BOT_ASSET")
+                        ?.let(BroadPreviewPolicy::readThreePlayerContinuation),
+                    botAsset("AOR_CONTINUATION_BOT_ASSET")
+                        ?.let(BroadPreviewPolicy::readContinuation),
+                    botAsset("AOR_SIX_PLAYER_BOT_ASSET")?.let(BroadPreviewPolicy::readSixPlayer),
+                ),
     )
 }
 

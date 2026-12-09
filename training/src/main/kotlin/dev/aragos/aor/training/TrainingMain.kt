@@ -219,6 +219,10 @@ fun main(arguments: Array<String>) {
         StrategySearchMain.run(arguments.toList())
         return
     }
+    if (arguments.toList().windowed(2).any { it == listOf("--mode", "playtest-response") }) {
+        PlaytestResponseTrial.run(arguments.toList())
+        return
+    }
     if (arguments.toList().windowed(2).any { it == listOf("--mode", "arena") }) {
         StrategyArenaMain.run(arguments.toList())
         return
@@ -241,6 +245,7 @@ fun main(arguments: Array<String>) {
             --rounds N  --batch N  --model PATH  --difficulty EASY|NORMAL|HARD
             --mode pilot --model PATH --benchmark-games N --positions N --samples N --pairs N
             --mode pilot-diagnose --source PATH --output PATH --samples N --seed N
+            --mode playtest-response --source TRIAL_JSON --output PATH --hours HOURS --workers N
             --mode arena --source COMPARISON_JSON --output PATH --hours HOURS --workers N
             --mode expansion-imitation-fit --source IMITATION_JSON --output NEW_PATH
             --mode strategy-search --source SEARCH_JSON --output PATH --hours HOURS --workers N

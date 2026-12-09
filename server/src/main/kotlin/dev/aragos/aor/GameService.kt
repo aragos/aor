@@ -79,13 +79,24 @@ class GameService(
     internal val serverBotPolicy: ServerBotPolicy? = null,
     private val broadBotPolicy: ServerBotPolicy? = null,
     private val threePlayerBotPolicy: ServerBotPolicy? = null,
+    private val variantBotPolicies: List<ServerBotPolicy> = emptyList(),
 ) {
     private val credentialsRandom = SecureRandom()
     private val serverPolicies =
-        listOfNotNull(serverBotPolicy, threePlayerBotPolicy, broadBotPolicy)
+        listOfNotNull(serverBotPolicy) +
+            variantBotPolicies +
+            listOfNotNull(threePlayerBotPolicy, broadBotPolicy)
 
     internal fun forAccounts(accounts: AccountStore): GameService =
-        GameService(store, driver, accounts, serverBotPolicy, broadBotPolicy, threePlayerBotPolicy)
+        GameService(
+            store,
+            driver,
+            accounts,
+            serverBotPolicy,
+            broadBotPolicy,
+            threePlayerBotPolicy,
+            variantBotPolicies,
+        )
 
     internal fun serverPolicy(profile: ServerBotProfile): ServerBotPolicy? =
         serverPolicies.firstOrNull {

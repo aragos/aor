@@ -182,9 +182,23 @@ internal object ExpansionProjection {
                     required,
                 )
             } else null
-        val after =
+        val incomeAfter =
             (plan as? PlacementPlan.Peaceful)?.let { peaceful ->
-                BoardPlacementRules.applyPeaceful(context, peaceful).board
+                val completesMarket =
+                    BoardPlacementRules.completesMarker(
+                        province,
+                        holdings,
+                        player,
+                        resultingTokens = existing + peaceful.addedTokens,
+                    )
+                if (completesMarket) {
+                    IncomeView.from(
+                            state,
+                            viewer,
+                            markerCount = context.board.markerCount(player) + 1,
+                        )
+                        ?.ordinary
+                } else incomeBefore
             }
         return ExpansionOfferView(
             province.id,
@@ -198,7 +212,7 @@ internal object ExpansionProjection {
             partial.toPersistentList(),
             shipping,
             incomeBefore,
-            after?.let { board -> IncomeView.from(state, viewer, board)?.ordinary },
+            incomeAfter,
             routes.isNotEmpty(),
             province.access
                 .filterNot { requirement -> requirement.isSatisfiedBy(viewer.advances.owned) }

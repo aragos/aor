@@ -86,6 +86,26 @@ class TrainingTest {
     }
 
     @Test
+    fun skippingCoveragePreservesSeededResults() {
+        val configuration = TrainingMatrix.stratified.first()
+        val competitors = List(3) { Competitor(BotModels.default) }
+        val seed = 19790531
+        val recorded = Simulation().play(configuration, seed, competitors)
+
+        val withoutCoverage =
+            Simulation(recordCoverage = false)
+                .play(configuration, seed, competitors, verifyReplay = true)
+
+        assertThat(withoutCoverage)
+            .isEqualTo(
+                recorded.copy(
+                    coverage = GameCoverage.EMPTY,
+                    elapsedMillis = withoutCoverage.elapsedMillis,
+                )
+            )
+    }
+
+    @Test
     fun reportedSixPlayerTrainingSeedCompletesAndReplays() {
         val configuration =
             TrainingConfiguration(

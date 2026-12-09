@@ -2,10 +2,13 @@ package dev.aragos.aor.training
 
 import dev.aragos.aor.DieRoll
 import dev.aragos.aor.Entry
+import dev.aragos.aor.ExpansionBonusProjection
+import dev.aragos.aor.ExpansionBonusView
 import dev.aragos.aor.FinalAdvanceGuard
 import dev.aragos.aor.GameHeader
 import dev.aragos.aor.GameOutcome
 import dev.aragos.aor.GameState
+import dev.aragos.aor.GameTransition
 import dev.aragos.aor.GameView
 import dev.aragos.aor.HandCard
 import dev.aragos.aor.Player
@@ -51,6 +54,8 @@ constructor(
     val batchStartNumber: Int = number,
     /** Explicit actor-only quote capability; absent from every ordinary controller input. */
     val tokenQuote: TokenNeighborQuote? = null,
+    /** Public bonus eligibility for controllers registered to compare Expansion awards. */
+    val expansionBonus: ExpansionBonusView? = null,
 )
 
 /** Explicit experiment-only policy extension; null retains the ordinary baseline command. */
@@ -58,7 +63,12 @@ fun interface SimulationController {
     /** Avoid projecting a full owner view for decisions this controller leaves to the baseline. */
     fun controls(decision: String): Boolean = true
 
+    /** A controller that reads only live decision fields can reuse the observation's owner view. */
+    fun usesDecisionViewOnly(): Boolean = false
+
     fun tokenNeighborMixture(): LocalTokenNeighborMixture? = null
+
+    fun usesExpansionBonus(): Boolean = false
 
     /** Observation-only receipt, delivered after authority admission and never used to select. */
     fun acceptedTokenQuote(admission: SimulationTokenQuoteAdmission) = Unit
@@ -120,7 +130,57 @@ data class GameCoverage(
     val capitals: Set<String>,
     val epochs: Set<Int>,
     val features: Set<String>,
-)
+) {
+    companion object {
+        internal val EMPTY =
+            GameCoverage(emptyMap(), emptyMap(), emptySet(), emptySet(), emptySet(), emptySet())
+    }
+}
+
+private class GameCoverageRecorder {
+    private val decisions = mutableMapOf<String, Int>()
+    private val families = mutableMapOf<String, Int>()
+    private val cards = mutableSetOf<String>()
+    private val capitals = mutableSetOf<String>()
+    private val epochs = mutableSetOf<Int>()
+    private val features = mutableSetOf<String>()
+
+    fun observe(
+        state: GameState,
+        actor: PlayerId,
+        observation: BotObservation,
+        choice: BotCandidate,
+    ) {
+        observation.candidates.flatMapTo(features) { it.features.keys }
+        decisions[observation.decision] = (decisions[observation.decision] ?: 0) + 1
+        families[choice.family] = (families[choice.family] ?: 0) + 1
+        if (choice.command.startsWith("play ")) {
+            val reference = choice.command.split(' ').getOrNull(1)
+            state
+                .playerState(actor)
+                .hand
+                .firstOrNull { it.reference == reference }
+                ?.let {
+                    cards.add(it.definition.id)
+                }
+        }
+    }
+
+    fun observeBoard(state: GameState) {
+        state.players.values.mapNotNullTo(capitals) { it.capital }
+        epochs.add(state.currentEpoch.number)
+    }
+
+    fun snapshot(): GameCoverage =
+        GameCoverage(
+            decisions = decisions.toSortedMap(),
+            families = families.toSortedMap(),
+            playedCards = cards.toSortedSet(),
+            capitals = capitals.toSortedSet(),
+            epochs = epochs.toSortedSet(),
+            features = features.toSortedSet(),
+        )
+}
 
 data class SimulatedGame(
     val configuration: String,
@@ -153,9 +213,14 @@ data class SimulatedGame(
 
 /**
  * In-memory authority for offline experiments. It uses the production rules and records sampled
- * outcomes through ordinary engine entries. No policy receives this authority's state or RNG.
+ * outcomes through ordinary engine entries. No policy receives this authority's state or RNG. When
+ * [recordCoverage] is disabled, the returned coverage is empty. Replay and explicit observers still
+ * record the same actions.
  */
-class Simulation(private val maxDecisions: Int = 12000) {
+class Simulation(
+    private val maxDecisions: Int = 12000,
+    private val recordCoverage: Boolean = true,
+) {
     fun play(
         configuration: TrainingConfiguration,
         seed: Int,
@@ -166,6 +231,10 @@ class Simulation(private val maxDecisions: Int = 12000) {
         controllers: Map<Int, SimulationController> = emptyMap(),
         stateObserver: SimulationStateObserver? = null,
         finalAdvanceGuards: Map<Int, FinalAdvanceGuard> = emptyMap(),
+        /**
+         * Offline accounting receives applied entries. It cannot select commands or change state.
+         */
+        observeTransition: ((GameState, Entry, GameTransition) -> Unit)? = null,
     ): SimulatedGame {
         require(competitors.size == configuration.playerCount) {
             "Every simulated seat requires one competitor."
@@ -200,13 +269,8 @@ class Simulation(private val maxDecisions: Int = 12000) {
         val start = TextCodec.parseAction("start", state, actor = players.first().id)
         entries?.add(start)
         state = state.step(start)
-        state = resolve(state, random, entries)
-        val decisions = mutableMapOf<String, Int>()
-        val families = mutableMapOf<String, Int>()
-        val cards = mutableSetOf<String>()
-        val capitals = mutableSetOf<String>()
-        val epochs = mutableSetOf<Int>()
-        val features = mutableSetOf<String>()
+        state = resolve(state, random, entries, observeTransition)
+        val coverage = if (recordCoverage) GameCoverageRecorder() else null
         var step = 0
         while (state.stage != Stage.FINISHED) {
             checkDeadline(deadlineNanos)
@@ -218,10 +282,10 @@ class Simulation(private val maxDecisions: Int = 12000) {
                 checkNotNull(state.prompts().singleOrNull()) {
                     "A running game requires one decision: ${configuration.id}/$seed."
                 }
-            val actors =
+            val (actors, decision) =
                 when (prompt) {
-                    is Prompt.SinglePlayer -> listOf(prompt.player)
-                    is Prompt.MultiPlayer -> prompt.players
+                    is Prompt.SinglePlayer -> listOf(prompt.player) to prompt.choice
+                    is Prompt.MultiPlayer -> prompt.players to prompt.choice
                     is Prompt.System ->
                         error("Training authority must resolve system requests first.")
                 }
@@ -229,11 +293,20 @@ class Simulation(private val maxDecisions: Int = 12000) {
             val actions = actors.mapIndexed { actorIndex, actor ->
                 val seat = players.indexOfFirst { it.id == actor }
                 val competitor = competitors[seat]
-                val observation = BotObservations.from(state, actor)
-                observation.candidates.flatMapTo(features) { it.features.keys }
+                val decisionView = state.viewForDecision(actor)
+                val observation =
+                    BotObservations.from(
+                        decisionView,
+                        state.legalChoices(actor),
+                        actor,
+                        decision,
+                        rulesVersion = state.header.rulesVersion,
+                    )
                 val policySeed = simulationPolicySeed(seed, step, seat)
                 val controller = controlled[seat]?.takeIf { it.controls(observation.decision) }
-                val view = if (controller != null) state.viewForPlayer(actor) else null
+                val view = controller?.let {
+                    if (it.usesDecisionViewOnly()) decisionView else state.viewForPlayer(actor)
+                }
                 val tokenQuotes =
                     SimulationTokenQuotes.create(
                         state,
@@ -255,6 +328,13 @@ class Simulation(private val maxDecisions: Int = 12000) {
                             observation = observation,
                             batchStartNumber = step,
                             tokenQuote = tokenQuotes?.capability,
+                            expansionBonus =
+                                if (
+                                    observation.decision == "expand" &&
+                                        controller.usesExpansionBonus()
+                                ) {
+                                    ExpansionBonusProjection.from(state)
+                                } else null,
                         )
                     )
                 val accepted =
@@ -301,15 +381,14 @@ class Simulation(private val maxDecisions: Int = 12000) {
                         number = step + actorIndex,
                         snapshotEntryCount = snapshotEntryCount,
                         commandEntryIndex = snapshotEntryCount + actorIndex,
-                        view = accepted?.acceptedView ?: state.viewForDecision(actor),
+                        view = accepted?.acceptedView ?: decisionView,
                         observation = acceptedObservation,
                         chosen = candidate,
                         model = competitor.model,
                     )
                 }
                 if (accepted != null) controller?.acceptedTokenQuote(accepted)
-                decisions[observation.decision] = (decisions[observation.decision] ?: 0) + 1
-                families[candidate.family] = (families[candidate.family] ?: 0) + 1
+                coverage?.observe(state, actor, observation, candidate)
                 val action = TextCodec.parseAction(candidate.command, state, actor = actor)
                 if (stateObserver?.seat == seat) {
                     stateObserver.chosen(
@@ -319,20 +398,12 @@ class Simulation(private val maxDecisions: Int = 12000) {
                         candidate.command,
                     )
                 }
-                if (candidate.command.startsWith("play ")) {
-                    val reference = candidate.command.split(' ').getOrNull(1)
-                    state
-                        .playerState(actor)
-                        .hand
-                        .firstOrNull { it.reference == reference }
-                        ?.let { cards.add(it.definition.id) }
-                }
                 action
             }
             for (action in actions) {
                 try {
                     entries?.add(action)
-                    state = state.step(action)
+                    state = step(state, action, observeTransition)
                 } catch (failure: Exception) {
                     throw IllegalStateException(
                         "Rejected ${action.toText()} in ${configuration.id}/$seed at " +
@@ -342,9 +413,8 @@ class Simulation(private val maxDecisions: Int = 12000) {
                 }
                 step++
             }
-            state = resolve(state, random, entries)
-            state.players.values.mapNotNullTo(capitals) { it.capital }
-            epochs.add(state.currentEpoch.number)
+            state = resolve(state, random, entries, observeTransition)
+            coverage?.observeBoard(state)
         }
         if (entries != null) {
             val canonical = entries.map(Entry::toText)
@@ -361,15 +431,7 @@ class Simulation(private val maxDecisions: Int = 12000) {
             seed = seed,
             steps = step,
             scores = state.publicView().scores,
-            coverage =
-                GameCoverage(
-                    decisions = decisions.toSortedMap(),
-                    families = families.toSortedMap(),
-                    playedCards = cards.toSortedSet(),
-                    capitals = capitals.toSortedSet(),
-                    epochs = epochs.toSortedSet(),
-                    features = features.toSortedSet(),
-                ),
+            coverage = coverage?.snapshot() ?: GameCoverage.EMPTY,
             elapsedMillis = (System.nanoTime() - started) / 1_000_000,
         )
     }
@@ -384,6 +446,7 @@ class Simulation(private val maxDecisions: Int = 12000) {
         initial: GameState,
         random: Random,
         entries: MutableList<Entry>?,
+        observer: ((GameState, Entry, GameTransition) -> Unit)?,
     ): GameState {
         var state = initial
         repeat(10000) {
@@ -410,8 +473,19 @@ class Simulation(private val maxDecisions: Int = 12000) {
                         )
                 }
             entries?.add(outcome)
-            state = state.step(outcome)
+            state = step(state, outcome, observer)
         }
         error("A training authority sequence must reach a player decision.")
+    }
+
+    private fun step(
+        before: GameState,
+        entry: Entry,
+        observer: ((GameState, Entry, GameTransition) -> Unit)?,
+    ): GameState {
+        if (observer == null) return before.step(entry)
+        val result = before.transition(entry)
+        observer(before, entry, result)
+        return result.state
     }
 }

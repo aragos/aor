@@ -19,7 +19,18 @@ data class CatalogConfiguration(
 
     val provinces: List<ProvinceDefinition> by lazy { map.availableFor(playerCount) }
 
-    val provinceIds: Set<ProvinceId> by lazy { provinces.map(ProvinceDefinition::id).toSet() }
+    private val provincesById: Map<ProvinceId, ProvinceDefinition> by lazy {
+        provinces.associateBy(ProvinceDefinition::id)
+    }
+
+    val provinceIds: Set<ProvinceId>
+        get() = provincesById.keys
+
+    /** Returns a province present at this starting player count. */
+    internal fun province(id: ProvinceId): ProvinceDefinition? = provincesById[id]
+
+    /** Public reference data depends only on this configuration. */
+    internal val publicCatalog: PublicCatalog by lazy { PublicCatalog.from(this) }
 
     val capitals: List<String> by lazy {
         map.capitalOrder.take(playerCount).map { capital ->

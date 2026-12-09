@@ -4,7 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import dev.aragos.aor.AdvanceAcquisition
 import dev.aragos.aor.AdvanceId
 import dev.aragos.aor.BoardState
+import dev.aragos.aor.CardChoiceKind
+import dev.aragos.aor.CardChoiceView
 import dev.aragos.aor.CardData
+import dev.aragos.aor.CashChangeView
 import dev.aragos.aor.Commodity
 import dev.aragos.aor.CommodityAdjustment
 import dev.aragos.aor.CommodityCardCountView
@@ -19,6 +22,7 @@ import dev.aragos.aor.PlayerAdvances
 import dev.aragos.aor.PlayerId
 import dev.aragos.aor.PlayerState
 import dev.aragos.aor.ProvinceId
+import dev.aragos.aor.ScoreView
 import dev.aragos.aor.Stage
 import dev.aragos.aor.TurnFlow
 import dev.aragos.aor.TurnOrderSelection
@@ -28,6 +32,33 @@ class BotEconomicProjectionTest {
     private val p1 = PlayerId("p1")
     private val p2 = PlayerId("p2")
     private val ids = listOf(p1, p2, PlayerId("p3"))
+
+    @Test
+    fun commodityPayoutCountsTheAmountByWhichAnotherRivalWouldTakeTheLead() {
+        val rival = ids[2]
+        val view =
+            fixture("wool-2")
+                .viewForDecision(p1)
+                .copy(
+                    currentEpoch = 3,
+                    scores =
+                        listOf(
+                            ScoreView(p2, 100, 20, 0, 120, false),
+                            ScoreView(rival, 80, 20, 0, 100, false),
+                        ),
+                )
+        val choice =
+            CardChoiceView(
+                kind = CardChoiceKind.COMMODITY,
+                value = "wool",
+                command = "play held-1 commodity wool",
+                cashChanges = listOf(CashChangeView(rival, 20, 70)),
+            )
+
+        val gain = BotEconomicProjection(view, p1).leadingRivalPayout(choice)
+
+        assertThat(gain).isEqualTo(30.0)
+    }
 
     @Test
     fun firstMarketHeldValueIncludesIndustryAndShortage() {
@@ -93,6 +124,54 @@ class BotEconomicProjectionTest {
 
         assertThat(features[BotEconomicFeature.HELD_COMMODITY.key]).isEqualTo(4.0)
         assertThat(features[BotEconomicFeature.PUBLIC_COMMODITY.key]).isEqualTo(2.0)
+    }
+
+    @Test
+    fun markerIncomeReflectsTheStartingPlayerCount() {
+        val view = fixture().viewForDecision(p1)
+        val province = ProvinceId("smyrna")
+        val features = BotEconomicProjection(view, p1).expansion(province, offer("smyrna", 2), 2)
+
+        assertThat(features[BotEconomicFeature.MARKET_MARKER_INCOME.key]).isEqualTo(3.0)
+    }
+
+    @Test
+    fun contestedMarkerIncomeReflectsTheChanceOfWinning() {
+        val view = fixture().viewForDecision(p1)
+        val province = ProvinceId("smyrna")
+        val contested = offer("smyrna", 2).copy(uncertain = true, competitionWinProbability = .25)
+        val features = BotEconomicProjection(view, p1).expansion(province, contested, 2)
+
+        val incomeFeatures =
+            setOf(
+                BotEconomicFeature.MARKET_MARKER_INCOME.key,
+                BotEconomicFeature.CONTESTED_MARKER_INCOME.key,
+            )
+        assertThat(features.filterKeys { it in incomeFeatures })
+            .containsExactly(
+                BotEconomicFeature.MARKET_MARKER_INCOME.key,
+                .75,
+                BotEconomicFeature.CONTESTED_MARKER_INCOME.key,
+                .75,
+            )
+    }
+
+    @Test
+    fun peacefulMarketHasNoContestedMarkerIncome() {
+        val view = fixture().viewForDecision(p1)
+        val province = ProvinceId("smyrna")
+        val features = BotEconomicProjection(view, p1).expansion(province, offer("smyrna", 2), 2)
+
+        assertThat(features).doesNotContainKey(BotEconomicFeature.CONTESTED_MARKER_INCOME.key)
+    }
+
+    @Test
+    fun partialPlacementDoesNotReceiveMarkerIncome() {
+        val view = fixture().viewForDecision(p1)
+        val province = ProvinceId("smyrna")
+        val features = BotEconomicProjection(view, p1).expansion(province, offer("smyrna", 2), 1)
+
+        assertThat(features[BotEconomicFeature.MARKET_MARKER_INCOME.key]).isNull()
     }
 
     @Test

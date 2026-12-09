@@ -26,7 +26,9 @@ internal class ShippingGraph(private val map: BoardMapDefinition, playerCount: I
         level: Int,
     ): List<ExpansionRoute.Shipping> {
         val destinations = galleyPaths[permissions].value[base]?.value ?: return emptyList()
-        return destinations[destination].orEmpty().filter { route -> route.path.size - 1 <= level }
+        val routes = destinations[destination] ?: return emptyList()
+        return if (level >= MAX_GALLEY_RANGE) routes
+        else routes.filter { route -> route.path.size - 1 <= level }
     }
 
     private fun galleyPathsFrom(

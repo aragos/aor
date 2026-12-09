@@ -17,11 +17,16 @@ import dev.aragos.aor.MiseryChangeView
 import dev.aragos.aor.PlayerEconomy
 import dev.aragos.aor.PlayerId
 import dev.aragos.aor.Prompt
-import dev.aragos.aor.ProvinceDefinition
 import dev.aragos.aor.ProvinceId
 import dev.aragos.aor.RULES_VERSION
 import dev.aragos.aor.TokenPurchaseOfferView
 import kotlin.math.abs
+
+/** Expansion signals for commodities where an earlier seat just established a market. */
+enum class CommodityChaseFeature(val key: String) {
+    PEACEFUL("planning.peacefulCommodityChase"),
+    CONTESTED("planning.contestedCommodityChase"),
+}
 
 /**
  * The authority adapter consults only an ordinary seat projection and its choices. It never reads
@@ -111,7 +116,6 @@ private class ObservationProjection(
     private val self = view.players.single { it.id == seat }
     private val catalog =
         requireNotNull(view.catalog) { "Bot observations require a public catalog." }
-    private val provinces = catalog.provinces.associateBy(ProvinceDefinition::id)
     private val endgame =
         if (view.endingTriggered) 1.0
         else if (view.currentEpoch == 3) (1.0 - view.deckRemaining / 18.0).coerceIn(0.0, 1.0)
@@ -119,6 +123,14 @@ private class ObservationProjection(
     private val stabilization = (view.stabilizationCost ?: 0L).toDouble()
     private val economic by lazy(LazyThreadSafetyMode.NONE) { BotEconomicProjection(view, seat) }
     private val purchases by lazy(LazyThreadSafetyMode.NONE) { BotPurchaseProjection(view, seat) }
+    private val rivalExpansionCommodities by
+        lazy(LazyThreadSafetyMode.NONE) {
+            view.board
+                .asSequence()
+                .filter { it.id in view.recentMarketExpansion && it.marker?.owner != seat }
+                .flatMap { catalog.province(it.id)?.commodities.orEmpty().asSequence() }
+                .toSet()
+        }
     private val tokenValue by
         lazy(LazyThreadSafetyMode.NONE) {
             BotTokenValueProjection(view, seat, endgame)
@@ -134,6 +146,8 @@ private class ObservationProjection(
                 "deckModified".takeIf { view.rules.deckModification },
                 "immediateArt".takeIf { view.rules.immediateMasterArtDiscard },
             )
+
+    private val contextualFeaturesPerKey = 1 + conditions.size + if (endgame != 0.0) 1 else 0
 
     fun build(): BotObservation {
         val commands =
@@ -240,7 +254,7 @@ private class ObservationProjection(
                 val ordered = surrender.eligibleProvinces.sortedBy(::provinceValue)
                 boundedSubsets(ordered, surrender.requiredCount)
                     .filter { selected ->
-                        selected.count { provinces[it]?.overseas != null } <=
+                        selected.count { catalog.province(it)?.overseas != null } <=
                             surrender.overseasCapacity
                     }
                     .map { CardCommand.CedeWar(it.toSet()).toText() }
@@ -318,7 +332,7 @@ private class ObservationProjection(
                 features.putAll(tokenValue.features(quote))
             }
             "choose-capital" -> {
-                val province = provinces[ProvinceId(parts[1])]
+                val province = catalog.province(ProvinceId(parts[1]))
                 add("capital.${parts[1]}", 1.0)
                 add("commodity", province?.commodities?.sumOf { commodityMarginal(it) } ?: 0.0)
                 val connections =
@@ -329,12 +343,10 @@ private class ObservationProjection(
                 val neighbours = landNeighbours(ProvinceId(parts[1]))
                 val nearby = (neighbours + neighbours.flatMap(::landNeighbours)).toSet()
                 val available =
-                    nearby
-                        .mapNotNull { provinces[it] }
-                        .filter { candidate ->
-                            view.players.none { it.capital == candidate.id.value } &&
-                                candidate.access.all { it.isSatisfiedBy(self.advances) }
-                        }
+                    nearby.mapNotNull(catalog::province).filter { candidate ->
+                        view.players.none { it.capital == candidate.id.value } &&
+                            candidate.access.all { it.isSatisfiedBy(self.advances) }
+                    }
                 add(
                     SecondCapitalGeography.FEATURE,
                     available.sumOf { candidate ->
@@ -411,6 +423,8 @@ private class ObservationProjection(
                 purchases.advanceIncome(advance, cashCost, endgame).forEach { (name, value) ->
                     add(name, value)
                 }
+                features.putAll(purchases.publicAdvancePressure(advance))
+                features.putAll(purchases.advanceAbilities(advance))
                 add(
                     "military",
                     when (advance) {
@@ -460,9 +474,7 @@ private class ObservationProjection(
                 val province = ProvinceId(parts.last())
                 group = "province.$province"
                 val offer =
-                    requireNotNull(
-                        view.expansionOffers.firstOrNull { it.destination == province }
-                    ) {
+                    requireNotNull(economic.expansionOffer(province)) {
                         "An expansion candidate requires its owner-visible offer."
                     }
                 tokenCost =
@@ -509,6 +521,10 @@ private class ObservationProjection(
                 add("cash", stabilizationReduction())
                 if (choice != null) {
                     economic.area(choice).forEach { (name, value) -> add(name, value) }
+                    add(
+                        BotEconomicFeature.LEADING_RIVAL_PAYOUT.key,
+                        economic.leadingRivalPayout(choice),
+                    )
                     addMisery(features, choice.miseryChanges)
                     if (card.definition.kind != CardKind.LEADER) {
                         choice.cashChanges.forEach { change ->
@@ -651,14 +667,15 @@ private class ObservationProjection(
     }
 
     /** Candidate values and the per-dollar reserve basis share identical context expansion. */
-    private fun contextualFeatures(base: Map<String, Double>): Map<String, Double> = buildMap {
-        putAll(base)
-        for ((feature, value) in base) {
-            if (feature.startsWith("capitalHand.") || feature.startsWith("planning.")) continue
-            if (endgame != 0.0) put("endgame.$feature", value * endgame)
-            for (condition in conditions) put("$condition.$feature", value)
+    private fun contextualFeatures(base: Map<String, Double>): Map<String, Double> =
+        buildMap(capacity = base.size * contextualFeaturesPerKey) {
+            putAll(base)
+            for ((feature, value) in base) {
+                if (feature.startsWith("capitalHand.") || feature.startsWith("planning.")) continue
+                if (endgame != 0.0) put("endgame.$feature", value * endgame)
+                for (condition in conditions) put("$condition.$feature", value)
+            }
         }
-    }
 
     private fun expansionFeatures(
         features: MutableMap<String, Double>,
@@ -667,7 +684,7 @@ private class ObservationProjection(
         tokens: Int,
     ) {
         val definition =
-            requireNotNull(provinces[province]) { "Expansion requires a known province." }
+            requireNotNull(catalog.province(province)) { "Expansion requires a known province." }
         val complete = tokens >= offer.requiredTokens
         val chance = if (offer.uncertain) offer.competitionWinProbability ?: 0.5 else 1.0
         val fraction =
@@ -677,6 +694,15 @@ private class ObservationProjection(
         features["reach"] = if (definition.isSatellite) 1.5 * chance else fraction * chance
         features["commodity"] =
             definition.commodities.sumOf(::commodityMarginal) * fraction * chance * 0.25
+        if (complete && offer.establishesMarker) {
+            val shared = definition.commodities.count { it in rivalExpansionCommodities }
+            if (shared > 0) {
+                val kind =
+                    if (offer.uncertain) CommodityChaseFeature.CONTESTED
+                    else CommodityChaseFeature.PEACEFUL
+                features[kind.key] = shared * chance
+            }
+        }
         features["income"] =
             when {
                 !complete || definition.isSatellite -> 0.0
@@ -698,7 +724,7 @@ private class ObservationProjection(
     }
 
     private fun provinceValue(province: ProvinceId): Double {
-        val definition = provinces[province] ?: return 0.0
+        val definition = catalog.province(province) ?: return 0.0
         return 2.0 +
             definition.commodities.sumOf(::commodityMarginal) * 0.25 +
             if (self.capital == province.value) 8.0 else 0.0

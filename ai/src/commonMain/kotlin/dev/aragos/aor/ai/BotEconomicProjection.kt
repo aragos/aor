@@ -2,6 +2,7 @@ package dev.aragos.aor.ai
 
 import dev.aragos.aor.AccessRequirement
 import dev.aragos.aor.AdvanceId
+import dev.aragos.aor.CardChoiceKind
 import dev.aragos.aor.CardChoiceView
 import dev.aragos.aor.CardEffectData
 import dev.aragos.aor.CardEffectSpec
@@ -27,6 +28,12 @@ enum class BotEconomicFeature(val key: String) {
     PUBLIC_COMMODITY("planning.publicCommodity"),
     /** Public commodity opportunity removed from a defending marker's owner, in dollars. */
     COMMODITY_DENIAL("planning.commodityDenial"),
+    /** Ordinary income gained by completing this market, weighted by its takeover probability. */
+    MARKET_MARKER_INCOME("planning.marketMarkerIncome"),
+    /** The same expected income for a contested market offer. */
+    CONTESTED_MARKER_INCOME("planning.contestedMarkerIncome"),
+    /** Change in the strongest rival's current score from a quoted commodity payout. */
+    LEADING_RIVAL_PAYOUT("planning.leadingRivalPayout"),
     /** Negative dollar growth forfeited by consuming a card before nearby ordinary expansion. */
     RETAINED_COMMODITY("planning.retainedCommodity"),
     /** Minus one when consuming a card leaves unused future matching-market opportunities. */
@@ -65,10 +72,13 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
         checkNotNull(view.catalog) {
             "Economic bot features require the public catalog."
         }
-    private val provinces = catalog.provinces.associateBy(ProvinceDefinition::id)
     private val occupied = view.board.associateBy { it.id }
     private val forecasts = view.commodityPayouts.associateBy { it.commodity }
     private val bases = catalog.commodities.associate { it.id to it.baseValue }
+    private val expansionOffers by
+        lazy(LazyThreadSafetyMode.NONE) {
+            view.expansionOffers.associateBy { offer -> offer.destination.value }
+        }
     private val ownCards =
         view.hand
             .mapNotNull { card ->
@@ -85,6 +95,13 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
                 ((count.unplayed ?: 0) - (ownCardCounts[count.commodity] ?: 0)).coerceAtLeast(0)
         }
     private val directLandMarkets by lazy(LazyThreadSafetyMode.NONE) { directLandMarkets() }
+    private val rivalScores by
+        lazy(LazyThreadSafetyMode.NONE) {
+            view.scores
+                .filter { it.player != seat }
+                .mapNotNull { score -> score.total?.let { score.player to it } }
+                .toMap()
+        }
     private val commodityForecasts by
         lazy(LazyThreadSafetyMode.NONE) {
             Commodity.entries.map { commodity ->
@@ -114,15 +131,14 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
 
     /** Share the same public forecast and physical own cards with bounded bundle evaluation. */
     fun planning(candidates: List<BotCandidate>): BotExpansionPlanning {
-        val offers = view.expansionOffers.associateBy { it.destination.value }
         val steps =
             candidates
                 .filter { it.family == "expansion" }
                 .mapNotNull { candidate ->
                     val destination = candidate.command.substringAfterLast(' ')
-                    val offer = offers[destination] ?: return@mapNotNull null
+                    val offer = expansionOffers[destination] ?: return@mapNotNull null
                     val definition =
-                        checkNotNull(provinces[offer.destination]) {
+                        checkNotNull(catalog.province(offer.destination)) {
                             "An expansion budget requires its public destination definition."
                         }
                     val occupants = occupied[offer.destination]
@@ -158,6 +174,9 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
         )
     }
 
+    /** Find the authoritative offer used for both candidate scoring and bundle evaluation. */
+    fun expansionOffer(province: ProvinceId): ExpansionOfferView? = expansionOffers[province.value]
+
     fun expansion(
         province: ProvinceId,
         offer: ExpansionOfferView,
@@ -165,12 +184,18 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
     ): Map<String, Double> {
         if (!offer.establishesMarker || offer.requiredTokens <= 0) return emptyMap()
         val definition =
-            checkNotNull(provinces[province]) {
+            checkNotNull(catalog.province(province)) {
                 "An economic expansion feature requires a public destination."
             }
         val fraction = (tokens.toDouble() / offer.requiredTokens).coerceAtMost(1.0)
         val chance = if (offer.uncertain) offer.competitionWinProbability ?: 0.5 else 1.0
         val scale = fraction * chance
+        val markerIncome =
+            if (tokens >= offer.requiredTokens) {
+                (catalog.incomeTrack[1] - catalog.incomeTrack[0]) * chance
+            } else {
+                0.0
+            }
         val gains =
             definition.commodities.associateWith { commodity ->
                 payout(seat, commodity, count(seat, commodity) + 1) - payout(seat, commodity)
@@ -207,6 +232,9 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
             BotEconomicFeature.HELD_COMMODITY to held * scale,
             BotEconomicFeature.PUBLIC_COMMODITY to public * scale,
             BotEconomicFeature.COMMODITY_DENIAL to denied * scale,
+            BotEconomicFeature.MARKET_MARKER_INCOME to markerIncome,
+            BotEconomicFeature.CONTESTED_MARKER_INCOME to
+                if (offer.uncertain) markerIncome else 0.0,
         )
     }
 
@@ -223,7 +251,7 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
                         1.0
                     } else {
                         val province =
-                            checkNotNull(provinces[loss.province]) {
+                            checkNotNull(catalog.province(loss.province)) {
                                 "A projected area loss requires its public province definition."
                             }
                         loss.tokensRemoved.toDouble() / province.marketNumber
@@ -236,6 +264,15 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
             BotEconomicFeature.AREA_OPPONENT_LOSS to
                 losses.filter { (owner, _) -> owner != seat }.sumOf { it.second },
         )
+    }
+
+    /** Late-game public score pressure; a payout can put a different rival in the lead. */
+    fun leadingRivalPayout(choice: CardChoiceView): Double {
+        if (view.currentEpoch < 2 || choice.kind != CardChoiceKind.COMMODITY) return 0.0
+        val before = rivalScores.values.maxOrNull() ?: return 0.0
+        val changes = choice.cashChanges.associate { it.player to (it.after - it.before) }
+        val after = rivalScores.maxOf { (rival, score) -> score + (changes[rival] ?: 0) }
+        return (after - before).toDouble()
     }
 
     fun card(reference: String): Map<String, Double> {
@@ -256,7 +293,7 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
                 view.expansionForecast
                     ?.peacefulMarkets
                     .orEmpty()
-                    .filter { commodity in provinces[it.destination]?.commodities.orEmpty() }
+                    .filter { commodity in catalog.province(it.destination)?.commodities.orEmpty() }
                     .map { MarketCost(it.requiredTokens, it.usesOverseasSlot) },
                 overseasSlots = view.expansionForecast?.overseasSlots ?: 0,
             )
@@ -274,7 +311,9 @@ internal class BotEconomicProjection(private val view: GameView, private val sea
             !view.endingTriggered &&
                 self.poolTokens + self.stockTokens > 0 &&
                 view.expansionForecast?.peacefulMarkets.orEmpty().any { prospect ->
-                    provinces[prospect.destination]?.commodities.orEmpty().any { it in choices }
+                    catalog.province(prospect.destination)?.commodities.orEmpty().any {
+                        it in choices
+                    }
                 }
         return features(
             BotEconomicFeature.RETAINED_COMMODITY to -(after - before).coerceAtLeast(0.0),

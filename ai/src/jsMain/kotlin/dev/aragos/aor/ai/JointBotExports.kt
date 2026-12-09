@@ -47,18 +47,14 @@ class JointBotSelector(
                     )
                 requireOfferedCommands(observation, projection.actions.map(CardAction::command))
                 val prior = BotPolicy.choose(observation, level, seed, selected.cardBaseline)
-                val bound = projection.bindBaseline(prior)
-                val actorSeed = CardPolicy.actorSeed(seed)
-                if (selected.support == null) {
-                    CardPolicy.choose(bound, selected.card, actorSeed).command
-                } else {
-                    KnownOwnChaosSupport.card(
-                            bound,
-                            CardPolicy.evaluate(bound, selected.card),
-                            CardPolicy.uniform(actorSeed),
-                        )
-                        .command
-                }
+                chooseJointCard(
+                    observation,
+                    projection,
+                    prior,
+                    selected.card,
+                    selected.support,
+                    seed,
+                )
             } else {
                 val projection =
                     readPurchaseProjection(

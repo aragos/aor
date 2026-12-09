@@ -26,6 +26,21 @@ data class RuleOptions(
     private val decks: DeckLists
         get() = if (deckModification) modifiedDecks else printedDecks
 
+    private val catalogs by lazy {
+        (3..6).associateWith { playerCount ->
+            CatalogVersion.entries.associateWith { version ->
+                lazy { CatalogConfiguration(playerCount, this, version) }
+            }
+        }
+    }
+
+    /** Game snapshots with these options share static facts for the same recorded catalog. */
+    internal fun catalogFor(playerCount: Int, version: CatalogVersion): CatalogConfiguration =
+        requireNotNull(catalogs[playerCount]?.let { it[version] }) {
+                "Catalog configurations require three through six players."
+            }
+            .value
+
     /** An explicit canonical snapshot for durable creation histories. */
     fun configurationCommands(): List<RuleOptionCommand> =
         listOf(

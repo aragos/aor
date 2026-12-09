@@ -161,7 +161,7 @@ object PlayerEconomy {
     ): IncomeQuote {
         player.requireActive()
         require(boardMarkerCount in 0..25) { "Income requires zero through 25 dominated markets." }
-        val baseIncome = EconomyTables.incomeFor(initialPlayerCount)[boardMarkerCount]
+        val baseIncome = EconomyTables.baseIncome(initialPlayerCount, boardMarkerCount)
         val middleClass = middleClassIncomeBonus(player.advances.owns(AdvanceId.MIDDLE_CLASS))
         val income = baseIncome + middleClass
         return IncomeQuote(

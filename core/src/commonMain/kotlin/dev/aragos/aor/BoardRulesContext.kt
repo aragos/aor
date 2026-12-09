@@ -36,10 +36,9 @@ data class BoardRulesContext(
         players[player]
             ?: throw RuleViolation(ViolationCode.INVALID_BOARD_PLAYER, listOf(player.value))
 
-    fun province(province: ProvinceId): ProvinceDefinition {
-        checkRule(province in provinceIds, ViolationCode.UNKNOWN_PROVINCE, listOf(province.value))
-        return configuration.map.province(province)
-    }
+    fun province(province: ProvinceId): ProvinceDefinition =
+        configuration.province(province)
+            ?: throw RuleViolation(ViolationCode.UNKNOWN_PROVINCE, listOf(province.value))
 
     // A context owns one immutable board/capability snapshot. Copies rebuild these derived routes;
     // pool tokens and per-destination shipping capacity are still checked for each placement.

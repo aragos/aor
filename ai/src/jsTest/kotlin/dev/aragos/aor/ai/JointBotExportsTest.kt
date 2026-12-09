@@ -67,6 +67,21 @@ class JointBotExportsTest {
     }
 
     @Test
+    fun learnedCardActorCannotPlayBlackDeathForAnOptionalOwnLoss() {
+        val ordinary = JSON.parse<dynamic>(observation("play-cards"))
+        ordinary.candidates[0].features["card.black-death"] = 1.0
+        ordinary.candidates[0].features["planning.areaOwnLoss"] = -1.0
+        val projected = projection("card")
+        val seed = Int.MAX_VALUE xor 0x3c6ef372
+        val selector = JointBotSelector(baseline(), incumbent(), asset())
+
+        assertEquals(
+            "pass",
+            selector.choose(JSON.stringify(ordinary), null, projected, "HARD", seed),
+        )
+    }
+
+    @Test
     fun missingCardModelCannotInstallTheValidPurchaseHalf() {
         val raw = JSON.parse<dynamic>(asset())
         raw.cardModel = null

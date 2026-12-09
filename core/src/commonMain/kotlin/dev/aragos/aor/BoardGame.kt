@@ -435,14 +435,7 @@ object BoardGame {
     ): GameState {
         val marker = state.board.pieces[plan.destination] as? ProvincePieces.Marker ?: return state
         if (marker.owner != plan.player || marker.side != PieceSide.WHITE) return state
-        val origin =
-            when {
-                newAcquisition -> MarkerPlacementOrigin.EXPANSION
-                plan.destination in state.flow.voluntaryReduced ->
-                    MarkerPlacementOrigin.VOLUNTARY_REBUILD
-                plan.destination in state.flow.eventReduced -> MarkerPlacementOrigin.EVENT_REBUILD
-                else -> MarkerPlacementOrigin.EXPANSION
-            }
+        val origin = state.markerPlacementOrigin(plan.destination, newAcquisition)
         return state.copy(
             flow =
                 state.flow.copy(

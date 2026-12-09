@@ -206,6 +206,17 @@ object BoardPlacementRules {
             null -> marketNumber
         }
 
+    /** The only peaceful result that replaces the province's square tokens with a marker. */
+    internal fun completesMarker(
+        province: ProvinceDefinition,
+        previous: Map<PlayerId, TokenHolding>,
+        actor: PlayerId,
+        resultingTokens: Int,
+    ): Boolean =
+        !province.isSatellite &&
+            resultingTokens == province.marketNumber &&
+            previous.keys.all { it == actor }
+
     /** Peaceful placement spends [BoardChange.tokensRequired] from the expansion pool. */
     fun applyPeaceful(context: BoardRulesContext, plan: PlacementPlan.Peaceful): BoardChange {
         checkRule(context.board == plan.boardBefore, ViolationCode.INVALID_BOARD_MUTATION)
@@ -215,12 +226,7 @@ object BoardPlacementRules {
         val holding =
             previous[plan.player]?.add(plan.addedTokens, PieceSide.WHITE)
                 ?: TokenHolding(white = plan.addedTokens)
-        val holdings = (previous + (plan.player to holding)).toPersistentMap()
-        if (
-            holdings.size == 1 &&
-                holding.total == definition.marketNumber &&
-                !definition.isSatellite
-        ) {
+        if (completesMarker(definition, previous, plan.player, holding.total)) {
             val replacement =
                 context.board.placeMarker(plan.destination, plan.player, PieceSide.WHITE)
             return replacement.copy(
@@ -228,6 +234,7 @@ object BoardPlacementRules {
                 tokensRequired = mapOf(plan.player to plan.addedTokens),
             )
         }
+        val holdings = (previous + (plan.player to holding)).toPersistentMap()
         return BoardChange(
             board =
                 context.board.copy(

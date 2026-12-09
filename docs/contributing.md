@@ -58,6 +58,50 @@ checks keep using the development server.
 
 ## Opponent training
 
+Use `--mode playtest-response --source TRIAL_JSON` for paired tests of reactions to low bidding and
+early advance investment. The trial takes the supported player counts, seed bank, baseline model
+paths relative to the specification, and candidate parameters. It reuses each world's ordinary
+control across its candidates and records setup, adversary, paired outcomes, advance timing, and
+measured simulation throughput. An optional `controlDesign` tests changes against an already
+configured response policy. Keep development and held-out seeds separate.
+Set the top-level `drawThreeKeepTwo` boolean to restrict the trial to one opening variant. The
+original configuration indices still determine the paired-world seeds.
+Set `adoptedDesign` to evaluate a candidate against opponents already using a specified response.
+The ordinary table uses it in every rival seat. Specialist tables retain one seat for the alternate
+bidding or investment strategy. An optional `investorDesign` replaces the investment specialist in
+the investor and combined tables. Set `trackOverseas` to record each subject's and specialist's peak
+observed overseas holdings and when the specialist first holds two markers in one region.
+Set `trackLeaderEconomy` to record the dollars saved on actual advance purchases by owned and
+claimed leaders, plus protection money paid. Owned leader discounts count first when both apply.
+Set `trackMarketEconomy` to record marker income above the zero-market baseline, commodity-card
+payouts and the number of Income phases the subject collected. Marker income excludes advances.
+`scarceMarketMarkerIncome` tests a different marker-income weight
+on expansion decisions with one to three available commitments that can establish a marker.
+`markerIncomeEpochAdjustments` adds one weight for each epoch to the opening-specific marker-income
+weight, bounded between zero and four. The scarce-market weight takes precedence when it applies.
+Set `contestBidGuard` to `preserve` to protect an affordable expansion contest when buying fewer
+tokens. Set it to `require` to allow smaller bids only when a forecast contest remains affordable.
+The `planning.heldContestedChase` override values up to $24 of expected held-card payout gain when a
+contested single-commodity market matches a commodity an earlier rival expanded into that turn.
+The `planning.laterLandContestIncome` override changes the value of marker income in non-capital
+mainland markets when a later rival has direct land access and a pool of at least twice the market
+number. It estimates immediate exposure using the unmodified competition cost.
+The `planning.nextTurnLandContestIncome` override includes any active rival with direct access
+after white pieces flip at Income and enough combined stock and pool tokens to afford an attack.
+The `planning.rivalMarketIncomeLost` override values the ordinary income an active rival loses
+when its marker is captured, weighted by the offered chance of success.
+The `planning.concentratedOverseasIncomeLost` override isolates that income when the defender
+controls at least two markets in the same overseas region.
+The `planning.concentratedOverseasPayout` override discounts a commodity card's value by the
+largest excess payout over the acting seat to a rival producing that commodity from such a region.
+The `planning.expansionBonusCard` override tests the opportunity to earn the Expansion bonus draw.
+It uses currently eligible markers, actual tie order, and the offered chance of a contested build.
+Set `trackExpansionBonus` to count bonus cards actually drawn by the subject.
+`secureMarkerIncome` tests later turn order when the acting seat has marker income exposed to
+rivals with stock tokens and adjacent land presence. It scales up to $24 of that ordinary income.
+`earlyCompetition` overrides the value of acting earlier when an attack is forecast at token
+bidding. The default is 0.45 and experimental values may range from zero through two.
+
 Build once; the complete distribution runs independently with JDK 21+ and Python 3.10+ on macOS/Linux.
 Keep `bin/` and `lib/` together; `:training:distZip` produces a portable zip.
 

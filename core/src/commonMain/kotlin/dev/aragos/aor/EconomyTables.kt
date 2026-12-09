@@ -13,8 +13,11 @@ object EconomyTables {
      * is the starting player count already validated by game setup.
      */
     fun incomeFor(playerCount: Int): List<Int> {
-        return (0..25).map { markers -> 15 + markers * playerCount }
+        return (0..25).map { markers -> baseIncome(playerCount, markers) }
     }
+
+    /** The ordinary income track at a validated marker count, before advance bonuses. */
+    internal fun baseIncome(playerCount: Int, markers: Int): Int = 15 + markers * playerCount
 
     /** Triangular stabilization cost in dollars; hands have no size limit. */
     fun stabilizationCost(handSize: Int): Long {

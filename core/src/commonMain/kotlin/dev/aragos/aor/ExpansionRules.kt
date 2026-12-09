@@ -7,6 +7,17 @@ enum class MarkerPlacementOrigin {
     VOLUNTARY_REBUILD,
 }
 
+internal fun GameState.markerPlacementOrigin(
+    destination: ProvinceId,
+    newAcquisition: Boolean,
+): MarkerPlacementOrigin =
+    when {
+        newAcquisition -> MarkerPlacementOrigin.EXPANSION
+        destination in flow.voluntaryReduced -> MarkerPlacementOrigin.VOLUNTARY_REBUILD
+        destination in flow.eventReduced -> MarkerPlacementOrigin.EVENT_REBUILD
+        else -> MarkerPlacementOrigin.EXPANSION
+    }
+
 /**
  * Whether replacing a domination marker lost to an event earns expansion-bonus credit.
  *

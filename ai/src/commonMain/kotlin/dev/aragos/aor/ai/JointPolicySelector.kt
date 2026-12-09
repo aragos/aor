@@ -39,15 +39,8 @@ class JointPolicySelector(
                 if (isCard) ordinary else purchaseBaseline,
             )
         if (isCard) {
-            val encoded = CardObservationEncoder.from(view, player, observation, recommendation)
-            val actorSeed = CardPolicy.actorSeed(seed)
-            if (support == null) return CardPolicy.choose(encoded, card, actorSeed).command
-            return KnownOwnChaosSupport.card(
-                    encoded,
-                    CardPolicy.evaluate(encoded, card),
-                    CardPolicy.uniform(actorSeed),
-                )
-                .command
+            val projection = CardObservationEncoder.project(view, player, observation)
+            return chooseJointCard(observation, projection, recommendation, card, support, seed)
         }
         val encoded = PurchaseObservationEncoder.from(view, player, observation, recommendation)
         val actorSeed = PurchasePolicy.actorSeed(seed)
@@ -59,4 +52,32 @@ class JointPolicySelector(
             )
             .command
     }
+}
+
+/** Use the same Black Death eligibility for ordinary and learned card decisions. */
+internal fun chooseJointCard(
+    observation: BotObservation,
+    projection: CardProjection,
+    recommendation: String,
+    model: CardPolicyModel,
+    support: JointSupportProfile?,
+    seed: Int,
+): String {
+    val candidates = BotPolicy.blackDeathCandidates(observation.candidates)
+    val eligible =
+        if (candidates.size == observation.candidates.size) {
+            projection
+        } else {
+            val commands = candidates.map(BotCandidate::command).toSet()
+            projection.copy(actions = projection.actions.filter { it.command in commands })
+        }
+    val encoded = eligible.bindBaseline(recommendation)
+    val actorSeed = CardPolicy.actorSeed(seed)
+    if (support == null) return CardPolicy.choose(encoded, model, actorSeed).command
+    return KnownOwnChaosSupport.card(
+            encoded,
+            CardPolicy.evaluate(encoded, model),
+            CardPolicy.uniform(actorSeed),
+        )
+        .command
 }

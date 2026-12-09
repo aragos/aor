@@ -2621,7 +2621,7 @@ private class CoordinatedAssetReader(path: Path) {
                 val entry = value["heads"][head.name]
                 fields(entry, "path", "sha256", "dictionarySha256")
                 val model = subject(document, entry, dictionary = true)
-                val parameters = parameters(node(model))
+                val parameters = readPolicyParameters(node(model))
                 val vocabulary = dictionary(head)
                 require(
                     parameters.encoderVersion == vocabulary.first &&
@@ -2911,36 +2911,6 @@ private class CoordinatedAssetReader(path: Path) {
             "An asset subject must contain one JSON document."
         }
 
-    private fun fields(value: JsonNode?, vararg names: String) = fields(value, names.toSet())
-
-    private fun fields(
-        value: JsonNode?,
-        required: Set<String>,
-        optional: Set<String> = emptySet(),
-    ) {
-        require(value?.isObject == true) { "An asset record must be a JSON object." }
-        val names = value.properties().map { it.key }.toSet()
-        require(names.containsAll(required) && names.all { it in required || it in optional }) {
-            "An asset record has missing or unexpected fields."
-        }
-    }
-
-    private fun text(value: JsonNode, name: String): String {
-        val item = value[name]
-        require(item?.isTextual == true && item.textValue().isNotBlank()) {
-            "Asset $name must be nonempty text."
-        }
-        return item.textValue()
-    }
-
-    private fun integer(value: JsonNode, name: String): Int {
-        val item = value[name]
-        require(item?.isIntegralNumber == true && item.canConvertToInt()) {
-            "Asset $name must be a signed JSON integer."
-        }
-        return item.intValue()
-    }
-
     private fun truth(value: JsonNode, name: String): Boolean {
         val item = value[name]
         require(item?.isBoolean == true) { "Asset $name must be a JSON boolean." }
@@ -2953,62 +2923,92 @@ private class CoordinatedAssetReader(path: Path) {
                 "Asset $name must be a lowercase SHA-256."
             }
         }
+}
 
-    private fun number(value: JsonNode?, name: String): Double {
-        require(value?.isNumber == true && value.doubleValue().isFinite()) {
-            "Asset $name must be finite numerical data."
-        }
-        return value.doubleValue()
-    }
+private fun fields(value: JsonNode?, vararg names: String) = fields(value, names.toSet())
 
-    private fun numbers(value: JsonNode, name: String): List<Double> {
-        require(value[name]?.isArray == true) { "Asset $name must be an array." }
-        return value[name].map { number(it, name) }
-    }
-
-    private fun names(value: JsonNode, name: String): List<String> {
-        require(value[name]?.isArray == true && value[name].all { it.isTextual }) {
-            "Asset $name must be a text array."
-        }
-        return value[name].map(JsonNode::textValue)
-    }
-
-    private fun parameters(value: JsonNode): PolicyParameters {
-        fields(
-            value,
-            "schemaVersion",
-            "encoderVersion",
-            "hiddenSize",
-            "baselineProbability",
-            "stateFeatureNames",
-            "actionFeatureNames",
-            "stateWeights",
-            "stateBias",
-            "actionWeights",
-            "actionBias",
-            "actorWeights",
-            "valueWeights",
-            "valueBias",
-        )
-        return PolicyParameters(
-            integer(value, "schemaVersion"),
-            text(value, "encoderVersion"),
-            integer(value, "hiddenSize"),
-            number(value["baselineProbability"], "baseline probability"),
-            names(value, "stateFeatureNames"),
-            names(value, "actionFeatureNames"),
-            numbers(value, "stateWeights"),
-            numbers(value, "stateBias"),
-            numbers(value, "actionWeights"),
-            numbers(value, "actionBias"),
-            numbers(value, "actorWeights"),
-            numbers(value, "valueWeights"),
-            number(value["valueBias"], "value bias"),
-        )
+private fun fields(
+    value: JsonNode?,
+    required: Set<String>,
+    optional: Set<String> = emptySet(),
+) {
+    require(value?.isObject == true) { "An asset record must be a JSON object." }
+    val names = value.properties().map { it.key }.toSet()
+    require(names.containsAll(required) && names.all { it in required || it in optional }) {
+        "An asset record has missing or unexpected fields."
     }
 }
 
-private data class PolicyParameters(
+private fun text(value: JsonNode, name: String): String {
+    val item = value[name]
+    require(item?.isTextual == true && item.textValue().isNotBlank()) {
+        "Asset $name must be nonempty text."
+    }
+    return item.textValue()
+}
+
+private fun integer(value: JsonNode, name: String): Int {
+    val item = value[name]
+    require(item?.isIntegralNumber == true && item.canConvertToInt()) {
+        "Asset $name must be a signed JSON integer."
+    }
+    return item.intValue()
+}
+
+private fun number(value: JsonNode?, name: String): Double {
+    require(value?.isNumber == true && value.doubleValue().isFinite()) {
+        "Asset $name must be finite numerical data."
+    }
+    return value.doubleValue()
+}
+
+private fun numbers(value: JsonNode, name: String): List<Double> {
+    require(value[name]?.isArray == true) { "Asset $name must be an array." }
+    return value[name].map { number(it, name) }
+}
+
+private fun names(value: JsonNode, name: String): List<String> {
+    require(value[name]?.isArray == true && value[name].all { it.isTextual }) {
+        "Asset $name must be a text array."
+    }
+    return value[name].map(JsonNode::textValue)
+}
+
+internal fun readPolicyParameters(value: JsonNode): PolicyParameters {
+    fields(
+        value,
+        "schemaVersion",
+        "encoderVersion",
+        "hiddenSize",
+        "baselineProbability",
+        "stateFeatureNames",
+        "actionFeatureNames",
+        "stateWeights",
+        "stateBias",
+        "actionWeights",
+        "actionBias",
+        "actorWeights",
+        "valueWeights",
+        "valueBias",
+    )
+    return PolicyParameters(
+        integer(value, "schemaVersion"),
+        text(value, "encoderVersion"),
+        integer(value, "hiddenSize"),
+        number(value["baselineProbability"], "baseline probability"),
+        names(value, "stateFeatureNames"),
+        names(value, "actionFeatureNames"),
+        numbers(value, "stateWeights"),
+        numbers(value, "stateBias"),
+        numbers(value, "actionWeights"),
+        numbers(value, "actionBias"),
+        numbers(value, "actorWeights"),
+        numbers(value, "valueWeights"),
+        number(value["valueBias"], "value bias"),
+    )
+}
+
+internal data class PolicyParameters(
     val schemaVersion: Int,
     val encoderVersion: String,
     val hiddenSize: Int,

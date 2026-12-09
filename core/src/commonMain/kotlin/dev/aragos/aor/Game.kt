@@ -131,7 +131,7 @@ data class GameState(
     internal val commonView: GameView.Common by lazy { GameView.Common(this) }
 
     val catalog: CatalogConfiguration by lazy {
-        CatalogConfiguration(playerIds.size, rules, CatalogVersion.fromWire(header.dataVersion))
+        rules.catalogFor(header.players.size, CatalogVersion.fromWire(header.dataVersion))
     }
 
     val playerIds: List<PlayerId>

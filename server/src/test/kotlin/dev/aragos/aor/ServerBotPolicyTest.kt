@@ -106,14 +106,329 @@ class ServerBotPolicyTest {
     }
 
     @Test
+    fun fivePlayerHardSetupUsesTheContinuationModelBeforeTheBroadPolicy() {
+        val broad = OfferedProfile(profile = ServerBotProfile.BROAD_HARD_1)
+        val continuation =
+            OfferedProfile(
+                assetSha256 = "d".repeat(64),
+                profile = ServerBotProfile.CONTINUATION_HARD_1,
+            )
+        ProfileFixture(
+                playerCount = 5,
+                rules = RuleOptions(map = MapRule.EUROPEAN),
+                broadPolicy = broad,
+                variantPolicies = listOf(continuation),
+            )
+            .use { fixture ->
+                val proposal = fixture.claim().observations.first().proposal
+
+                assertThat(proposal?.profile).isEqualTo(continuation.profile.version)
+                assertThat(proposal?.assetSha256).isEqualTo(continuation.assetSha256)
+                assertThat(broad.calls).isEmpty()
+            }
+    }
+
+    @Test
+    fun marketControlPreviewSupportsBothThreePlayerOpenings() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_3_V2
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val counts = (3..6).filter { count -> openings.all { profile.supports(count, it) } }
+
+        assertThat(counts).containsExactly(3)
+    }
+
+    @Test
+    fun higherDrawThreeMarkerWeightIsScopedToThreePlayers() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_3_V3
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedSetups =
+            (3..6).flatMap { count ->
+                openings.filter { profile.supports(count, it) }.map { count to it }
+            }
+
+        assertThat(supportedSetups).containsExactly(3 to RuleOptions(drawThreeKeepTwo = true))
+    }
+
+    @Test
+    fun marketControlPreviewUsesTheQualifiedFourPlayerConfigurations() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_4_V3
+        val supportedCounts = (3..6).filter { profile.supports(it, RuleOptions()) }
+
+        assertThat(supportedCounts).containsExactly(4)
+    }
+
+    @Test
+    fun marketControlPreviewLeavesTheCoordinatedSetupToItsOwnProfile() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_4_V3
+        val coordinated =
+            RuleOptions(
+                deckModification = true,
+                initialCard = InitialCardRule.NO_CRUSADES,
+                immediateMasterArtDiscard = true,
+            )
+
+        assertThat(profile.supports(4, coordinated)).isFalse()
+    }
+
+    @Test
+    fun marketControlPreviewIsScopedToFivePlayers() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V2
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedCounts =
+            (3..6).filter { count -> openings.all { profile.supports(count, it) } }
+
+        assertThat(supportedCounts).containsExactly(5)
+    }
+
+    @Test
+    fun secureMarketBiddingPreviewIsScopedToFivePlayerDrawThreeOpenings() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V3
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedSetups =
+            (3..6).flatMap { count ->
+                openings.filter { profile.supports(count, it) }.map { count to it }
+            }
+
+        assertThat(supportedSetups).containsExactly(5 to RuleOptions(drawThreeKeepTwo = true))
+    }
+
+    @Test
+    fun narrowerBiddingPreviewIsScopedToFivePlayerDrawThreeOpenings() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V5
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedSetups =
+            (3..6).flatMap { count ->
+                openings.filter { profile.supports(count, it) }.map { count to it }
+            }
+
+        assertThat(supportedSetups).containsExactly(5 to RuleOptions(drawThreeKeepTwo = true))
+    }
+
+    @Test
+    fun reducedLowBidResponsePreviewIsScopedToFivePlayerSingleCardOpenings() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V4
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedSetups =
+            (3..6).flatMap { count ->
+                openings.filter { profile.supports(count, it) }.map { count to it }
+            }
+
+        assertThat(supportedSetups).containsExactly(5 to RuleOptions())
+    }
+
+    @Test
+    fun narrowerBiddingPreviewIsScopedToFivePlayerSingleCardOpenings() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V6
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedSetups =
+            (3..6).flatMap { count ->
+                openings.filter { profile.supports(count, it) }.map { count to it }
+            }
+
+        assertThat(supportedSetups).containsExactly(5 to RuleOptions())
+    }
+
+    @Test
+    fun marketControlPreviewIsScopedToSixPlayers() {
+        val profile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_6_V2
+        val openings = listOf(RuleOptions(), RuleOptions(drawThreeKeepTwo = true))
+        val supportedCounts =
+            (3..6).filter { count -> openings.all { profile.supports(count, it) } }
+
+        assertThat(supportedCounts).containsExactly(6)
+    }
+
+    @Test
+    fun savedBroadHardSeatReopensWithItsOriginalAssetWhenContinuationIsAvailable() {
+        val broad = OfferedProfile(profile = ServerBotProfile.BROAD_HARD_1)
+        val continuation =
+            OfferedProfile(
+                assetSha256 = "d".repeat(64),
+                profile = ServerBotProfile.CONTINUATION_HARD_1,
+            )
+        ProfileFixture(rules = RuleOptions(), playerCount = 5, broadPolicy = broad).use { fixture ->
+            val store = fixture.service.store
+            store.update(fixture.game.gameId) { original ->
+                GameDocuments.read(original.id, GameDocuments.write(original))
+            }
+            val reopened =
+                GameService(
+                    store,
+                    fixture.service.driver,
+                    broadBotPolicy = broad,
+                    variantBotPolicies = listOf(continuation),
+                )
+
+            val proposal = fixture.claim(reopened).observations.first().proposal
+
+            assertThat(proposal?.profile).isEqualTo(broad.profile.version)
+            assertThat(proposal?.assetSha256).isEqualTo(broad.assetSha256)
+            assertThat(continuation.calls).isEmpty()
+        }
+    }
+
+    @Test
+    fun savedReligionSeatKeepsItsProfileWhenInitiativeUsesTheSameAsset() {
+        val religion = OfferedProfile(profile = ServerBotProfile.RELIGION_RESPONSE_HARD_6)
+        val initiative =
+            OfferedProfile(
+                assetSha256 = religion.assetSha256,
+                profile = ServerBotProfile.INITIATIVE_RESPONSE_HARD_6,
+            )
+        ProfileFixture(playerCount = 6, variantPolicies = listOf(religion)).use { fixture ->
+            val store = fixture.service.store
+            store.update(fixture.game.gameId) { original ->
+                GameDocuments.read(original.id, GameDocuments.write(original))
+            }
+            val reopened =
+                GameService(
+                    store,
+                    fixture.service.driver,
+                    variantBotPolicies = listOf(initiative, religion),
+                )
+
+            val proposal = fixture.claim(reopened).observations.first().proposal
+
+            assertThat(proposal?.profile).isEqualTo(religion.profile.version)
+            assertThat(proposal?.assetSha256).isEqualTo(religion.assetSha256)
+            assertThat(initiative.calls).isEmpty()
+        }
+    }
+
+    @Test
+    fun savedThreePlayerMarketSeatKeepsItsProfileAfterTheBiddingUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 3,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_3,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_3_V2,
+        )
+
+    @Test
+    fun savedThreePlayerDrawThreeSeatKeepsItsProfileAfterTheMarkerWeightUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 3,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_3_V2,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_3_V3,
+            rules = RuleOptions(drawThreeKeepTwo = true),
+        )
+
+    @Test
+    fun savedFourPlayerMarketSeatKeepsItsOriginalProfileAfterTheUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 4,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_4,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_4_V2,
+        )
+
+    @Test
+    fun savedFourPlayerV2SeatKeepsItsProfileAfterTheBiddingUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 4,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_4_V2,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_4_V3,
+        )
+
+    @Test
+    fun savedFivePlayerMarketSeatKeepsItsOriginalProfileAfterTheUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 5,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V2,
+        )
+
+    @Test
+    fun savedFivePlayerDrawThreeSeatKeepsItsOriginalProfileAfterTheUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 5,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V2,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V3,
+            rules = RuleOptions(drawThreeKeepTwo = true),
+        )
+
+    @Test
+    fun savedFivePlayerMarketDefenseSeatKeepsItsProfileAfterTheBiddingUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 5,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V3,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V5,
+            rules = RuleOptions(drawThreeKeepTwo = true),
+        )
+
+    @Test
+    fun savedFivePlayerSingleCardSeatKeepsItsOriginalProfileAfterTheUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 5,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V2,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V4,
+        )
+
+    @Test
+    fun savedFivePlayerSingleCardSeatKeepsItsProfileAfterTheBiddingUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 5,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V4,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_5_V6,
+        )
+
+    @Test
+    fun savedSixPlayerMarketSeatKeepsItsOriginalProfileAfterTheUpgrade() =
+        assertSavedMarketProfile(
+            playerCount = 6,
+            originalProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_6,
+            upgradedProfile = ServerBotProfile.MARKET_CONTROL_RESPONSE_HARD_6_V2,
+        )
+
+    private fun assertSavedMarketProfile(
+        playerCount: Int,
+        originalProfile: ServerBotProfile,
+        upgradedProfile: ServerBotProfile,
+        rules: RuleOptions = RuleOptions(),
+    ) {
+        val original = OfferedProfile(profile = originalProfile)
+        val stronger =
+            OfferedProfile(
+                assetSha256 = original.assetSha256,
+                profile = upgradedProfile,
+            )
+        ProfileFixture(
+                rules = rules,
+                playerCount = playerCount,
+                variantPolicies = listOf(original),
+            )
+            .use { fixture ->
+                val store = fixture.service.store
+                if (rules.drawThreeKeepTwo) {
+                    fixture.returnHostOpeningCard()
+                }
+                store.update(fixture.game.gameId) { stored ->
+                    GameDocuments.read(stored.id, GameDocuments.write(stored))
+                }
+                val reopened =
+                    GameService(
+                        store,
+                        fixture.service.driver,
+                        variantBotPolicies = listOf(stronger, original),
+                    )
+
+                val proposal = fixture.claim(reopened).observations.first().proposal
+
+                assertThat(proposal?.profile).isEqualTo(original.profile.version)
+                assertThat(proposal?.assetSha256).isEqualTo(original.assetSha256)
+                assertThat(stronger.calls).isEmpty()
+            }
+    }
+
+    @Test
     fun exactPilotSetupRetainsItsRegisteredCoordinatedPolicy() {
         val broad = OfferedProfile(profile = ServerBotProfile.BROAD_HARD_1)
-        ProfileFixture(broadPolicy = broad).use { fixture ->
+        val continuation = OfferedProfile(profile = ServerBotProfile.CONTINUATION_HARD_1)
+        ProfileFixture(broadPolicy = broad, variantPolicies = listOf(continuation)).use { fixture ->
             val proposal = fixture.claim().observations.single().proposal
 
             assertThat(proposal?.profile)
                 .isEqualTo(ServerBotProfile.COORDINATED_83_SUPPORT_1.version)
             assertThat(broad.calls).isEmpty()
+            assertThat(continuation.calls).isEmpty()
         }
     }
 
@@ -365,6 +680,7 @@ private class ProfileFixture(
     broadPolicy: ServerBotPolicy? = null,
     threePlayerPolicy: ServerBotPolicy? = null,
     playerCount: Int = 4,
+    variantPolicies: List<ServerBotPolicy> = emptyList(),
 ) : AutoCloseable {
     private val directory = Files.createTempDirectory("aor-server-profile-")
     val policy = OfferedProfile(profile = policyProfile, quotedTokenAmount = quotedTokenAmount)
@@ -375,6 +691,7 @@ private class ProfileFixture(
             serverBotPolicy = policy,
             broadBotPolicy = broadPolicy,
             threePlayerBotPolicy = threePlayerPolicy,
+            variantBotPolicies = variantPolicies,
         )
     val game =
         service.create(
@@ -384,6 +701,17 @@ private class ProfileFixture(
         )
     val runnerId = UUID.randomUUID().toString()
     private val access = GameAccess.SeatToken(game.links.first().path.substringAfter("token="))
+
+    fun returnHostOpeningCard() {
+        val token = access.token
+        val opening = service.get(game.gameId, token)
+        service.submit(
+            game.gameId,
+            token,
+            opening.revision,
+            "return-card ${opening.game.hand.first().reference}",
+        )
+    }
 
     /** Complete only constructed setup decisions; no research policy or game world is evaluated. */
     fun prepareTokenWindow() {

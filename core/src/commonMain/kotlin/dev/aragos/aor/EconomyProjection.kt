@@ -12,14 +12,14 @@ data class IncomeView(
         internal fun from(
             state: GameState,
             player: PlayerState,
-            board: BoardState = state.board,
+            markerCount: Int = state.board.markerCount(player.player.id),
         ): IncomeView? {
             if (state.turnNumber == null || player.misery == MiseryStep.CHAOS) return null
             val quote =
                 PlayerEconomy.incomeQuote(
                     player,
                     state.playerIds.size,
-                    board.markerCount(player.player.id),
+                    markerCount,
                 )
             return IncomeView(
                 quote.income,
