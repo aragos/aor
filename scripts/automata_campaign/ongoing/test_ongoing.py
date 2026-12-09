@@ -46,6 +46,17 @@ class ResearchLedgerTest(unittest.TestCase):
         self.propose()
         return ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
 
+    def test_expansion_card_proposal_waits_for_a_capable_runtime(self):
+        ongoing.submit(
+            self.db, {"family": "expansion-card-before-attack", "threshold": 60},
+            self.setup, "Trade a risky attack for the first expansion card", set(self.policies),
+        )
+        self.assertIsNone(ongoing.choose_trial(self.db, "release", "old", self.policies))
+        discovery = ongoing.choose_trial(
+            self.db, "release", "updated", self.policies, expansion_cards=True,
+        )
+        self.assertEqual(discovery["runtime"], "updated")
+
     def test_retry_resumes_reserved_world_and_new_index_rejects_collision(self):
         bank = self.discovery()
         with patch("ongoing.secrets.randbelow", side_effect=[13, 13, 44]):

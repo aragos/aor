@@ -32,6 +32,9 @@ DEFAULT_RULES = {
     "commodity-pay-now": (15, 30),
     "peaceful-market": (55, 75),
 }
+EXPANSION_CARD_RULE = "expansion-card-before-attack"
+SUPPORTED_RULES = set(DEFAULT_RULES) | {EXPANSION_CARD_RULE}
+PERCENT_RULES = {"peaceful-market", EXPANSION_CARD_RULE}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
  id INTEGER PRIMARY KEY, identity TEXT UNIQUE NOT NULL, rule TEXT NOT NULL, setup TEXT NOT NULL,
@@ -77,11 +80,11 @@ def connect(home):
 
 
 def submit(db, rule, setup, rationale, supported, priority=1):
-    if set(rule) != {"family", "threshold"} or rule["family"] not in DEFAULT_RULES:
+    if set(rule) != {"family", "threshold"} or rule["family"] not in SUPPORTED_RULES:
         raise ValueError("Unrecognized executable rule or rule fields")
     threshold = rule["threshold"]
     if type(threshold) is not int or not 1 <= threshold <= (
-        100 if rule["family"] == "peaceful-market" else 300
+        100 if rule["family"] in PERCENT_RULES else 300
     ):
         raise ValueError("Threshold must be an integer in the supported dollar or percentage range")
     if wire(setup) not in supported or not isinstance(rationale, str) or not rationale.strip():
@@ -133,7 +136,7 @@ def initial(db, supported):
                         )
 
 
-def choose_trial(db, release, fingerprint, policies):
+def choose_trial(db, release, fingerprint, policies, *, expansion_cards=False):
     rows = db.execute(
         """SELECT t.*,p.rule,p.setup FROM trials t JOIN proposals p ON p.id=t.proposal
         WHERE release=? AND closed IS NULL ORDER BY t.id LIMIT 1""",
@@ -153,6 +156,8 @@ def choose_trial(db, release, fingerprint, policies):
         if stage == "discovery":
             # 1. Untested mechanism and exact setup, 2. untouched strength, 3. documented retest.
             # Trials on previous releases count toward novelty. Replications and open banks stay pinned.
+            query += " AND (? OR json_extract(p.rule, '$.family') != ?)"
+            params.extend((expansion_cards, EXPANSION_CARD_RULE))
             query += """ AND (
                  NOT EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id)
                  OR EXISTS(SELECT 1 FROM retests r WHERE r.proposal=p.id AND r.release=? AND r.runtime=?))
@@ -189,7 +194,7 @@ def choose_trial(db, release, fingerprint, policies):
                     (proposal["id"], release, fingerprint, version, stage, goal, time.time()),
                 )
                 db.execute("INSERT INTO protocols VALUES(?,?)", (saved.lastrowid, spec))
-            return choose_trial(db, release, fingerprint, policies)
+            return choose_trial(db, release, fingerprint, policies, expansion_cards=expansion_cards)
     return None
 
 
@@ -344,7 +349,10 @@ def work(args):
             policies = json.loads((active_pack / "setups.json").read_text())
             initial(db, set(policies))
             import_queue(args.home, db, set(policies))
-            t = choose_trial(db, release, active_pack.name, policies)
+            t = choose_trial(
+                db, release, active_pack.name, policies,
+                expansion_cards="classes/ResearchPair$ExpansionCardBeforeAttack.class" in active_manifest["files"],
+            )
             if t is None:
                 record_event(db, "awaiting-new-hypothesis", release)
                 return

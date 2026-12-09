@@ -1,7 +1,9 @@
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.aragos.aor.CardChoiceKind;
+import dev.aragos.aor.EconomyTables;
 import dev.aragos.aor.ExpansionAction;
+import dev.aragos.aor.ExpansionOfferView;
 import dev.aragos.aor.PlayerId;
 import dev.aragos.aor.ai.BotCandidate;
 
@@ -16,6 +18,30 @@ import java.util.Map;
 /** Paired offline comparison using the same released arena, sealed prompts and referee. */
 public final class ResearchPair {
     private static final String MARKET_VERSION = "aor-hard-2026-12-07-1";
+
+    private static ExpansionOfferView attackOffer(ReleasedHard.Decision work, String attack) {
+        var destination = attack.substring("attack ".length());
+        return work.view().getExpansionOffers().stream()
+                .filter(offer -> offer.getDestination().getValue().equals(destination))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** Spend the first-card price on a draw while there are still ordinary turns to use it. */
+    private static final class ExpansionCardBeforeAttack {
+        static String choose(ReleasedHard.Decision work, String hard, int threshold) {
+            var view = work.view();
+            if (!hard.startsWith("attack ") || !work.observation().getDecision().equals("expand")
+                    || view.getEndingTriggered() || view.getCurrentEpoch() >= 3
+                    || !Integer.valueOf(EconomyTables.INSTANCE.expansionCardCost(0))
+                            .equals(view.getExpansionCardCost())
+                    || !offered(work, "buy-expansion-card")) return hard;
+            var attack = attackOffer(work, hard);
+            if (attack == null || attack.getCompetitionWinProbability() == null) return hard;
+            return attack.getCompetitionWinProbability() * 100 < threshold
+                    ? "buy-expansion-card" : hard;
+        }
+    }
 
     private static boolean offered(ReleasedHard.Decision work, String command) {
         return work.observation().getCandidates().stream()
@@ -66,14 +92,11 @@ public final class ResearchPair {
                     }
                 yield selected;
             }
+            case "expansion-card-before-attack" ->
+                    ExpansionCardBeforeAttack.choose(work, hard, threshold);
             case "peaceful-market" -> {
                 if (!obs.getDecision().equals("expand") || !hard.startsWith("attack ")) yield hard;
-                var destination = hard.substring("attack ".length()).split(" ")[0];
-                var normal =
-                        view.getExpansionOffers().stream()
-                                .filter(o -> o.getDestination().getValue().equals(destination))
-                                .findFirst()
-                                .orElse(null);
+                var normal = attackOffer(work, hard);
                 if (normal == null
                         || normal.getCompetitionWinProbability() == null
                         || normal.getCompetitionWinProbability() * 100 >= threshold) yield hard;
