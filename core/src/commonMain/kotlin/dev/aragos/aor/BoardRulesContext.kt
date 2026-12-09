@@ -58,6 +58,16 @@ data class BoardRulesContext(
         return routes[destination]?.value.orEmpty()
     }
 
+    private val caravanTransitByPlayer by lazy {
+        players.mapValues { (_, profile) ->
+            lazy { ExpansionReach.caravanTransit(this, profile) }
+        }
+    }
+
+    /** Per-player passable Caravan intermediates in this immutable board and advance snapshot. */
+    internal fun caravanTransit(player: PlayerId): Set<ProvinceId> =
+        caravanTransitByPlayer[player]?.value.orEmpty()
+
     private val competitionsByPlayer by lazy {
         players.keys.associateWith { player ->
             lazy {

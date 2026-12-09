@@ -45,11 +45,20 @@ object ExpansionReach {
         if (!canEnter(profile, target)) return emptyList()
         val neighbors = context.configuration.landNeighbors[destination].orEmpty()
         val shipsAvailable = target.coastal && profile.ships.fleet != ShippingFleet.NONE
+        val caravanTransit =
+            if (AdvanceId.CARAVAN in profile.advances) context.caravanTransit(player)
+            else emptySet()
         val routes = buildList {
             for (base in context.bases(player)) {
                 if (base == destination) add(ExpansionRoute.Local(base))
                 if (base in neighbors) add(ExpansionRoute.Land(base))
-                addAll(caravanRoutes(context, profile, base, destination, neighbors))
+                if (caravanTransit.isNotEmpty()) {
+                    for (via in context.configuration.landNeighbors[base].orEmpty()) {
+                        if (via != destination && via in neighbors && via in caravanTransit) {
+                            add(ExpansionRoute.Caravan(base, via))
+                        }
+                    }
+                }
                 if (shipsAvailable) addAll(shippingRoutes(context, profile, base, target))
             }
         }
@@ -207,23 +216,17 @@ object ExpansionReach {
             requirement.isSatisfiedBy(profile.advances)
         }
 
-    private fun caravanRoutes(
+    internal fun caravanTransit(
         context: BoardRulesContext,
         profile: BoardPlayerProfile,
-        base: ProvinceId,
-        destination: ProvinceId,
-        neighbors: Set<ProvinceId>,
-    ): List<ExpansionRoute.Caravan> {
-        if (AdvanceId.CARAVAN !in profile.advances) return emptyList()
-        return context.configuration.landNeighbors[base]
-            .orEmpty()
-            .filter { via ->
-                via != destination &&
-                    via in neighbors &&
-                    canEnter(profile, context.province(via)) &&
-                    !opponentFills(context, profile.player, via)
+    ): Set<ProvinceId> = buildSet {
+        for (province in context.configuration.provinces) {
+            if (
+                canEnter(profile, province) && !opponentFills(context, profile.player, province.id)
+            ) {
+                add(province.id)
             }
-            .map { via -> ExpansionRoute.Caravan(base, via) }
+        }
     }
 
     private fun shippingRoutes(
