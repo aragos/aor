@@ -42,6 +42,28 @@ class BotAutomationTest(private val postgres: Boolean) {
         }
 
     @Test
+    fun aBotCanReturnACardAndBidWhileTheHumanIsStillChoosingCards() =
+        AutomationFixture(postgres, rules = RuleOptions(drawThreeKeepTwo = true)).use { fixture ->
+            val opening = fixture.claim()
+            val returnJob = opening.observations.single()
+            assertThat(returnJob.observation.decision).isEqualTo("return-card")
+            val bidding =
+                fixture.submit(opening, returnJob, returnJob.observation.candidates.first().command)
+            val bidJob = bidding.observations.single()
+            assertThat(bidJob.seat).isEqualTo(returnJob.seat)
+            assertThat(bidJob.observation.decision).isEqualTo("bid-capital")
+
+            val afterBid = fixture.submit(bidding, bidJob, "bid-capital 4")
+
+            assertThat(afterBid.revision).isEqualTo(bidding.revision)
+            assertThat(afterBid.observations.single().observation.decision).isEqualTo("return-card")
+            val human = fixture.snapshot()
+            assertThat(human.game.hand).hasSize(3)
+            assertThat(human.game.revealedBids).isEmpty()
+            assertThat(human.submitted).containsExactly(bidJob.seat).inOrder()
+        }
+
+    @Test
     fun storedNovember20HardSeatCanResumeAndSubmitItsSealedBid() =
         resumeStoredCheckpoint("aor-hard-2026-11-20-1")
 

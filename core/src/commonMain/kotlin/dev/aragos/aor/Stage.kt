@@ -5,7 +5,7 @@ enum class Stage {
     SHUFFLE,
     /** Starting-card distribution before capital bidding, using [SystemNeed.Draw]. */
     INITIAL_DRAW,
-    /** Private choice of one opening card to shuffle back before capital bidding. */
+    /** Opening card returns and private bids from seats that already kept their cards. */
     SETUP_RETURN,
     BIDDING,
     CAPITAL_TIE,
@@ -33,15 +33,8 @@ enum class Stage {
                     choice = "configure",
                 )
             SHUFFLE -> null
-            SETUP_RETURN -> Prompt.SinglePlayer(SetupDeal.choosingPlayer(state), "return-card")
-            BIDDING ->
-                Prompt.MultiPlayer(
-                    players =
-                        state.playerIds.filter { playerId ->
-                            state.playerState(playerId).capitalBid == null
-                        },
-                    choice = "bid-capital",
-                )
+            SETUP_RETURN -> SetupDeal.returnPrompt(state)
+            BIDDING -> SetupDeal.bidPrompt(state)
             CAPITAL_CHOICE ->
                 Prompt.SinglePlayer(
                     player =
@@ -92,7 +85,7 @@ enum class Stage {
                     LegalChoices()
                 }
             SETUP_RETURN ->
-                if (SetupDeal.choosingPlayer(state) == player) {
+                if (SetupDeal.hasOpeningChoice(state, player)) {
                     LegalChoices(
                         commands =
                             state.playerState(player).hand.map { card ->
@@ -100,14 +93,9 @@ enum class Stage {
                             }
                     )
                 } else {
-                    LegalChoices()
+                    capitalBidChoices(state, player)
                 }
-            BIDDING ->
-                if (state.playerState(player).capitalBid == null) {
-                    LegalChoices(commands = listOf("bid-capital"), bidMin = 0, bidMax = 40)
-                } else {
-                    LegalChoices()
-                }
+            BIDDING -> capitalBidChoices(state, player)
             CAPITAL_CHOICE ->
                 if ((prompt(state) as Prompt.SinglePlayer).player == player) {
                     LegalChoices(
@@ -143,5 +131,12 @@ enum class Stage {
                 }
             }
             else -> LegalChoices()
+        }
+
+    private fun capitalBidChoices(state: GameState, player: PlayerId): LegalChoices =
+        if (SetupDeal.canBid(state, player) && state.playerState(player).capitalBid == null) {
+            LegalChoices(commands = listOf("bid-capital"), bidMin = 0, bidMax = 40)
+        } else {
+            LegalChoices()
         }
 }

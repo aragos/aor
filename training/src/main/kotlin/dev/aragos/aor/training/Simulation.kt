@@ -112,13 +112,15 @@ class Simulation(private val maxDecisions: Int = 12000) {
                     "${state.stage}: ${state.prompts()}."
             }
             val prompt =
-                checkNotNull(state.prompts().singleOrNull()) {
+                checkNotNull(state.prompts().firstOrNull()) {
                     "A running game requires one decision: ${configuration.id}/$seed."
                 }
             val actors =
                 when (prompt) {
                     is Prompt.SinglePlayer -> listOf(prompt.player)
-                    is Prompt.MultiPlayer -> prompt.players
+                    is Prompt.MultiPlayer ->
+                        if (prompt.batchesActions) prompt.players
+                        else listOf(prompt.players.first())
                     is Prompt.System ->
                         error("Training authority must resolve system requests first.")
                 }

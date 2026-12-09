@@ -76,11 +76,8 @@ object TextCodec {
     }
 
     private fun promptedActor(state: GameState): PlayerId =
-        when (val prompt = state.prompts().singleOrNull()) {
-            is Prompt.SinglePlayer -> prompt.player
-            is Prompt.MultiPlayer -> prompt.players.singleOrNull()
-            else -> null
-        } ?: throw RuleViolation(ViolationCode.INVALID_COMMAND)
+        state.playerPrompts().flatMap(Prompt.PlayerDecision::players).singleOrNull()
+            ?: throw RuleViolation(ViolationCode.INVALID_COMMAND)
 
     private fun tokens(text: String): List<String> {
         checkRule('\n' !in text && '\r' !in text, ViolationCode.INVALID_COMMAND)

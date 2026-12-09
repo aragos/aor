@@ -24,18 +24,22 @@ try {
     const links = await page.evaluate(`[...document.querySelectorAll('.seat-links a')].map(a => ({path:a.getAttribute('href'), token:new URLSearchParams(a.hash.slice(1)).get('token')}))`);
     const id = links[0].path.split('/')[2].split('#')[0];
     const snapshot = link => fetch(`${api}/api/games/${id}`, {headers:{Authorization:`Bearer ${link.token}`}}).then(r => r.json());
-    const send = async (link, command) => {
-        const state = await snapshot(link);
+    const send = async (link, command, reviewed) => {
+        const state = reviewed ?? await snapshot(link);
         const response = await fetch(`${api}/api/games/${id}/commands`, {method:'POST',
             headers:{'Content-Type':'application/json', Authorization:`Bearer ${link.token}`},
-            body:JSON.stringify({expectedRevision:state.revision, command})});
+            body:JSON.stringify({expectedRevision:state.revision, expectedSubmissionVersion:state.submissionVersion, command})});
         assert(response.ok, await response.clone().text());
         return response.json();
     };
     await page.send('Page.navigate', {url:web + links[0].path});
-    const opening = await snapshot(links[0]);
+    const [opening, second, third] = await Promise.all(links.map(snapshot));
     assert.equal(opening.game.stage, 'SETUP_RETURN');
     assert(opening.game.hand.every(card => card.definition.kind !== 'event'));
+    for (const state of [opening, second, third]) {
+        assert.equal(state.game.hand.length, 3);
+        assert.deepEqual(state.prompt.players, ['p1','p2','p3']);
+    }
     await page.wait(`document.querySelectorAll('[data-hand-card]').length === 3`, 'three opening cards');
     await waitForMap(page, opening);
     const reference = opening.game.hand[0].reference;
@@ -73,6 +77,11 @@ try {
     await page.evaluate(`window.dispatchEvent(new Event('pageshow'))`);
     await page.wait(`window.openingPolls > 0`, 'live polling');
     assert.equal(await page.evaluate(`document.querySelector('[data-hand-card="${reference}"]').getAttribute('aria-pressed')`), 'true', 'Polling preserves selection');
+    // Carol can return a card while Alice's selection is still open.
+    const carol = await send(links[2], `return-card ${third.game.hand[0].reference}`, third);
+    await page.evaluate(`window.dispatchEvent(new Event('pageshow'))`);
+    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.endsWith(' ${carol.revision}')`, 'poll after another return');
+    assert.equal(await page.evaluate(`document.querySelector('[data-hand-card="${reference}"]').getAttribute('aria-pressed')`), 'true');
     await page.evaluate(`document.querySelector('.selected-action-confirmation').click()`);
     await page.wait(`document.querySelectorAll('[data-hand-card]').length === 2 && !document.querySelector('.selected-action-confirmation')`, 'kept hand and selection cleanup');
     const returned = await snapshot(links[0]);
@@ -82,21 +91,36 @@ try {
     await page.reload();
     await page.wait(`document.querySelectorAll('[data-hand-card]').length === 2`, 'retained hand after reload');
     assert.equal((await snapshot(links[0])).revision, returned.revision);
-    for (const link of links.slice(1)) {
-        const own = await snapshot(link);
-        await send(link, `return-card ${own.game.hand[0].reference}`);
-    }
-    await page.wait(`document.querySelector('#bid')`, 'neighboring capital bid');
+    assert.equal(returned.game.stage, 'SETUP_RETURN');
+    assert.equal(observer.game.hand.length, 3, 'Bob is still choosing cards');
+    await page.wait(`document.querySelector('#bid')`, 'immediate capital bid');
+    assert.match(await page.evaluate(`document.querySelector('.decision-status').textContent`), /Your move/i);
     await page.fill('#bid', '7');
-    await page.evaluate(`document.querySelector('.bid-action').click()`);
-    await page.wait(`document.querySelector('.pending-submission')?.textContent.includes('$7')`, 'capital bid after keeping cards');
+    await page.screenshot(join(artifacts, 'opening-capital-bid-desktop.png'), 1280, 900);
     await page.screenshot(join(artifacts, 'opening-capital-bid-phone.png'), 390, 844, true);
+    await page.evaluate(`document.querySelector('.bid-action').scrollIntoView({block:'nearest'})`);
+    assert(await page.evaluate(`(() => {const r = document.querySelector('.bid-action').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight;})()`), 'Phone bid submission is reachable');
+    await page.evaluate(`document.querySelector('.bid-action').click()`);
+    await page.wait(`document.querySelector('.pending-submission')?.textContent.includes('$7') &&
+        document.querySelector('.decision-status.is-waiting')`, 'wait only after submitting the bid');
+    assert.equal((await snapshot(links[1])).pendingBid, null, 'Alice’s bid amount is private');
+    await page.fill('#bid', '8');
+    const bob = await send(links[1], `return-card ${second.game.hand[0].reference}`, second);
+    assert.equal(bob.game.stage, 'BIDDING');
+    await page.evaluate(`window.dispatchEvent(new Event('pageshow'))`);
+    await page.wait(`document.querySelector('.waiting-players')?.textContent.includes('Carol')`, 'wait for both remaining bids');
+    assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '8', 'Bid draft survives the last return');
+    assert.equal((await snapshot(links[0])).pendingBid, 7);
+    await send(links[1], 'bid-capital 4');
+    const reveal = await send(links[2], 'bid-capital 2');
+    assert.deepEqual(reveal.game.revealedBids, {p1:7,p2:4,p3:2});
+    await page.wait(`document.querySelector('.capital-choices') && !document.querySelector('#bid')`, 'revealed bids and capital selection');
 
     const rejected = await fetch(`${api}/api/games`, {method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({players:['A','B','C','D','E','F'],options:{'draw-three-keep-two':'enabled','initial-card':'commodity-only'}})});
     assert.equal(rejected.status, 422);
     assert.equal((await rejected.json()).code, 'INSUFFICIENT_INITIAL_CARDS');
-    console.log('Passed: preserved filters, five-option creation, private opening choice, desktop/phone confirmation, reference/focus, rejection/polling preservation, commit cleanup, reload, capital bidding and six-player guard.');
+    console.log('Passed: preserved filters, five-option creation, parallel private opening choices, desktop/phone confirmation, reference/focus, rejection/polling preservation, commit cleanup, reload, immediate sealed bidding, draft preservation through the last return, and insufficient-deck guard.');
 } finally {
     page.ws.close();
     await fetch(`${process.env.MAP_CDP_URL}/json/close/${page.target.id}`);

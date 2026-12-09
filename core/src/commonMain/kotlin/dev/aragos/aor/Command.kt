@@ -64,11 +64,14 @@ sealed interface Command {
         override fun toText(): String = "bid-capital $amount"
 
         override fun applyTo(state: GameState, actor: PlayerId): GameState {
-            checkRule(state.stage == Stage.BIDDING, ViolationCode.WRONG_PHASE)
+            checkRule(SetupDeal.canBid(state, actor), ViolationCode.WRONG_PHASE)
             checkRule(state.playerState(actor).capitalBid == null, ViolationCode.WRONG_PLAYER)
             checkRule(amount in 0..40, ViolationCode.INVALID_BID)
             val submitted = state.updatePlayer(actor) { player -> player.copy(capitalBid = amount) }
-            if (submitted.players.values.any { player -> player.capitalBid == null }) {
+            if (
+                submitted.stage != Stage.BIDDING ||
+                    submitted.players.values.any { player -> player.capitalBid == null }
+            ) {
                 return submitted
             }
             val bids =

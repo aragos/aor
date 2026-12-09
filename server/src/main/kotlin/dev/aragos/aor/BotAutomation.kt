@@ -213,7 +213,9 @@ internal object BotAutomation {
             } else game
         }
         // Setup and phase-opening prompts each belong directly to their responding seat.
-        val responder = (before.prompts().singleOrNull() as? Prompt.SinglePlayer)?.player
+        val responder =
+            if (phase == Stage.SETUP_RETURN) game.revisions.last().author
+            else (before.prompts().singleOrNull() as? Prompt.SinglePlayer)?.player
         return if (
             responder != null &&
                 responder in game.bots &&
@@ -482,6 +484,7 @@ internal object BotAutomation {
             observations =
                 choices.entries
                     .filter { it.key in game.bots }
+                    .sortedBy { (_, choice) -> choice != "bid-capital" }
                     .take(1)
                     .map { (seat, choice) ->
                         val bot =
@@ -566,12 +569,10 @@ internal object BotAutomation {
     }
 
     private fun readyChoices(game: StoredGame): Map<PlayerId, String> =
-        when (val prompt = game.state().prompts().singleOrNull()) {
-            is Prompt.SinglePlayer -> mapOf(prompt.player to prompt.choice)
-            is Prompt.MultiPlayer ->
-                prompt.players.filterNot { it in game.pendingBids }.associateWith { prompt.choice }
-            else -> emptyMap()
-        }
+        game
+            .readyPrompts(game.state())
+            .flatMap { prompt -> prompt.players.map { player -> player to prompt.choice } }
+            .toMap()
 
     private fun decisionId(game: StoredGame, seat: PlayerId): String =
         digest("${game.id}:${game.revision}:$seat:${game.submissionVersions[seat].orEmpty()}")

@@ -11,9 +11,25 @@ class OpeningSelectionTest {
     fun everySupportedOpeningFilterDealsThreeAndKeepsTwoBeforeBidding() {
         for (count in 3..6) {
             for (rule in InitialCardRule.entries) {
-                if (count == 6 && rule == InitialCardRule.COMMODITY_ONLY) continue
                 for (modified in listOf(false, true)) {
+                    val options =
+                        RuleOptions(
+                            initialCard = rule,
+                            deckModification = modified,
+                            drawThreeKeepTwo = true,
+                        )
+                    if (!options.supportsInitialDeal(count)) continue
                     val opening = opening(count, rule, modified)
+                    assertThat(opening.state.players.values.map { it.hand.size })
+                        .containsExactlyElementsIn(List(count) { 3 })
+                    assertThat(opening.state.prompts())
+                        .containsExactly(
+                            Prompt.MultiPlayer(
+                                opening.state.playerIds,
+                                "return-card",
+                                batchesActions = false,
+                            )
+                        )
                     val bidding = keepTwo(opening)
                     assertThat(bidding.state.stage).isEqualTo(Stage.BIDDING)
                     assertThat(bidding.state.players.values.map { it.hand.size })
@@ -57,19 +73,19 @@ class OpeningSelectionTest {
         assertThat(failure.code).isEqualTo(ViolationCode.INVALID_OUTCOME)
         val shuffled = returned.step(Entry.Shuffle(request.cards.reversed()))
         assertThat(shuffled.deck).containsExactlyElementsIn(request.cards.reversed()).inOrder()
-        assertThat(shuffled.pendingDraw()?.player).isEqualTo(PlayerId("p2"))
+        assertThat(shuffled.pendingDraw()).isNull()
+        assertThat(shuffled.stage).isEqualTo(Stage.SETUP_RETURN)
     }
 
     @Test
-    fun onlyTheCurrentOwnerMayReturnAnOpeningCard() {
+    fun aPlayerCannotReturnAnotherPlayersCard() {
         val opening = opening()
         val card = opening.state.playerState(p1).hand.first()
         val failure =
             assertFailsWith<RuleViolation> {
                 opening.state.step(TextCodec.parse("p2: return-card ${card.reference}"))
             }
-        assertThat(failure.code).isEqualTo(ViolationCode.WRONG_PLAYER)
-        assertThat(opening.state.legalChoices(PlayerId("p2")).commands).isEmpty()
+        assertThat(failure.code).isEqualTo(ViolationCode.INVALID_CARD_RETURN)
     }
 
     @Test
@@ -91,21 +107,74 @@ class OpeningSelectionTest {
     }
 
     @Test
-    fun sixPlayerCommodityOnlyOpeningIsRejectedBeforeDrawing() {
-        for (modified in listOf(false, true)) {
-            val options =
-                RuleOptions(
-                    initialCard = InitialCardRule.COMMODITY_ONLY,
-                    drawThreeKeepTwo = true,
-                    deckModification = modified,
-                )
-            val configured = Scenario.create(6).state.copy(rules = options)
+    fun parallelDealRequiresThreeEligibleCardsPerPlayer() {
+        val unsupported =
+            listOf(
+                4 to
+                    RuleOptions(
+                        initialCard = InitialCardRule.COMMODITY_ONLY,
+                        drawThreeKeepTwo = true,
+                    ),
+                5 to
+                    RuleOptions(
+                        initialCard = InitialCardRule.COMMODITY_ONLY,
+                        deckModification = true,
+                        drawThreeKeepTwo = true,
+                    ),
+                6 to RuleOptions(initialCard = InitialCardRule.NO_EVENTS, drawThreeKeepTwo = true),
+            )
+        for ((count, options) in unsupported) {
+            val configured = Scenario.create(count).state.copy(rules = options)
             val failure =
                 assertFailsWith<RuleViolation> {
                     configured.step(TextCodec.parse("p1: start"))
                 }
             assertThat(failure.code).isEqualTo(ViolationCode.INSUFFICIENT_INITIAL_CARDS)
         }
+    }
+
+    @Test
+    fun legacyCommodityOnlyGameCanContinueWithFivePlayers() {
+        val current = Scenario.create(5)
+        val legacy =
+            current
+                .copy(state = GameState(current.state.header.copy(parallelOpeningReturns = false)))
+                .play(
+                    "p1: set-option draw-three-keep-two enabled",
+                    "p1: set-option initial-card commodity-only",
+                    "p1: start",
+                )
+        assertThat(legacy.state.players.values.map { it.hand.size })
+            .containsExactly(3, 0, 0, 0, 0)
+            .inOrder()
+        val bidding = keepTwo(legacy)
+        val completed =
+            bidding.play(
+                "p1: bid-capital 5",
+                "p2: bid-capital 4",
+                "p3: bid-capital 3",
+                "p4: bid-capital 2",
+                "p5: bid-capital 1",
+            )
+        assertThat(completed.state.stage).isEqualTo(Stage.CAPITAL_CHOICE)
+        assertThat(replay(completed.state.header, completed.lines)).isEqualTo(completed.state)
+    }
+
+    @Test
+    fun aPlayerCanBidAfterReturningBeforeAnyOtherPlayerReturns() {
+        val dealt = opening()
+        val last = dealt.state.playerIds.last()
+        val card = dealt.state.playerState(last).hand.first()
+        val kept = dealt.play("$last: return-card ${card.reference}")
+        assertThat(kept.state.legalChoices(last).commands).containsExactly("bid-capital")
+
+        val bid = kept.play("$last: bid-capital 4")
+
+        assertThat(bid.state.stage).isEqualTo(Stage.SETUP_RETURN)
+        assertThat(bid.state.viewForPlayer(p1).revealedBids).isEmpty()
+        assertThat(bid.state.playerState(p1).hand).hasSize(3)
+        assertThat(bid.state.playerState(last).cash).isEqualTo(40)
+        assertThat(replay(bid.state.header, bid.lines)).isEqualTo(bid.state)
     }
 
     @Test

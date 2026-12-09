@@ -3,6 +3,12 @@ import type {Snapshot} from './api';
 /** Committed decision boundaries exclude polling revisions and private readiness changes. */
 export function decisionIdentity(snapshot: Snapshot): string {
     const {game, gameId, viewerId, prompt} = snapshot;
+    const choices = snapshot.legalChoices.commands;
+    const openingChoice = choices.includes('bid-capital') ? 'bid-capital'
+        : choices.some(command => command.startsWith('return-card ')) ? 'return-card' : null;
+    if (openingChoice) {
+        return JSON.stringify([gameId, viewerId, snapshot.status, snapshot.undo?.editRevision, openingChoice]);
+    }
     const activity = game.activity;
     return JSON.stringify([gameId, viewerId, snapshot.status, snapshot.undo?.editRevision, game.turnNumber, game.stage, activity?.actor,
         activity?.decisionPlayer, activity?.choice, activity?.purchaseStep, activity?.decisionEntry,

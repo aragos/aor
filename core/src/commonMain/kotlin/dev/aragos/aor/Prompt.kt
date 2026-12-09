@@ -16,9 +16,22 @@ sealed interface SystemNeed {
 }
 
 sealed interface Prompt {
-    data class SinglePlayer(val player: PlayerId, val choice: String) : Prompt
+    sealed interface PlayerDecision : Prompt {
+        val players: List<PlayerId>
+        val choice: String
+    }
 
-    data class MultiPlayer(val players: List<PlayerId>, val choice: String) : Prompt
+    data class SinglePlayer(val player: PlayerId, override val choice: String) : PlayerDecision {
+        override val players: List<PlayerId>
+            get() = listOf(player)
+    }
+
+    data class MultiPlayer(
+        override val players: List<PlayerId>,
+        override val choice: String,
+        /** Whether actions take effect together after the whole batch has submitted. */
+        val batchesActions: Boolean = true,
+    ) : PlayerDecision
 
     data class System(val need: SystemNeed) : Prompt
 }

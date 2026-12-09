@@ -274,7 +274,11 @@ class GameService(
             store.update(id) { current ->
                 val player = authenticate(current, access)
                 if (current.status != GameStatus.ACTIVE) throw ServiceFailure(422, "GAME_INACTIVE")
-                if (current.revision != expectedRevision) {
+                val revisionChanged = current.revision != expectedRevision
+                if (
+                    revisionChanged &&
+                        !current.hasOnlyOtherOpeningReturnsSince(expectedRevision, player)
+                ) {
                     throw ServiceFailure(409, "STALE_REVISION")
                 }
                 val administrative =
@@ -287,10 +291,17 @@ class GameService(
                 val command =
                     if (administrative) null
                     else TextCodec.parseAction(text, current.state(), actor = player).command
+                val withdrawing = text.trim() == "withdraw-bid"
+                if (
+                    revisionChanged &&
+                        command !is Command.ReturnCard &&
+                        command !is Command.BidCapital &&
+                        !withdrawing
+                ) {
+                    throw ServiceFailure(409, "STALE_REVISION")
+                }
                 val privateWrite =
-                    text.trim() == "withdraw-bid" ||
-                        command is Command.BidCapital ||
-                        command is Command.BuyTokens
+                    withdrawing || command is Command.BidCapital || command is Command.BuyTokens
                 if (
                     privateWrite && expectedSubmissionVersion != current.submissionVersions[player]
                 ) {
@@ -550,22 +561,10 @@ class GameService(
     private fun snapshot(stored: StoredGame, player: PlayerId?): GameSnapshot {
         val history = HistoryProjection.forPlayer(stored, player)
         val state = history.state
+        val prompts = stored.readyPrompts(state)
         val prompt =
-            when (val current = state.prompts().singleOrNull()) {
-                is Prompt.SinglePlayer ->
-                    PromptView(
-                        messageId = "prompt.${current.choice}",
-                        players = listOf(current.player),
-                    )
-                is Prompt.MultiPlayer ->
-                    PromptView(
-                        messageId = "prompt.${current.choice}",
-                        players =
-                            current.players.filterNot { participant ->
-                                participant in stored.pendingBids
-                            },
-                    )
-                else -> null
+            (prompts.firstOrNull { player in it.players } ?: prompts.firstOrNull())?.let {
+                PromptView(messageId = "prompt.${it.choice}", players = it.players)
             }
         return GameSnapshot(
             gameId = stored.id,

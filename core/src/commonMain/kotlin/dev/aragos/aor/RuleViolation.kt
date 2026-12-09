@@ -40,7 +40,7 @@ enum class ViolationCode(val description: String) {
     UNAVAILABLE_CAPITAL("The selected capital is unavailable."),
     INVALID_OUTCOME("The system outcome does not match the pending request."),
     INSUFFICIENT_INITIAL_CARDS(
-        "Draw three, keep two with commodities only supports at most five players."
+        "The initial-card filter does not leave enough eligible cards for this opening deal."
     ),
     INVALID_CARD_RETURN("Choose one of your three opening cards to shuffle back into the deck."),
     UNSUPPORTED_OPTION("The requested game option is unsupported."),

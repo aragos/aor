@@ -52,8 +52,10 @@ plans and historical reads too. Only administrative exports include complete hid
 ETags exclude other players' private writes.
 
 Simultaneous bids/purchases persist outside the log until all seats submit; validate and append the
-whole batch atomically in stable player order. Pending values have no game effect and may be replaced
-or withdrawn. Private writes compare public revision and an opaque owner receipt under the lock;
+whole batch atomically in stable player order. During a draw-three-keep-two opening, players can
+submit a sealed capital bid after their own return, while others still choose cards. Opening writes
+can cross revisions containing only other seats' parallel returns. Pending values have no game
+effect and may be replaced or withdrawn. Private writes compare public revision and an opaque owner receipt under the lock;
 other owners' private writes do not conflict. Bounded UUID receipts reconcile lost responses without
 retaining amounts. [Commands](commands.md) owns API fields and diagnostics.
 

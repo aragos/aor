@@ -83,11 +83,12 @@ internal data class Scenario(val state: GameState, val lines: List<String> = emp
     }
 
     private fun nextAction(): Scenario {
-        val prompt = state.prompts().single()
+        val prompt = state.prompts().first()
         if (prompt is Prompt.MultiPlayer) {
             val actor = prompt.players.first()
             val command =
                 when (state.stage) {
+                    Stage.SETUP_RETURN -> state.legalChoices(actor).commands.first()
                     Stage.BIDDING ->
                         "bid-capital ${state.playerIds.size - state.playerIds.indexOf(actor)}"
                     else -> "buy-tokens ${state.playerIds.indexOf(actor)}"
