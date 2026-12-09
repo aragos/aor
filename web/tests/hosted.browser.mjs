@@ -327,10 +327,14 @@ export async function checkHosted(page, web, artifacts) {
                 const account = document.querySelector('.game-header .account-controls').getBoundingClientRect();
                 const title = document.querySelector('.game-name').getBoundingClientRect();
                 const logo = document.querySelector('.games-home').getBoundingClientRect();
+                const feedback = document.querySelector('.feedback-entry').getBoundingClientRect();
+                const stage = document.querySelector('.header-stage').getBoundingClientRect();
                 return brand.top < account.bottom && account.top < brand.bottom &&
                     logo.right <= title.left && title.right <= account.left &&
+                    account.bottom <= feedback.top && stage.right <= feedback.left &&
+                    stage.top < feedback.bottom && feedback.top < stage.bottom &&
                     document.querySelector('.game-header .account-controls button').checkVisibility();
-            })()`), true, 'The logo, game title, user and sign out share the top phone header row without overlap');
+            })()`), true, 'The phone header keeps the account beside the title and feedback beside the phase');
             await page.click('Sign out');
             await page.wait(`document.querySelector('.spectator-table') && !document.querySelector('#bid, .table-hand')`, 'In-game sign out clears private controls and returns to spectating');
             await page.send('Emulation.clearDeviceMetricsOverride');
