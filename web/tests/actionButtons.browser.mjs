@@ -130,7 +130,7 @@ export async function checkActionButtons(page, web, baseline) {
         assert.notEqual(frame.gap, '0px', 'Larger action sets use separate buttons');
         await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `aor-action-footer-multiple-${width}.png`));
     }
-    await show({prompt:{messageId:'prompt.bid-capital',players:[viewer]},legalChoices:{commands:[],bidMin:0,bidMax:40},game:{stage:'BIDDING'}});
+    await show({prompt:{messageId:'prompt.bid-capital',players:[viewer]},legalChoices:{commands:['bid-capital'],bidMin:0,bidMax:40},game:{stage:'BIDDING'}});
     assert.equal(await page.evaluate(`document.querySelector('.bid-action').form === document.querySelector('#bid').form`), true, 'Footer button retains native form ownership');
     const before = await page.evaluate('window.mapCommands.length');
     await page.fill('#bid','-1');
