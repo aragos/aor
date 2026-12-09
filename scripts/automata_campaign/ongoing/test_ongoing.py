@@ -223,6 +223,28 @@ class ResearchLedgerTest(unittest.TestCase):
         self.assertIn("0/240 paired deals", summary)
         self.assertNotIn("percentage points", summary)
 
+    def test_prose_email_combines_the_discovery_and_retest_for_one_rule(self):
+        discovery = self.discovery()
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET closed=created+1, verdict='advance', stats=? WHERE id=?",
+                (ongoing.wire(dict(gain_pp=3.33, pairs=240)), discovery["id"]),
+            )
+        replication = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
+        closed = replication["created"] + 10
+        with self.db:
+            self.db.execute(
+                "UPDATE trials SET closed=?, verdict='not-replicated', stats=? WHERE id=?",
+                (closed, ongoing.wire(dict(gain_pp=-0.24, pairs=1680)), replication["id"]),
+            )
+
+        summary = ongoing.report(self.home, cutoff=closed + 1, prose=True)
+
+        self.assertEqual(summary.count("keeping $33 in reserve"), 1)
+        self.assertIn("raised the first-place share by 3.33 percentage points", summary)
+        self.assertIn("On 1,680 fresh paired deals, the same rule lowered", summary)
+        self.assertNotIn("earned formal qualification", summary)
+
 
 if __name__ == "__main__":
     unittest.main()

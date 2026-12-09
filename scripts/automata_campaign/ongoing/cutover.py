@@ -16,6 +16,11 @@ from contextlib import closing
 import ongoing
 
 HERE = Path(__file__).resolve().parent
+OLD_EMAIL_HOOK = (
+    "    from . import paired_bridge\n    paired = paired_bridge.digest(db, at)\n"
+    "    if paired is not None:\n        return paired"
+)
+EMAIL_HOOK = OLD_EMAIL_HOOK.replace("digest(db, at)", "digest(db, at, prose=True)")
 PATCHES = {
     "campaign.py": (
         "def work(path, steps):",
@@ -27,7 +32,7 @@ PATCHES = {
     ),
     "email_digest.py": (
         "def render(db, at):",
-        "    from . import paired_bridge\n    paired = paired_bridge.digest(db, at)\n    if paired is not None:\n        return paired",
+        EMAIL_HOOK,
     ),
     "delivery.py": (
         "def research_instructions(database):",
@@ -76,8 +81,20 @@ def upgrade(home, legacy, database):
     marker = database.parent / "paired-worker.json"
     if not marker.is_file() or Path(json.loads(marker.read_text())["home"]) != home:
         raise ValueError("Specify the currently installed paired worker")
-    update_bridge(home, legacy / "scripts/strategy_lab")
+    source = legacy / "scripts/strategy_lab"
+    email = source / "email_digest.py"
+    text = email.read_text()
+    if text.count(OLD_EMAIL_HOOK) == 1:
+        updated = text.replace(OLD_EMAIL_HOOK, EMAIL_HOOK)
+        compile(updated, str(email), "exec")
+    elif text.count(EMAIL_HOOK) == 1:
+        updated = None
+    else:
+        raise ValueError("Preserve unrecognized changes to the existing email hook")
     update_worker(home)
+    update_bridge(home, source)
+    if updated is not None:
+        atomic(email, updated.encode())
 
 
 def install(home, legacy, database, size):
@@ -118,7 +135,10 @@ def install(home, legacy, database, size):
             shutil.copy2(path, old)
         base = old.read_text()
         mod = base.replace(line + "\n", line + "\n" + addition + "\n")
-        if data not in (base, mod):
+        recognized = (base, mod)
+        if name == "email_digest.py":
+            recognized += (mod.replace(EMAIL_HOOK, OLD_EMAIL_HOOK),)
+        if data not in recognized:
             raise ValueError("Preserve unrecognized local modifications in " + str(path))
         compile(mod, str(path), "exec")
         paths[path] = mod.encode()

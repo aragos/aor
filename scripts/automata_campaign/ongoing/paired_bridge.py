@@ -37,7 +37,7 @@ def work(database):
     return True
 
 
-def digest(db, at, live=False):
+def digest(db, at, live=False, *, prose=False):
     path = db.execute("PRAGMA database_list").fetchone()[2]
     state = marker(path)
     if not state:
@@ -55,9 +55,12 @@ def digest(db, at, live=False):
             "report",
             "--before",
             str(end),
+            *(["--prose"] if prose else []),
         ],
         text=True,
     ).strip()
+    if prose:
+        return readout
     return (
         "Age of Renaissance paired strategy research\n\n"
         + readout

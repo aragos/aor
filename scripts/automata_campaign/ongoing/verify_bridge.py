@@ -42,6 +42,9 @@ def verify(study, legacy):
                 dest.execute("PRAGMA journal_mode=DELETE")
             dest.close()
         cutover.install(new, fake, original, 1)
+        email = fake / "scripts/strategy_lab/email_digest.py"
+        assert cutover.EMAIL_HOOK in email.read_text()
+        email.write_text(email.read_text().replace(cutover.EMAIL_HOOK, cutover.OLD_EMAIL_HOOK))
         cutover.upgrade(new, fake, original)
         code = """
 import sys
@@ -51,8 +54,11 @@ from scripts.strategy_lab import store,reports,email_digest,delivery
 p=Path(sys.argv[1])
 with store.connect(p) as db:
  instant=datetime.now(timezone.utc)+timedelta(days=1)
- for text in (reports.report(db,instant),email_digest.render(db,instant)):
-  assert 'paired strategy research' in text and 'paired deals' in text
+ report=reports.report(db,instant)
+ email=email_digest.render(db,instant)
+ assert 'paired strategy research' in report and 'paired deals' in report
+ assert 'paired deals' in email and 'deckModification=' not in email
+ assert 'paired strategy research' not in email
  assert 'qualification' in delivery.research_instructions(p)
  print('Existing chat and email renderers read the paired ledger. Existing scheduled checkpoint routes qualification leads.')
 """
