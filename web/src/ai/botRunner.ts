@@ -1,5 +1,4 @@
-import type {BotAgreementAction} from './agreementPolicy.ts';
-import type {BotAgreementSeat, BotJob, BotWork} from '../api.ts';
+import type {BotAgreementAction, BotAgreementSeat, BotJob, BotWork} from '../api.ts';
 
 export type BotRunnerStatus = 'starting' | 'waiting' | 'thinking' | 'other' | 'paused' | 'stopped' | 'uncertain' | 'finished';
 

@@ -75,6 +75,19 @@ class TrainingTest {
     }
 
     @Test
+    fun aRepeatedDealReproducesItsNegotiationsAndPromisedCardPlays() {
+        val setup = TrainingMatrix.stratified.first()
+        val competitors = List(setup.playerCount) { Competitor(BotModels.default) }
+        val first = Simulation().play(setup, 19790531, competitors)
+        val repeated = Simulation().play(setup, 19790531, competitors)
+
+        assertThat(first.coverage.agreements["PROMISED_PLAY"] ?: 0).isGreaterThan(0)
+        assertThat(repeated.discussionDigest).isEqualTo(first.discussionDigest)
+        assertThat(repeated.coverage.agreements).isEqualTo(first.coverage.agreements)
+        assertThat(repeated.scores).isEqualTo(first.scores)
+    }
+
+    @Test
     fun reportedSixPlayerTrainingSeedCompletesAndReplays() {
         val configuration =
             TrainingConfiguration(

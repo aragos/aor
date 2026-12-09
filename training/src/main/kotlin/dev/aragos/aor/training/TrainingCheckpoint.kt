@@ -76,6 +76,7 @@ fun trainingSignature(configuration: String): String {
     val locations =
         listOf(
                 BotPolicy::class.java,
+                dev.aragos.aor.AgreementSession::class.java,
                 dev.aragos.aor.GameState::class.java,
                 TrainingCheckpoint::class.java,
             )

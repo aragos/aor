@@ -5,11 +5,12 @@ internal object Agreements {
     const val RECEIPT_LIMIT = 64
 
     /** A history edit begins a fresh negotiation window, even when the turn number repeats. */
-    private data class Window(
+    internal data class Window(
         val id: String,
         val turn: Int,
         val remaining: List<PlayerId>,
         val opponents: List<PlayerId>,
+        val scale: PayoutScale,
     ) {
         /** The active sender can answer a counter until the entire Play Cards phase ends. */
         fun responders(offer: AgreementOffer): List<PlayerId> =
@@ -40,26 +41,44 @@ internal object Agreements {
             }
     }
 
-    private fun window(game: StoredGame): Window? {
-        val state = game.state()
-        if (state.stage != Stage.PLAY_CARDS || game.status != GameStatus.ACTIVE) return null
-        val turn = checkNotNull(state.turnNumber) { "Ordinary card play requires a turn number." }
+    fun window(game: StoredGame): Window? {
+        if (game.status != GameStatus.ACTIVE) return null
         val edit = game.revisions.lastOrNull { it.replaceFrom != null }?.id ?: game.baseRevision
-        val opponents = state.turnOrder.filter { state.playerState(it).misery != MiseryStep.CHAOS }
-        val remaining = state.turnOrder.drop(state.flow.cursor).filter { it in opponents }
-        return Window("$turn/$edit", turn, remaining, opponents)
+        return window(game.state(), edit)
     }
 
-    fun view(game: StoredGame, viewer: PlayerId?, historical: Boolean = false): AgreementsView {
-        val current = if (historical) null else window(game)
+    fun window(state: GameState, edit: Int): Window? {
+        if (state.stage != Stage.PLAY_CARDS) return null
+        val turn = checkNotNull(state.turnNumber) { "Ordinary card play requires a turn number." }
+        val opponents = state.turnOrder.filter { state.playerState(it).misery != MiseryStep.CHAOS }
+        val remaining = state.turnOrder.drop(state.flow.cursor).filter { it in opponents }
+        return Window("$turn/$edit", turn, remaining, opponents, scale(state))
+    }
+
+    fun view(game: StoredGame, viewer: PlayerId?, historical: Boolean = false): AgreementsView =
+        view(
+            game.agreements,
+            viewer,
+            if (historical) null else window(game),
+            game.revision,
+            historical,
+        )
+
+    fun view(
+        agreements: AgreementState,
+        viewer: PlayerId?,
+        current: Window?,
+        revision: Int,
+        historical: Boolean = false,
+    ): AgreementsView {
         val offers =
-            game.agreements.offers
-                .filter { it.revision <= game.revision }
+            agreements.offers
+                .filter { it.revision <= revision }
                 .map { stored ->
                     val offer =
                         if (historical) {
                             stored.copy(
-                                responses = stored.responses.filter { it.revision <= game.revision }
+                                responses = stored.responses.filter { it.revision <= revision }
                             )
                         } else {
                             stored
@@ -73,14 +92,13 @@ internal object Agreements {
             if (current != null && proposer != null) {
                 current.remaining -
                     proposer -
-                    current.usedTargets(game.agreements.offers, proposer, AgreementKind.PAYOUT)
+                    current.usedTargets(agreements.offers, proposer, AgreementKind.PAYOUT)
             } else {
                 emptyList()
             }
         val attackTargets =
             if (current != null && proposer != null) {
-                val used =
-                    current.usedTargets(game.agreements.offers, proposer, AgreementKind.ATTACK)
+                val used = current.usedTargets(agreements.offers, proposer, AgreementKind.ATTACK)
                 current.attacks(proposer).filterNot { it.target in used }
             } else {
                 emptyList()
@@ -89,9 +107,9 @@ internal object Agreements {
             windowId = current?.id,
             turn = current?.turn,
             remainingPlayers = current?.remaining.orEmpty(),
-            scale = current?.let { scale(game) },
+            scale = current?.scale,
             alwaysDecline =
-                viewer?.takeUnless { historical }?.let { it in game.agreements.alwaysDecline },
+                viewer?.takeUnless { historical }?.let { it in agreements.alwaysDecline },
             payoutTargets = payoutTargets,
             attackTargets = attackTargets,
             offers = offers,
@@ -113,20 +131,7 @@ internal object Agreements {
         ) {
             throw ServiceFailure(409, "STALE_AGREEMENTS")
         }
-        val current = window(game)
-        val updated =
-            if (request.operation == AgreementOperation.PREFERENCE) {
-                preference(game, player, request.alwaysDecline == true, current)
-            } else {
-                if (current == null) {
-                    throw ServiceFailure(409, "AGREEMENT_WINDOW_UNAVAILABLE")
-                }
-                when (request.operation) {
-                    AgreementOperation.PROPOSE_PAYOUT,
-                    AgreementOperation.PROPOSE_ATTACK -> propose(game, player, request, current)
-                    else -> respond(game, player, request, current)
-                }
-            }
+        val updated = update(state, player, request, window(game))
         val next =
             updated.copy(
                 receipts = state.receipts + (player to (receipts + request).takeLast(RECEIPT_LIMIT))
@@ -134,13 +139,36 @@ internal object Agreements {
         return game.copy(agreements = next).also { it.rememberValidatedState(game.state()) }
     }
 
+    /** Apply one authorized set of terms at its current window, independently of storage. */
+    fun update(
+        state: AgreementState,
+        player: PlayerId,
+        request: AgreementRequest,
+        current: Window?,
+    ): AgreementState {
+        if (request.operation == AgreementOperation.PREFERENCE) {
+            return preference(
+                state,
+                player,
+                request.alwaysDecline == true,
+                current,
+                request.expectedRevision,
+            )
+        }
+        if (current == null) throw ServiceFailure(409, "AGREEMENT_WINDOW_UNAVAILABLE")
+        return when (request.operation) {
+            AgreementOperation.PROPOSE_PAYOUT,
+            AgreementOperation.PROPOSE_ATTACK -> propose(state, player, request, current)
+            else -> respond(state, player, request, current)
+        }
+    }
+
     private fun propose(
-        game: StoredGame,
+        state: AgreementState,
         player: PlayerId,
         request: AgreementRequest,
         current: Window,
     ): AgreementState {
-        val state = game.agreements
         if (state.offers.any { it.id == request.operationId }) {
             throw ServiceFailure(409, "AGREEMENT_OPERATION_REUSED")
         }
@@ -162,7 +190,7 @@ internal object Agreements {
         val offer =
             AgreementOffer(
                 id = request.operationId,
-                revision = game.revision,
+                revision = request.expectedRevision,
                 windowId = current.id,
                 turn = current.turn,
                 proposer = player,
@@ -170,9 +198,9 @@ internal object Agreements {
                 target = target,
                 size = request.size,
                 allies = allies,
-                scale = if (payout) scale(game) else null,
+                scale = if (payout) current.scale else null,
             )
-        val posted = autoDecline(offer, state.alwaysDecline, current, game.revision)
+        val posted = autoDecline(offer, state.alwaysDecline, current, request.expectedRevision)
         return state.copy(offers = state.offers + posted)
     }
 
@@ -192,20 +220,19 @@ internal object Agreements {
         return if (declines.isEmpty()) offer else offer.copy(responses = offer.responses + declines)
     }
 
-    private fun scale(game: StoredGame): PayoutScale =
+    private fun scale(state: GameState): PayoutScale =
         PayoutScale.from(
-            CommodityPayoutView.forTable(game.state()).flatMap { commodity ->
+            CommodityPayoutView.forTable(state).flatMap { commodity ->
                 commodity.owners.map(CommodityOwnerView::payout)
             }
         )
 
     private fun respond(
-        game: StoredGame,
+        state: AgreementState,
         player: PlayerId,
         request: AgreementRequest,
         current: Window,
     ): AgreementState {
-        val state = game.agreements
         val offer =
             state.offers.firstOrNull { it.id == request.offerId && it.windowId == current.id }
         if (
@@ -214,11 +241,12 @@ internal object Agreements {
         ) {
             throw ServiceFailure(409, "AGREEMENT_RESPONSE_UNAVAILABLE")
         }
-        val response = AgreementResponse(player, request.operation, game.revision, request.size)
+        val response =
+            AgreementResponse(player, request.operation, request.expectedRevision, request.size)
         val answered = offer.copy(responses = offer.responses + response)
         val updated =
             if (request.operation == AgreementOperation.COUNTER) {
-                autoDecline(answered, state.alwaysDecline, current, game.revision)
+                autoDecline(answered, state.alwaysDecline, current, request.expectedRevision)
             } else {
                 answered
             }
@@ -231,17 +259,17 @@ internal object Agreements {
     }
 
     private fun preference(
-        game: StoredGame,
+        state: AgreementState,
         player: PlayerId,
         decline: Boolean,
         current: Window?,
+        revision: Int,
     ): AgreementState {
-        val state = game.agreements
         if (!decline) return state.copy(alwaysDecline = state.alwaysDecline - player)
         val offers =
             state.offers.map { offer ->
                 if (current?.id == offer.windowId) {
-                    autoDecline(offer, setOf(player), current, game.revision)
+                    autoDecline(offer, setOf(player), current, revision)
                 } else {
                     offer
                 }

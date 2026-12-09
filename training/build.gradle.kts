@@ -27,6 +27,8 @@ distributions {
 dependencies {
     implementation(project(":core"))
     implementation(project(":ai"))
+    // The in-process agreement referee runs without the HTTP service or its storage dependencies.
+    implementation(project(":server")) { isTransitive = false }
     implementation(libs.jackson.databind)
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.truth)

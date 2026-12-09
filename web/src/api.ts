@@ -213,6 +213,7 @@ export type AgreementRequest =
     | {operation: 'COUNTER'; offerId: string; size: PayoutSize}
     | {operation: Exclude<AgreementResponse, 'COUNTER'>; offerId: string}
     | {operation: 'PREFERENCE'; alwaysDecline: boolean};
+export type BotAgreementAction = Exclude<AgreementRequest, {operation: 'PREFERENCE'}>;
 export interface Snapshot {
     agreements?: AgreementsView; agreementReceipts?: string[];
     statistics?: GameStatisticsPoint[];

@@ -131,6 +131,65 @@ class AgreementStorageTest {
         }
 
     @Test
+    fun aRegisteredPlayerCanOptOutOnAPreAgreementSaveWithAPendingBid() =
+        PostgresFixture().use { database ->
+            val accounts =
+                listOf("alice", "bobby", "carol").map { handle ->
+                    database.accounts.register(AccountId(handle), handle)
+                }
+            val service = database.service()
+            val owner = GameAccess.Account(accounts.first().id)
+            val id =
+                service
+                    .createRegistered(
+                        accounts,
+                        owner.id,
+                        RuleOptions(),
+                        UndoPolicy.FRIENDLY_GAME,
+                    )
+                    .gameId
+            val bid =
+                service.submit(
+                    id,
+                    owner,
+                    service.get(id, owner).revision,
+                    "bid-capital 7",
+                    operationId = UUID.randomUUID().toString(),
+                )
+            val before = database.store.read(id)
+            // Released PostgreSQL game rows have no agreements field.
+            database.database.write { connection ->
+                connection
+                    .prepareStatement(
+                        "UPDATE games SET document = document - 'agreements' WHERE id = ?"
+                    )
+                    .use {
+                        it.setObject(1, UUID.fromString(id))
+                        it.executeUpdate()
+                    }
+            }
+            val reopened = database.reopened()
+
+            val response =
+                reopened.writeAgreement(
+                    id,
+                    owner,
+                    AgreementRequest(
+                        operationId = UUID.randomUUID(),
+                        expectedRevision = bid.revision,
+                        operation = AgreementOperation.PREFERENCE,
+                        alwaysDecline = true,
+                    ),
+                )
+
+            assertThat(response.agreements.alwaysDecline).isTrue()
+            assertThat(response.pendingBid).isEqualTo(7)
+            val restored = database.reopened().store.read(id)
+            assertThat(restored.agreements.alwaysDecline).containsExactly(proposer)
+            assertThat(restored.copy(agreements = before.agreements)).isEqualTo(before)
+        }
+
+    @Test
     fun anAdministrativeCheckpointRetainsAgreementHistoryAndOwnerPreferences() =
         PostgresFixture().use { database ->
             val offered = proposal(cardPlayGame())

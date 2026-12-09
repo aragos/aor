@@ -16,13 +16,12 @@ data class BotAgreementSeat(
             choices: Map<PlayerId, String>,
         ): List<BotAgreementSeat> {
             val state = game.state()
-            if (state.stage != Stage.PLAY_CARDS) return emptyList()
-            val scores =
-                ScoreView.from(state)
-                    .mapNotNull { score ->
-                        score.total?.let { score.player to it }
-                    }
-                    .toMap()
+            val window = Agreements.window(game) ?: return emptyList()
+            val metadata =
+                game.agreements.copy(
+                    offers = game.agreements.offers.filter { it.windowId == window.id }
+                )
+            val scores = scores(state)
             val history by lazy {
                 HistoryProjection.forPlayer(game, viewer = null).events.filter { event ->
                     event.stage == Stage.PLAY_CARDS &&
@@ -31,51 +30,55 @@ data class BotAgreementSeat(
                 }
             }
             return game.bots.keys.mapNotNull { seat ->
-                val view = Agreements.view(game, seat)
-                val currentOffers = view.offers.filter { it.windowId == view.windowId }
-                if (
-                    seat !in view.remainingPlayers &&
-                        currentOffers.none { it.operations.isNotEmpty() }
-                ) {
-                    return@mapNotNull null
-                }
-                val playing = choices[seat] == "play-cards"
-                val plays =
-                    if (playing && currentOffers.any { seat in it.signatories }) {
-                        history.filter { it.actor == seat }.map(BotPlayedCard::from)
-                    } else emptyList()
-                BotAgreementSeat(
-                    seat = seat,
-                    table = view.copy(offers = currentOffers),
-                    scores = scores,
-                    cards =
-                        if (seat in view.remainingPlayers) {
-                            CardGame.agreementProspects(state, seat)
-                        } else {
-                            emptyList()
-                        },
-                    played = plays,
-                    playing = playing,
+                current(
+                    seat,
+                    Agreements.view(metadata, seat, window, game.revision),
+                    choices[seat] == "play-cards",
+                    scores,
+                    { CardGame.agreementProspects(state, seat) },
+                    { history.filter { it.actor == seat }.map(::playedCard) },
                 )
             }
+        }
+
+        internal fun scores(state: GameState): Map<PlayerId, Int> =
+            ScoreView.from(state)
+                .mapNotNull { score -> score.total?.let { score.player to it } }
+                .toMap()
+
+        /**
+         * [table] contains only proposals for the current window. Read only this seat's private
+         * cards.
+         */
+        internal fun current(
+            seat: PlayerId,
+            table: AgreementsView,
+            playing: Boolean,
+            scores: Map<PlayerId, Int>,
+            cards: () -> List<AgreementCardProspect>,
+            played: () -> List<BotPlayedCard>,
+        ): BotAgreementSeat? {
+            val remaining = seat in table.remainingPlayers
+            if (!remaining && table.offers.none { it.operations.isNotEmpty() }) return null
+            return BotAgreementSeat(
+                seat = seat,
+                table = table,
+                scores = scores,
+                cards = if (remaining) cards() else emptyList(),
+                played =
+                    if (playing && table.offers.any { seat in it.signatories }) played()
+                    else emptyList(),
+                playing = playing,
+            )
         }
     }
 }
 
-/** Public facts of one ordinary card play, available to the policy after a host restart. */
-data class BotPlayedCard(
-    val revision: Int,
-    val payouts: Map<PlayerId, Int>,
-    val target: PlayerId?,
-) {
-    companion object {
-        internal fun from(event: HistoryEventView): BotPlayedCard =
-            BotPlayedCard(
-                revision = event.id.substringBefore(':').toInt(),
-                payouts =
-                    if (event.commodity == null) emptyMap()
-                    else event.cashChanges.associate { it.player to it.amount },
-                target = event.target,
-            )
-    }
-}
+internal fun playedCard(event: HistoryEventView): BotPlayedCard =
+    BotPlayedCard(
+        revision = event.id.substringBefore(':').toInt(),
+        payouts =
+            if (event.commodity == null) emptyMap()
+            else event.cashChanges.associate { it.player to it.amount },
+        target = event.target,
+    )

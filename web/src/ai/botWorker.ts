@@ -1,6 +1,4 @@
-import {negotiate, promisedPlay} from './agreementPolicy';
-import type {BotAgreementAction} from './agreementPolicy';
-import type {BotAgreementSeat} from '../api';
+import type {BotAgreementAction, BotAgreementSeat} from '../api';
 import {hardCheckpoint} from './hardCheckpoints';
 import type {HardBotSelector} from 'aor-ai';
 
@@ -36,8 +34,11 @@ async function loadCheckpoint(version: string, playerCount: number): Promise<Har
 }
 
 async function choose(job: Job): Promise<string> {
-    const promise = job.agreementSeat && promisedPlay(job.agreementSeat);
-    if (promise) return promise;
+    if (job.agreementSeat) {
+        const {promisedAgreementPlay} = await import('aor-ai');
+        const promised = promisedAgreementPlay(JSON.stringify(job.agreementSeat));
+        if (promised) return promised;
+    }
     const observation = JSON.stringify(job.observation);
     if (!job.policyVersion || job.policyVersion === legacyVersion) {
         legacyModel ??= import('./model.json').then(module => JSON.stringify(module.default));
@@ -67,7 +68,10 @@ const worker = self as unknown as {
 worker.onmessage = event => {
     const job = event.data;
     if ('negotiate' in job) {
-        worker.postMessage({id: job.id, action: negotiate(job.negotiate)});
+        void import('aor-ai').then(({negotiateAgreement}) => {
+            const terms = negotiateAgreement(JSON.stringify(job.negotiate));
+            worker.postMessage({id: job.id, action: terms ? JSON.parse(terms) : null});
+        }).catch(() => worker.postMessage({id: job.id, error: 'BOT_POLICY_FAILED'}));
         return;
     }
     void choose(job).then(command => {

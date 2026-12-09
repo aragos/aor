@@ -1,5 +1,6 @@
 package dev.aragos.aor.training
 
+import dev.aragos.aor.AgreementSession
 import dev.aragos.aor.DieRoll
 import dev.aragos.aor.Entry
 import dev.aragos.aor.GameHeader
@@ -27,6 +28,7 @@ data class Competitor(val model: BotModel, val difficulty: BotDifficulty = BotDi
 data class GameCoverage(
     val decisions: Map<String, Int>,
     val families: Map<String, Int>,
+    val agreements: Map<String, Int>,
     val playedCards: Set<String>,
     val capitals: Set<String>,
     val epochs: Set<Int>,
@@ -39,6 +41,7 @@ data class SimulatedGame(
     val steps: Int,
     val scores: List<ScoreView>,
     val coverage: GameCoverage,
+    val discussionDigest: String,
     val elapsedMillis: Long,
 ) {
     /** Win share assigns tied winners equal credit and gives an all-Chaos game no winner. */
@@ -79,6 +82,7 @@ class Simulation(private val maxDecisions: Int = 12000) {
         }
         val started = System.nanoTime()
         val random = Random(seed)
+        val agreements = AgreementSession()
         val entries = if (verifyReplay) mutableListOf<Entry>() else null
         val players =
             (1..configuration.playerCount).map { number ->
@@ -124,19 +128,27 @@ class Simulation(private val maxDecisions: Int = 12000) {
                     is Prompt.System ->
                         error("Training authority must resolve system requests first.")
                 }
+            agreements.prepare(state, step)
             // All sealed choices use the same pre-batch state, before any other amount is applied.
             val actions = actors.map { actor ->
                 val seat = players.indexOfFirst { it.id == actor }
                 val competitor = competitors[seat]
                 val observation = BotObservations.from(state, actor)
                 observation.candidates.flatMapTo(features) { it.features.keys }
+                val promised = agreements.promisedPlay(actor)
                 val candidate =
-                    BotPolicy.chooseCandidate(
-                        observation = observation,
-                        difficulty = competitor.difficulty,
-                        seed = seed xor (step * 65537 + seat * 8191),
-                        model = competitor.model,
-                    )
+                    if (promised != null) {
+                        checkNotNull(observation.candidates.find { it.command == promised }) {
+                            "The promised card play must be offered to its seat: $promised."
+                        }
+                    } else {
+                        BotPolicy.chooseCandidate(
+                            observation = observation,
+                            difficulty = competitor.difficulty,
+                            seed = seed xor (step * 65537 + seat * 8191),
+                            model = competitor.model,
+                        )
+                    }
                 decisions[observation.decision] = (decisions[observation.decision] ?: 0) + 1
                 families[candidate.family] = (families[candidate.family] ?: 0) + 1
                 val action = TextCodec.parseAction(candidate.command, state, actor = actor)
@@ -153,7 +165,9 @@ class Simulation(private val maxDecisions: Int = 12000) {
             for (action in actions) {
                 try {
                     entries?.add(action)
-                    state = state.step(action)
+                    val previous = state
+                    state = previous.step(action)
+                    agreements.record(previous, action, state)
                 } catch (failure: Exception) {
                     throw IllegalStateException(
                         "Rejected ${action.toText()} in ${configuration.id}/$seed at " +
@@ -179,10 +193,12 @@ class Simulation(private val maxDecisions: Int = 12000) {
             seed = seed,
             steps = step,
             scores = state.publicView().scores,
+            discussionDigest = agreements.discussionDigest,
             coverage =
                 GameCoverage(
                     decisions = decisions.toSortedMap(),
                     families = families.toSortedMap(),
+                    agreements = agreements.counts,
                     playedCards = cards.toSortedSet(),
                     capitals = capitals.toSortedSet(),
                     epochs = epochs.toSortedSet(),

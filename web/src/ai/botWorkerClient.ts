@@ -1,5 +1,4 @@
-import type {BotAgreementAction} from './agreementPolicy';
-import type {BotAgreementSeat, BotJob} from '../api';
+import type {BotAgreementAction, BotAgreementSeat, BotJob} from '../api';
 
 /** The single worker is terminated on cancellation, so obsolete synchronous searches cannot linger. */
 export function createBotWorkerClient() {
