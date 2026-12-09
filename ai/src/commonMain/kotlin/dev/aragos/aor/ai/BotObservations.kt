@@ -135,6 +135,12 @@ private class ObservationProjection(
                 "immediateArt".takeIf { view.rules.immediateMasterArtDiscard },
             )
 
+    private data class ContextualKeys(val endgame: String?, val conditions: List<String>)
+
+    // This projection owns one decision's conditions. Candidate and reserve maps keep separate
+    // values and preserve their original iteration order while reusing the derived key strings.
+    private val contextualKeys = mutableMapOf<String, ContextualKeys>()
+
     fun build(): BotObservation {
         val commands =
             when (decision) {
@@ -655,8 +661,15 @@ private class ObservationProjection(
         putAll(base)
         for ((feature, value) in base) {
             if (feature.startsWith("capitalHand.") || feature.startsWith("planning.")) continue
-            if (endgame != 0.0) put("endgame.$feature", value * endgame)
-            for (condition in conditions) put("$condition.$feature", value)
+            val keys =
+                contextualKeys.getOrPut(feature) {
+                    ContextualKeys(
+                        endgame = if (endgame != 0.0) "endgame.$feature" else null,
+                        conditions = conditions.map { condition -> "$condition.$feature" },
+                    )
+                }
+            keys.endgame?.let { key -> put(key, value * endgame) }
+            for (key in keys.conditions) put(key, value)
         }
     }
 
