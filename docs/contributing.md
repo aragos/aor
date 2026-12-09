@@ -55,6 +55,9 @@ limit. `AOR_BROWSER_SERVER` reuses an installed executable. For SQL browser chec
 
 ## Opponent training
 
+The [two-machine Hard campaign](automata-campaign.md) specifies a proposed unattended research run
+against the versioned browser opponent.
+
 Build once; the complete distribution runs independently with JDK 21+ and Python 3.10+ on macOS/Linux.
 Keep `bin/` and `lib/` together; `:training:distZip` produces a portable zip.
 
