@@ -25,7 +25,7 @@ export async function assertBottomHandVisible(page, label) {
     })()`);
     const {hand, viewport, cards} = geometry;
     assert(hand.left >= -1 && hand.right <= viewport.width + 1 && hand.top >= -1 &&
-        hand.bottom <= viewport.height + 1 && hand.height > 50, `${label}: hand is in the viewport: ${JSON.stringify(geometry)}`);
+        hand.bottom <= viewport.height + 1 && hand.height >= 42, `${label}: hand is in the viewport: ${JSON.stringify(geometry)}`);
     assert(cards.height > 20 && cards.width > 100, `${label}: cards have usable space`);
     assert(geometry.handReachable || geometry.modalOpen, `${label}: hand remains reachable except while its reference popup is modal`);
     assert.equal(geometry.decisionOverlaps, false, `${label}: hand and decision reserve separate space: ${JSON.stringify(geometry)}`);
@@ -148,7 +148,20 @@ export async function checkBottomHand(page, web, baseline) {
             legalChoices: {commands: ['play bottom-commodity commodity cloth', 'play bottom-commodity commodity wine', 'play bottom-target province jerusalem', 'pass']}});
         assert.equal(await page.evaluate(`document.querySelectorAll('.player-summary').length`), baseline.game.players.length);
         assert.equal(await page.evaluate(`document.querySelector('.hand-heading, .hand-title')`), null, 'The hand has no redundant visible heading or card count');
-        assert.equal(await page.evaluate(`!!document.querySelector('.hand-toggle')`), mobile, 'Expand is shown only when the four-card hand needs more room');
+        assert.equal(await page.evaluate(`document.querySelector('.hand-toggle').getAttribute('aria-expanded')`), String(!mobile), 'The hand starts with details on desktop and titles on phones');
+        if (mobile) {
+            const hit = await page.evaluate(`(() => {
+                const toggle = document.querySelector('.hand-toggle');
+                const bounds = toggle.getBoundingClientRect();
+                const cards = document.querySelector('.hand-cards').getBoundingClientRect();
+                const confirmation = document.querySelector('.decision-actions').getBoundingClientRect();
+                const face = toggle.querySelector('.panel-edge-face').getBoundingClientRect();
+                return {width: bounds.width, height: bounds.height, separate: cards.right <= bounds.left &&
+                    confirmation.bottom <= bounds.top,
+                    reachable: document.elementFromPoint(face.x + face.width / 2, face.y + face.height / 2) === toggle};
+            })()`);
+            assert.deepEqual(hit, {width: 44, height: 44, separate: true, reachable: true});
+        }
         const cardHeights = await page.evaluate(`[...document.querySelectorAll('.hand-card')].map(card=>card.getBoundingClientRect().height)`);
         assert(Math.max(...cardHeights)-Math.min(...cardHeights)<1, 'Compact cards share the height required by the tallest content');
         if (!mobile) {
@@ -183,12 +196,10 @@ export async function checkBottomHand(page, web, baseline) {
         await assertEffectReachable(page, `.decision-panel [data-misery-preview-player="${viewer}"]`, `${viewport} event consequence`);
         await capture('target');
         const commandCount = await page.evaluate('window.mapCommands.length');
-        if (await page.evaluate(`!!document.querySelector('.hand-toggle')`)) {
-            await click('.hand-toggle');
-            assert.equal(await page.evaluate(`document.querySelector('.hand-toggle').getAttribute('aria-expanded')`), 'true');
-            await assertBottomHandVisible(page, `${viewport} expanded hand`);
-            await click('.hand-toggle');
-        }
+        await click('.hand-toggle');
+        assert.equal(await page.evaluate(`document.querySelector('.hand-toggle').getAttribute('aria-expanded')`), String(mobile));
+        await assertBottomHandVisible(page, `${viewport} toggled hand`);
+        await click('.hand-toggle');
         assert.equal(await page.evaluate(`document.querySelector('.decision-actions .play-card-action').disabled`), false, 'Expanding the hand preserves the event target');
         assert.equal(await page.evaluate('window.mapCommands.length'), commandCount, 'Expanding the hand cannot submit');
 
@@ -267,8 +278,7 @@ export async function checkBottomHand(page, web, baseline) {
     for (const [width,height,mobile] of [[1280,800,false],[390,844,true]]) {
         await page.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
         await show('expand','EXPANSION',{game:{hand:[hand[3]],burdenReferences:[]},legalChoices:{commands:[]}},other);
-        await page.wait(`document.querySelector('.table-hand[data-overflow="${mobile}"]')`, 'Small hand expansion follows the viewport');
-        assert.equal(await page.evaluate(`!!document.querySelector('.hand-toggle')`), mobile, 'A name-only phone hand always offers expansion');
+        assert.equal(await page.evaluate(`!!document.querySelector('.hand-toggle')`), true, 'Even a one-card hand can toggle its details');
         assert(await page.evaluate(`document.querySelector('.table-hand').getBoundingClientRect().height<150`),'A short one-card hand follows its content height');
         await assertBottomHandVisible(page,`${width} short natural hand`);
     }
@@ -281,6 +291,7 @@ export async function checkBottomHand(page, web, baseline) {
     for (const [width, height, mobile] of [[1280, 800, false], [390, 844, true]]) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
         await show('expand', 'EXPANSION', {game: {commodityPayouts: densePayouts, hand: [...hand, ...hand.map((card,index)=>({...card,reference:`dense-extra-${index}`}))]}, legalChoices: {commands: []}}, other);
+        if (!mobile) await click('.hand-toggle');
         await page.evaluate(`document.querySelector('[data-hand-card="bottom-commodity"]').focus()`);
         await assertBottomHandVisible(page, `${width} dense dual-commodity summary`);
         const titleVisible = await page.evaluate(`(() => {
@@ -347,7 +358,8 @@ export async function checkBottomHand(page, web, baseline) {
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 800, deviceScaleFactor: 1, mobile: false});
     const largeHand = Array.from({length: 14}, (_, index) => ({reference: `large-${index}`, definition: hand[index % hand.length].definition}));
     await show('play-cards', 'PLAY_CARDS', {game: {hand: largeHand}});
-    await page.wait(`document.querySelector('.hand-cards[data-draggable="true"]')`, 'Large hand has discoverable horizontal overflow');
+    if (await page.evaluate(`document.querySelector('.table-hand').classList.contains('hand-expanded')`)) await click('.hand-toggle');
+    await page.wait(`document.querySelector('.hand-cards[data-draggable="true"]')`, 'Minimized large hand has discoverable horizontal overflow');
     await page.evaluate(`document.querySelector('[data-hand-card="large-13"]').focus()`);
     const focused = await page.evaluate(`(() => {
         const card = document.activeElement.getBoundingClientRect();

@@ -11,6 +11,7 @@ import {Activity, ActionResultNotice} from './Activity';
 import {TableIcon} from './TableIcon';
 import {PlayerFeedback} from './PlayerFeedback';
 import type {SendPlayerFeedback} from './feedbackSubmission';
+import {PanelEdgeToggle} from './PanelEdgeToggle';
 import {PhaseTimeline} from './PhaseTimeline';
 import {BotControls, BotPause} from './ai/BotControls';
 import type {BotControlState} from './ai/BotControls';
@@ -66,6 +67,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const [expansionPass, setExpansionPass] = useState<number | null>(null);
     const [mapControlsHost, setMapControlsHost] = useState<HTMLDivElement | null>(null);
     const [mapExpanded, setMapExpanded] = useState(false);
+    const [playersExpanded, setPlayersExpanded] = useState(true);
     const [scoresOpen, setScoresOpen] = useState(snapshot.game.stage === 'FINISHED');
     const finished = snapshot.game.stage === 'FINISHED';
     useEffect(() => setScoresOpen(finished), [finished]);
@@ -264,7 +266,12 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             <section id="workspace-players" className="players-workspace" hidden={mobile && workspace !== 'players'}
                 role={mobile ? 'tabpanel' : 'region'} aria-label={mobile ? undefined : t('table.players')}
                 aria-labelledby={mobile ? 'tab-players' : undefined}>
-                <PlayerOverview snapshot={liveSnapshot}/>
+                <div className="player-strip">
+                    <PlayerOverview snapshot={liveSnapshot} compact={!mobile && !playersExpanded}/>
+                    {!mobile && <PanelEdgeToggle edge="bottom" className="players-size-toggle" expanded={playersExpanded}
+                        label={t(playersExpanded ? 'table.minimizePlayers' : 'table.expandPlayers')}
+                        controls="player-overview" onToggle={() => setPlayersExpanded(current => !current)}/>}
+                </div>
                 {tools}
             </section>
             <div className="workspace-bar">
@@ -285,11 +292,9 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                         }}><TableIcon kind={tab === 'markets' ? 'commodities' : tab}/><span>{t(`table.${tab}`)}</span>{tab === 'advances' && me && <small>{me.advances.length}</small>}</button>)}
                 </nav>
                 <div className="map-controls" ref={setMapControlsHost} hidden={workspace !== 'map'}/>
-                {!mobile && workspace === 'map' && <button type="button" className="secondary map-size-toggle"
-                    title={mapSizeLabel} aria-label={mapSizeLabel} aria-expanded={expandedMap}
-                    aria-controls="workspace-map" onClick={() => setMapExpanded(current => !current)}>
-                    <TableIcon kind={expandedMap ? 'minimize' : 'expand'}/>
-                </button>}
+                {!mobile && workspace === 'map' && <PanelEdgeToggle edge="right" className="map-size-toggle"
+                    expanded={expandedMap} label={mapSizeLabel} controls="workspace-map"
+                    onToggle={() => setMapExpanded(current => !current)}/>}
             </div>
             <div className="workspace-main" hidden={workspace === 'activity' || workspace === 'players'}>
                 <div id="workspace-map" role="tabpanel" aria-labelledby="tab-map" hidden={workspace !== 'map'}>
@@ -307,6 +312,9 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 active={workspace === 'activity'} pinned={activityPinned && !expandedMap} canPin={wideScreen} onTogglePin={toggleActivityPin}
                 botPause={showBotPause && <BotPause snapshot={liveSnapshot} controls={botAutomation}/>}/>
             <div className="workspace-side" hidden={expandedMap}>
+                {mobile && <PanelEdgeToggle edge="top" className="sheet-toggle" expanded={!actionsCollapsed}
+                    label={t(actionsCollapsed ? 'table.expandDecision' : 'table.minimizeDecision')}
+                    controls="decision-review decision-footer" onToggle={() => setSheetCollapsed(current => !current)}/>}
                 <aside className={`decision-panel decision ${hasContext ? 'has-context' : ''} ${actionsCollapsed ? 'sheet-collapsed' : ''}`} aria-label={t(spectator ? 'table.spectatorView' : 'table.currentDecision')}
                     data-action-ready={actuallyActing && !inactive && !finished}>
                     <DecisionActions pass={!spectator && !inactive && canAct && <>
@@ -323,10 +331,6 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                         </div>
                         {!spectator && !inactive && !planner.open && <UndoControls snapshot={liveSnapshot}
                             busy={busy} submit={submit} load={loadRewindTargets} actionError={actionError}/>}
-                        {mobile && <button type="button" className="secondary sheet-toggle" aria-expanded={!actionsCollapsed}
-                            aria-controls="decision-review decision-footer" onClick={() => setSheetCollapsed(current => !current)}>
-                            {t(actionsCollapsed ? 'table.expandDecision' : 'table.minimizeDecision')}
-                        </button>}
                         {objectAction && <button type="button" className="close-detail" data-close-action aria-label={t('table.close')}
                             onClick={() => {if (cardAction) setSelectedCard(''); else setSelectedAdvance('');}}>×</button>}
                     </div>
@@ -372,7 +376,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                     </DecisionActions>
                 </aside>
             </div>
-            {!spectator && <Hand snapshot={snapshot} busy={busy}/>}
+            {!spectator && <Hand snapshot={snapshot} busy={busy} mobile={mobile}/>}
         </div>
         {scoresOpen && finished && <CardInspectionDialog label={t('game.finalScores')} close={() => setScoresOpen(false)} className="final-scores-dialog">
             <button type="button" className="close-detail" aria-label={t('table.close')} onClick={() => setScoresOpen(false)}>×</button>

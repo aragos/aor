@@ -89,18 +89,19 @@ function PlayerDetails({player, catalog, capitalBidOrder}: {
     </div>;
 }
 
-export function PlayerOverview({snapshot}: {snapshot: Snapshot}) {
+export function PlayerOverview({snapshot, compact}: {snapshot: Snapshot; compact: boolean}) {
     const {playerPicker, selectedAction, setSelectedAction} = useMapSelection();
     const order = snapshot.game.turnOrder.length ? snapshot.game.turnOrder : snapshot.game.capitalOrder;
     const players = [...snapshot.game.players].sort((first, second) => {
         const a = order.indexOf(first.id), b = order.indexOf(second.id);
         return (a < 0 ? Infinity : a) - (b < 0 ? Infinity : b);
     });
-    return <section className="player-overview" aria-label={t('game.table')}><div className="player-summary-grid">
+    return <section id="player-overview" className="player-overview" data-compact={compact} aria-label={t('game.table')}><div className="player-summary-grid">
         {players.map(player => {
-            const active = snapshot.prompt?.players.includes(player.id);
             const submitted = snapshot.submitted.includes(player.id);
             const finished = snapshot.game.stage === 'FINISHED';
+            const active = snapshot.prompt?.players.includes(player.id);
+            const acting = active && !submitted && !finished;
             const status = finished ? t('game.finished') : submitted ? t('game.submitted') : '';
             const fleet = player.ships.fleet === 'NONE' ? '—' : `${label(player.ships.fleet, 'fleet')} ${player.ships.level}`;
             const swap = finiteDecisions(snapshot).find(offer => offer.kind === 'order-swap' && offer.subject.id === player.id)?.command;
@@ -115,10 +116,12 @@ export function PlayerOverview({snapshot}: {snapshot: Snapshot}) {
                 <summary aria-pressed={eligible ? picked : undefined} onClick={event => {
                     if (event.target instanceof Element && event.target.closest('button, a')) return;
                     if (eligible) { if (swap) setSelectedAction(selectedAction === swap ? '' : swap); else playerPicker?.pick(player.id);}
-                }} aria-label={`${playerName(snapshot, player.id)}, ${player.name}${orderBox !== undefined ? `, ${t('order.box', {box: orderBox})}` : ''}${status ? `, ${status}` : ''}, ${t('game.cash')} $${player.cash}, ${t('table.income')} ${player.income ? `$${player.income.ordinary}` : t('table.unavailable')}, ${t('game.misery')} ${player.misery ?? t('game.chaos')}, ${t('game.ships')} ${fleet}, ${player.handCount} ${t('game.cards')}, ${player.advances.length} ${t('game.advances')}, ${t('game.score')} ${scoreValue}`}>
+                }} aria-label={`${playerName(snapshot, player.id)}, ${player.name}${orderBox !== undefined ? `, ${t('order.box', {box: orderBox})}` : ''}${status ? `, ${status}` : compact && acting ? `, ${t('table.playerActing')}` : ''}, ${t('game.cash')} $${player.cash}, ${t('table.income')} ${player.income ? `$${player.income.ordinary}` : t('table.unavailable')}, ${t('game.misery')} ${player.misery ?? t('game.chaos')}, ${t('game.ships')} ${fleet}, ${player.handCount} ${t('game.cards')}, ${player.advances.length} ${t('game.advances')}, ${t('game.score')} ${scoreValue}`}>
                     <span className="player-identity"><Emblem player={player}/><span className="player-labels"><strong>{player.capital ? provinceName(player.capital) : person}</strong>
                         {player.capital && <span className="player-person" title={player.name}>{person}</span>}</span>
                         {player.id === snapshot.viewerId && <small>{t('table.you')}</small>}</span>
+                    {compact && (acting || submitted) && !finished &&
+                        <span className="player-compact-status">{submitted ? status : t('table.playerActing')}</span>}
                     <span className="player-money"><span title={t('game.cash')} aria-label={`${t('game.cash')}: $${player.cash}`}><TableIcon kind="cash"/> <b>${player.cash}</b></span>
                         <span className="income-value"><HelpLink topic="income-track" compact={false} label={t('reference.income-track')}>
                             <TableIcon kind="income"/> <b>{player.income ? `$${player.income.ordinary}` : '—'}</b>

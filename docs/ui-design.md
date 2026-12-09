@@ -31,8 +31,8 @@ Paths are relative to [web/src](../web/src/).
   per decision. Interruptions name responder/resumed activity; Cathedral names the province.
   Keep confirmation reachable while review scrolls and retain map/hand space on phones. Phone actions
   collapse without losing drafts; polling/navigation preserve collapse, new decisions/selections reopen.
-  The phone rail ends at the workspace; full-width actions keep title/Undo above status, with equal-height
-  labeled Hide/Show. Player summaries show current score (advance points + cash − misery; no numeric
+  The phone rail ends at the workspace; full-width actions keep title/Undo above status. Player
+  summaries show current score (advance points + cash − misery; no numeric
   score for Chaos) and order box; reference owns the full box mapping.
 - Preview deterministic prices/discounts, cash/misery endpoints, shipping changes and limiting resources
   inline at consistent body size. Distinguish forecasts/conditions/unknown dice. Blockers explain causes
@@ -67,6 +67,29 @@ Paths are relative to [web/src](../web/src/).
 - Support keyboard/touch, visible focus, reduced motion and phone widths. Name finite-choice questions;
   roving focus lets Tab reach confirmation. Localize ordinary text, never canonical syntax. Preferences
   use browser storage with an in-memory fallback. Tapping expanded player details closes them.
+
+## Panel edge controls
+
+Use [PanelEdgeToggle](../web/src/PanelEdgeToggle.tsx) for in-place resizing. Look at the right side
+of the panel for its control. Attach the face to the border that moves, follow the panel’s fill and
+border, and point the arrow in the direction of the next move. The face is smaller than its hit area.
+If the tab must sit inside the panel, float it just inside the border with a short connector and reserve
+a separate 44 × 44 px touch area. Keep nearby controls and scroll surfaces outside that target.
+
+Use a native button with accessible expanded state, a target ID, visible focus, and an action label
+shown on hover or keyboard focus. Keep the control in the same relative place across states. Move
+neighboring chrome away from the hit area before increasing the panel’s reserved space.
+
+| Panel | Moving edge and retained context |
+| --- | --- |
+| Desktop players | Bottom edge, at the right corner. Minimize to capital/handle and turn or submission status. Keep individual player details available. |
+| Desktop map | Right edge. Expand the map and hand to full width, temporarily hiding actions and the Activity pin. Restore the split and its draft. Zoom and Fit stay to the left. |
+| Hand | Top edge. Start with details on desktop and titles on phones. Keep card selection in both modes, and scroll the title row when necessary. On phones, the floating face and hit area sit inside the right end of the tray. |
+| Phone actions | Top edge. Keep the title and Undo available when minimized. Polling and workspace changes preserve the choice, and new decisions or selections reopen it. |
+
+Keep workspace and tool navigation on their tabs, Activity placement on its pin, dismissal on Close,
+magnification on map zoom/Fit, and feedback in its dialog. Use the panel edge pattern for layout changes that preserve the
+panel’s identity, drafts, and selection. Verify neighboring hit targets in both states.
 
 ## Draft and result lifetimes
 
