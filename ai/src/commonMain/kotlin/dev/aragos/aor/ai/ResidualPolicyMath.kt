@@ -155,16 +155,25 @@ internal object ResidualPolicyMath {
         indices: Map<String, Int>,
         kind: String,
     ): Sparse {
-        val ordered =
-            features
-                .map { (name, value) ->
-                    checkNotNull(indices[name]) { "Unknown $kind feature: $name." } to value
-                }
-                .sortedBy { it.first }
-        return Sparse(
-            IntArray(ordered.size) { ordered[it].first },
-            DoubleArray(ordered.size) { ordered[it].second },
-        )
+        val order = LongArray(features.size)
+        val featureValues = DoubleArray(features.size)
+        var position = 0
+        for ((name, value) in features) {
+            val column = checkNotNull(indices[name]) { "Unknown $kind feature: $name." }
+            // Preserve the original addition and tie order while sorting without boxing values.
+            order[position] = (column.toLong() shl 32) or position.toLong()
+            featureValues[position] = value
+            position++
+        }
+        order.sort()
+        val columns = IntArray(order.size)
+        val values = DoubleArray(order.size)
+        for (index in order.indices) {
+            val key = order[index]
+            columns[index] = (key ushr 32).toInt()
+            values[index] = featureValues[key.toInt()]
+        }
+        return Sparse(columns, values)
     }
 
     private fun dot(
