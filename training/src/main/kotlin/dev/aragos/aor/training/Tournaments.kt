@@ -121,6 +121,7 @@ class Tournaments(val workers: Int, val deadlineNanos: Long) : AutoCloseable {
         seedOffset: Int,
         opponentPool: List<BotModel> = listOf(BotModels.default, incumbent),
         heldOut: Boolean = false,
+        opponentDifficulty: BotDifficulty? = null,
         reportMatrix: ((MatrixModelComparison) -> Unit)? = null,
         candidateFinishGuard: FinalAdvanceGuard? = null,
         completed: (SimulatedGame) -> Unit = {},
@@ -138,8 +139,9 @@ class Tournaments(val workers: Int, val deadlineNanos: Long) : AutoCloseable {
                                     Competitor(
                                         opponentPool[
                                             (index + repetition + seat) % opponentPool.size],
-                                        if ((index + seat) % 3 == 0) BotDifficulty.HARD
-                                        else BotDifficulty.NORMAL,
+                                        opponentDifficulty
+                                            ?: if ((index + seat) % 3 == 0) BotDifficulty.HARD
+                                            else BotDifficulty.NORMAL,
                                     )
                                 }
                             fun play(model: BotModel, guard: FinalAdvanceGuard?): SimulatedGame =

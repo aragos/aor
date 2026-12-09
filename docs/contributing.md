@@ -94,7 +94,7 @@ position coverage. `rounds.jsonl` records exploration. `evaluation.json` records
 comparison and `evaluation-matrix.json` reports the same paired results by setup, player count and
 opening-deal variant. Use `--player-count 6` to train only the 56 legal six-player setups.
 A scoped promotion covers only its selected player count. Use `--opponents PATH` with an ordered
-JSON array of model files relative to that list for a frozen rival roster. Resume requires the same
+JSON array of model files relative to that list for a frozen Hard rival roster. Resume requires the same
 scope and roster. Use `--round-seeds N` to compare each proposal across more worlds per setup.
 Review independent evaluation and coverage gates before publishing a model. Limit its
 [browser bundle entry](design.md#automated-seats) to qualified configurations, preserve compatible

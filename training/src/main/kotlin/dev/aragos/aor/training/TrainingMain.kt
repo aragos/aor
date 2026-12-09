@@ -304,6 +304,7 @@ fun main(arguments: Array<String>) {
             "requiredConfigurations" to options.scope.size,
             "playerCount" to options.playerCount,
             "opponentModelHashes" to opponents?.hashes,
+            "opponentDifficulty" to opponents?.let { BotDifficulty.HARD },
             "requestedConfigurations" to configurations.size,
             "seedsPerConfiguration" to options.seeds,
             "baseSeed" to options.seed,
@@ -411,7 +412,7 @@ private fun train(
             "${options.seed}:${options.configurations}:${options.seeds}:${options.batch}" +
                 options.playerCount?.let { ":players-$it" }.orEmpty() +
                 (if (options.roundSeeds == 1) "" else ":round-seeds-${options.roundSeeds}") +
-                opponents?.hashes?.joinToString(prefix = ":opponents-", separator = ",").orEmpty()
+                opponents?.hashes?.joinToString(prefix = ":hard-opponents-", separator = ",").orEmpty()
         )
     val restored = artifacts.read("state.json")
     var state =
@@ -477,6 +478,7 @@ private fun train(
                 seedOffset = options.seed + 100_000_000 + round * 200003,
                 opponentPool =
                     opponents?.let { (it.models + population).distinct() } ?: population.toList(),
+                opponentDifficulty = opponents?.let { BotDifficulty.HARD },
                 completed = completed,
             )
         val candidateRegret = probes.regret(candidate)
@@ -516,6 +518,7 @@ private fun train(
             seedOffset = options.seed + 1_000_000_000,
             opponentPool = opponents?.models ?: population.take(2),
             heldOut = true,
+            opponentDifficulty = opponents?.let { BotDifficulty.HARD },
             reportMatrix = { artifacts.write("evaluation-matrix.json", it) },
             completed = completed,
         )
