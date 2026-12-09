@@ -8,6 +8,31 @@ import kotlin.test.assertFailsWith
 
 class BotPolicyTest {
     @Test
+    fun theModelStillRanksBlackDeathTargetsThatHurtOpponents() {
+        val preferred =
+            BotCandidate(
+                "play event area vii",
+                mapOf(
+                    "card.black-death" to 1.0,
+                    "planning.areaOpponentLoss" to 1.0,
+                    "points" to 10.0,
+                ),
+                group = "card.event",
+                family = "play",
+            )
+        val other =
+            preferred.copy(
+                command = "play event area vi",
+                features = mapOf("card.black-death" to 1.0, "planning.areaOpponentLoss" to 2.0),
+            )
+        val offered = observation(listOf(preferred, other)).copy(decision = "play-cards")
+
+        val selected = BotPolicy.choose(offered, BotDifficulty.HARD, seed = 17)
+
+        assertThat(selected).isEqualTo(preferred.command)
+    }
+
+    @Test
     fun hardPlansACombinationInsteadOfSpendingTheBudgetOnTheLargestSingleOffer() {
         val large = candidate("buy-advance C", 6, 10.0)
         val firstSmall = candidate("buy-advance A", 5, 9.0)

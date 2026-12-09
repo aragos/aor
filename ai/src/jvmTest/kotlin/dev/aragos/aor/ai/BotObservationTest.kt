@@ -26,6 +26,7 @@ import dev.aragos.aor.Player
 import dev.aragos.aor.PlayerAdvances
 import dev.aragos.aor.PlayerId
 import dev.aragos.aor.PlayerState
+import dev.aragos.aor.ProvinceDefinition
 import dev.aragos.aor.ProvinceId
 import dev.aragos.aor.PurchaseStep
 import dev.aragos.aor.RuleOptions
@@ -225,6 +226,47 @@ class BotObservationTest {
 
         assertThat(observation.candidates.map { it.command }).containsExactly("pass")
         assertCandidatesLegal(state, observation)
+    }
+
+    @Test
+    fun blackDeathTargetsAnOpponentsMarketInsteadOfItsOwn() {
+        val state = fixture()
+        val markets = state.areaMarkets()
+        val own = markets.first().first()
+        val rival = markets.last().first()
+        val target =
+            requireNotNull(rival.area) {
+                "The rival market fixture requires a Black Death target."
+            }
+        val board = BoardState().placeMarker(own.id, p1).board.placeMarker(rival.id, p2).board
+        val before = state.withBlackDeath(Stage.PLAY_CARDS, board)
+        val observation = BotObservations.from(before, p1)
+
+        val command = BotPolicy.choose(observation, BotDifficulty.HARD, seed = 17)
+
+        assertThat(command).isEqualTo("play held-black-death area ${target.name.lowercase()}")
+    }
+
+    @Test
+    fun blackDeathCanWaitWhenEveryTargetOnlyLosesOwnMarkets() {
+        val state = fixture()
+        val before = state.withBlackDeath(Stage.PLAY_CARDS, state.ownMarketsInEveryArea())
+        val observation = BotObservations.from(before, p1)
+
+        val command = BotPolicy.choose(observation, BotDifficulty.HARD, seed = 17)
+
+        assertThat(command).isEqualTo("pass")
+    }
+
+    @Test
+    fun mandatoryBlackDeathChoosesTheSmallestOwnLoss() {
+        val state = fixture()
+        val before = state.withBlackDeath(Stage.FINAL_CARD_PLAY, state.ownMarketsInEveryArea())
+        val observation = BotObservations.from(before, p1)
+
+        val choice = BotPolicy.chooseCandidate(observation, BotDifficulty.HARD, seed = 17)
+
+        assertThat(choice.features[BotEconomicFeature.AREA_OWN_LOSS.key]).isEqualTo(-1.0)
     }
 
     @Test
@@ -544,6 +586,22 @@ class BotObservationTest {
 
     private fun GameState.withDecision(stage: Stage, decision: TurnDecision): GameState =
         copy(stage = stage, flow = flow.copy(decisions = listOf(decision)))
+
+    private fun GameState.withBlackDeath(stage: Stage, board: BoardState): GameState =
+        copy(currentEpoch = Epoch.TWO, stage = stage, board = board).withHand(p1, "black-death")
+
+    private fun GameState.areaMarkets(): List<List<ProvinceDefinition>> =
+        catalog.provinces
+            .filter { it.area != null && !it.isSatellite }
+            .groupBy { it.area?.name.orEmpty() }
+            .toSortedMap()
+            .values
+            .toList()
+
+    private fun GameState.ownMarketsInEveryArea(): BoardState =
+        areaMarkets()
+            .flatMapIndexed { index, markets -> markets.take(if (index == 0) 2 else 1) }
+            .fold(BoardState()) { board, market -> board.placeMarker(market.id, p1).board }
 
     private fun GameState.withHand(seat: PlayerId, vararg cards: String): GameState {
         val owner = requireNotNull(players[seat]) { "A hand fixture requires its owner." }

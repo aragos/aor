@@ -76,6 +76,27 @@ class BotExportsTest {
         }
     }
 
+    @Test
+    fun hardCheckpointUsesProjectedLossesWhenItsModelPrefersAnOwnOnlyTarget() {
+        val model =
+            """{"schemaVersion":1,"rulesVersion":"$RULES_VERSION","dataVersion":"$DATA_VERSION","weights":{"planning.areaOwnLoss":-20}}"""
+        val targets =
+            """{
+            "schemaVersion":1,"playerId":"p1","decision":"play-cards","context":{},
+            "availableCash":10,"availableTokens":0,
+            "rulesVersion":"$RULES_VERSION","dataVersion":"$DATA_VERSION",
+            "configuration":{"playerCount":3,"map":"STANDARD","initialCard":"ANY","deckModification":false,"immediateMasterArtDiscard":false},
+            "candidates":[
+                {"command":"play event area i","features":{"card.black-death":1,"planning.areaOwnLoss":-1},"cashCost":0,"tokenCost":0,"group":"card.event","family":"play"},
+                {"command":"play event area vii","features":{"card.black-death":1,"planning.areaOpponentLoss":1},"cashCost":0,"tokenCost":0,"group":"card.event","family":"play"}
+            ]
+        }"""
+
+        val selected = HardBotSelector(model, playerCount = 3).choose(targets, null, null, 17)
+
+        assertEquals("play event area vii", selected)
+    }
+
     private fun observation(): String =
         """{
         "schemaVersion":1,"playerId":"p1","decision":"test","context":{},
