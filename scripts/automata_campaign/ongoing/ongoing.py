@@ -15,6 +15,7 @@ from statistics import NormalDist, mean, variance
 import subprocess
 import time
 
+import model_review
 import runtime
 
 PROTOCOL = {
@@ -76,14 +77,24 @@ def connect(home):
     return db
 
 
+def validate_rule(rule):
+    if not isinstance(rule, dict) or not {"family", "threshold"} <= rule.keys():
+        raise ValueError("A research rule needs a family and threshold")
+    family = rule["family"]
+    if not isinstance(family, str) or family not in DEFAULT_RULES:
+        raise ValueError("Unrecognized executable rule family")
+    limits = {"threshold": (1, 100 if family == "peaceful-market" else 300), "epoch": (1, 3)}
+    if family == "peaceful-market":
+        limits["minIncomeGain"] = (0, 30)
+    for key, value in rule.items():
+        if key == "family":
+            continue
+        if key not in limits or type(value) is not int or not limits[key][0] <= value <= limits[key][1]:
+            raise ValueError(f"Unsupported research rule value for {key}")
+
+
 def submit(db, rule, setup, rationale, supported, priority=1):
-    if set(rule) != {"family", "threshold"} or rule["family"] not in DEFAULT_RULES:
-        raise ValueError("Unrecognized executable rule or rule fields")
-    threshold = rule["threshold"]
-    if type(threshold) is not int or not 1 <= threshold <= (
-        100 if rule["family"] == "peaceful-market" else 300
-    ):
-        raise ValueError("Threshold must be an integer in the supported dollar or percentage range")
+    validate_rule(rule)
     if wire(setup) not in supported or not isinstance(rationale, str) or not rationale.strip():
         raise ValueError("Proposal needs one supported exact setup and an explicit hypothesis")
     identity = hashlib.sha256(wire([rule, setup]).encode()).hexdigest()
@@ -133,7 +144,7 @@ def initial(db, supported):
                         )
 
 
-def choose_trial(db, release, fingerprint, policies):
+def choose_trial(db, release, fingerprint, policies, pilot=None):
     rows = db.execute(
         """SELECT t.*,p.rule,p.setup FROM trials t JOIN proposals p ON p.id=t.proposal
         WHERE release=? AND closed IS NULL ORDER BY t.id LIMIT 1""",
@@ -164,10 +175,13 @@ def choose_trial(db, release, fingerprint, policies):
             params.extend((release, fingerprint))
         else:
             query += " ORDER BY p.priority DESC,p.id"
-        proposal = next(
-            (p for p in db.execute(query, params) if p["setup"] in policies),
-            None,
-        )
+        eligible = [p for p in db.execute(query, params) if p["setup"] in policies and (
+            bool(policies[p["setup"]].get("contextualReview", False))
+            or set(json.loads(p["rule"])) == {"family", "threshold"}
+        )]
+        if stage == "discovery" and pilot:
+            eligible = model_review.order_pilot(db, eligible, pilot)
+        proposal = next(iter(eligible), None)
         if proposal:
             version = policies[proposal["setup"]]["version"]
             spec = wire(PROTOCOL)
@@ -189,7 +203,7 @@ def choose_trial(db, release, fingerprint, policies):
                     (proposal["id"], release, fingerprint, version, stage, goal, time.time()),
                 )
                 db.execute("INSERT INTO protocols VALUES(?,?)", (saved.lastrowid, spec))
-            return choose_trial(db, release, fingerprint, policies)
+            return choose_trial(db, release, fingerprint, policies, pilot)
     return None
 
 
@@ -254,7 +268,8 @@ def import_queue(home, db, supported):
     for path in sorted(inbox.glob("*.json"))[:50]:
         try:
             data = json.loads(path.read_text())
-            submit(db, data["rule"], data["setup"], data["rationale"], supported)
+            priority = model_review.inbox_priority(home, path, data)
+            submit(db, data["rule"], data["setup"], data["rationale"], supported, priority)
         except (KeyError, TypeError, ValueError) as exc:
             path.with_suffix(".error").write_text(str(exc) + "\n")
             path.replace(path.with_suffix(".rejected"))
@@ -344,7 +359,10 @@ def work(args):
             policies = json.loads((active_pack / "setups.json").read_text())
             initial(db, set(policies))
             import_queue(args.home, db, set(policies))
-            t = choose_trial(db, release, active_pack.name, policies)
+            if (active_pack / "classes/ReviewReplay.class").is_file():
+                for site in policies.values():
+                    site["contextualReview"] = True
+            t = choose_trial(db, release, active_pack.name, policies, model_review.active_pilot(args.home))
             if t is None:
                 record_event(db, "awaiting-new-hypothesis", release)
                 return
@@ -471,7 +489,8 @@ def report(home, cutoff=None):
             )
         if latest and latest["state"] != "running":
             lines.append(f"Worker status: {latest['state']} ({latest['detail']}).")
-        return "\n".join(lines) or "No paired bank had closed by this checkpoint."
+        pilot = model_review.summary(home, end)
+        return "\n".join([*lines, *([pilot] if pilot else [])]) or "No paired bank had closed by this checkpoint."
 
 
 def record_qualification(db, trial, status, evidence):

@@ -66,3 +66,35 @@ python3 -B ongoing.py --home "$study_dir" work --pairs 8
 ```
 
 For an existing strategy-lab Mac scheduler, `cutover.py install --home "$study_dir" --legacy "$legacy_checkout" --database "$original_db"` installs a conditional adapter on its worker, report and email entry points. Installation requires successful paired receipts with a changed command, saves the previous handoff, source and registered job definitions, and preserves the old ledger. Effective cutover is an atomic marker change. `cutover.py rollback` with the same paths restores the original worker, reporting behavior and handoff. The legacy notebook and both campaign ledgers remain available. A clean independent installation can schedule the bounded `work` command directly on its own cadence.
+
+### Model review pilot
+
+A separate local review job polls for closed discovery trials. It uses at most two reviews per
+local day for seven days. Each review sends Codex at most 20 focal-seat positions and follows at
+most six single-action alternatives to completion with Hard. The adapter reconstructs each seed
+with the trial's released arena and checks the incumbent replay digest before using any evidence.
+The first model prompt receives only the acting seat's information at the sampled positions.
+The second prompt receives the closed discovery result and the matched terminal outcomes.
+
+Review records live in the paired home's `model-review/` directory. That directory's
+`config.json` stores the start time as Unix seconds, the two initial trial IDs, and the strategy
+lab checkout that provides the tool-free Codex inference adapter. Run
+`python3 -B model_review.py --home "$study_dir" status` to see reviews, model time, replay
+continuations, and results on the first four model proposals and four built-in discoveries.
+That comparison measures the usefulness of the two proposal sources at the same discovery
+budget. It uses different setups and hypotheses, so it cannot isolate a causal model effect.
+The existing paired reports include the pilot's counts.
+
+The model can use the existing families plus an optional `epoch` restriction. For peaceful
+markets it can also require a minimum immediate income gain via `minIncomeGain`. A proposal
+enters the inbox after it changes at least one action on the sampled closed deals. Model
+proposals are attributable to their durable review receipt. Human proposals retain priority,
+earned replication runs first, and the worker continues when no model proposal is ready.
+The discovery, replication and formal qualification gates apply as before.
+
+New runtime registrations compile the review adapter. For an already registered release,
+`install_review_replay.py --home "$study_dir" --release "$release_sha"` creates a new immutable
+pack on the same verified libraries, assets and arena. It checks recorded control digests and
+entire paired receipts before switching the pointer. Existing trials keep their original pack.
+Run the review CLI's `work` command from a separate scheduler so inference does not occupy the
+paired worker.

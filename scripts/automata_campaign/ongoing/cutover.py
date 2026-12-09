@@ -50,7 +50,7 @@ def update_worker(home):
     app.mkdir(exist_ok=True)
     with closing(ongoing.connect(home)):
         pass
-    for name in ("runtime.py", "OPERATIONS.md", "ongoing.py"):
+    for name in ("runtime.py", "model_review.py", "OPERATIONS.md", "ongoing.py"):
         atomic(app / name, (HERE / name).read_bytes())
     return app
 
