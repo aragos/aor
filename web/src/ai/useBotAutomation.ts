@@ -40,6 +40,11 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
                 epoch: work.epoch, runnerId: runnerId.current, operationId,
                 seat: job.seat, decisionId: job.decisionId, command,
             }, signal),
+            submitAgreement: (work, seat, action, operationId, signal) => request<BotWork>(`${path}/agreements`, token, {
+                ...action, expectedRevision: work.revision, expectedAgreementVersion: work.agreementVersion,
+                epoch: work.epoch, runnerId: runnerId.current, operationId, seat,
+            }, signal),
+            negotiate: worker.negotiate,
             think: worker.think,
             changed: () => current.current.changed(),
             suspended: () => humanBusy.current,

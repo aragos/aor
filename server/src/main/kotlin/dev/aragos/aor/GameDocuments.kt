@@ -46,8 +46,8 @@ internal object GameDocuments {
         if (!ARCHIVE_PATTERN.matches(name)) throw ServiceFailure(404, "ARCHIVE_NOT_FOUND")
     }
 
-    private fun canonicalUuid(value: String): java.util.UUID {
-        require(GAME_ID_PATTERN.matches(value)) { "Lifecycle identifiers must be canonical UUIDs." }
+    internal fun canonicalUuid(value: String): java.util.UUID {
+        require(GAME_ID_PATTERN.matches(value)) { "Stored identifiers must be canonical UUIDs." }
         return java.util.UUID.fromString(value)
     }
 
@@ -206,6 +206,7 @@ internal object GameDocuments {
                                 .orEmpty(),
                     )
                 },
+            agreements = root["agreements"]?.let(AgreementDocuments::read) ?: AgreementState(),
             submissionReceipts =
                 root["submissionReceipts"]
                     ?.properties()
@@ -356,6 +357,9 @@ internal object GameDocuments {
         }
         require(game.revisions.isNotEmpty()) {
             "A game must have an initial configuration revision."
+        }
+        if (validatedPrefix?.agreements !== game.agreements) {
+            AgreementDocuments.validate(game)
         }
         val state = validateRevisions(game, validatedPrefix)
         require(!game.phaseOutcomesDeferred || game.botRunner?.paused == true) {

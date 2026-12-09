@@ -1,5 +1,5 @@
 /** Shared symbols for game-table controls and quantities. */
-export function TableIcon({kind}: {kind: 'cash' | 'feedback' | 'income' | 'misery' | 'ship' | 'cards' | 'token' | 'advances' | 'map' | 'commodities' | 'activity' | 'players'}) {
+export function TableIcon({kind}: {kind: 'cash' | 'feedback' | 'income' | 'misery' | 'ship' | 'cards' | 'token' | 'advances' | 'map' | 'commodities' | 'activity' | 'players' | 'agreements'}) {
     return <svg className="table-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {kind === 'feedback' && <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-7 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 8h8M8 12h5"/>}
@@ -13,6 +13,7 @@ export function TableIcon({kind}: {kind: 'cash' | 'feedback' | 'income' | 'miser
         {kind === 'map' && <><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15M15 6v15"/><path d="m5 12 2-1m4-1 2 1m4 1 2-1"/></>}
         {kind === 'commodities' && <><path d="m8 3 1.5 5h5L16 3l-4 1ZM9 8c-2 3-6 6-6 10 0 3 4 4 9 4s9-1 9-4c0-4-4-7-6-10ZM8 8h8"/><path d="M14.5 12h-3a1.5 1.5 0 0 0 0 3h1a1.5 1.5 0 0 1 0 3h-3M12 11v8"/></>}
         {kind === 'activity' && <><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m7 8 1 1 2-2m-3 7 1 1 2-2M13 8h4M13 14h4M7 18h10"/></>}
+        {kind === 'agreements' && <><path d="M14 13H8l-4 3v-3H2V3h15v7"/><path d="M8 16v2h8l4 3v-3h2V9h-3"/></>}
         {kind === 'players' && <><circle cx="9" cy="7" r="4"/><path d="M2 21v-3a7 7 0 0 1 14 0v3M16 4a4 4 0 0 1 0 8M19 15a6 6 0 0 1 3 6"/></>}
     </svg>;
 }

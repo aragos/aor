@@ -324,6 +324,144 @@ class HostedApplicationTest(private val postgres: Boolean) {
     }
 
     @Test
+    fun agreementWritesRequireSeatMembership() = withHosted {
+        val gameId = game().gameId
+
+        val rejected =
+            post(
+                "/api/games/$gameId/agreements",
+                "outsider",
+                mapOf(
+                    "operation" to "PREFERENCE",
+                    "expectedRevision" to 2,
+                    "operationId" to UUID.randomUUID().toString(),
+                    "alwaysDecline" to true,
+                ),
+            )
+
+        assertThat(rejected.status).isEqualTo(HttpStatusCode.Forbidden)
+        assertThat(store.read(gameId).agreements.alwaysDecline).isEmpty()
+    }
+
+    @Test
+    fun spectatorsSeeBothPayoutsWhenTheSenderAcceptsAnOffTurnBotCounteroffer() = withHosted {
+        val id = existingAutomatedGame().gameId
+        val ready =
+            store.update(id) { game ->
+                listOf(
+                        "p1" to "bid-capital 3",
+                        "p2" to "bid-capital 2",
+                        "p3" to "bid-capital 1",
+                        "p1" to "choose-capital venice",
+                        "p2" to "choose-capital genoa",
+                        "p3" to "choose-capital barcelona",
+                        "p1" to "buy-tokens 0",
+                        "p2" to "buy-tokens 1",
+                        "p3" to "buy-tokens 2",
+                    )
+                    .fold(game) { current, (seat, command) ->
+                        service.driver.submit(current, PlayerId(seat), command)
+                    }
+            }
+        val offerId = UUID.randomUUID()
+        post(
+            "/api/games/$id/agreements",
+            "alice",
+            mapOf(
+                "expectedRevision" to ready.revision,
+                "operationId" to offerId,
+                "operation" to "PROPOSE_PAYOUT",
+                "target" to "p2",
+                "size" to "LOW",
+            ),
+        )
+        val runner = UUID.randomUUID()
+        val claimed =
+            post(
+                "/api/games/$id/bots/runner",
+                "alice",
+                mapOf("operation" to "claim", "runnerId" to runner),
+            )
+        val work = json.readTree(claimed.bodyAsText())
+
+        val counter =
+            post(
+                "/api/games/$id/bots/agreements",
+                "alice",
+                mapOf(
+                    "runnerId" to runner,
+                    "epoch" to work.field("epoch").integer(),
+                    "seat" to "p2",
+                    "operation" to "COUNTER",
+                    "size" to "HIGH",
+                    "offerId" to offerId,
+                    "operationId" to UUID.randomUUID(),
+                    "expectedRevision" to ready.revision,
+                    "expectedAgreementVersion" to work.field("agreementVersion").integer(),
+                ),
+            )
+        val accepted =
+            post(
+                "/api/games/$id/agreements",
+                "alice",
+                mapOf(
+                    "operation" to "ACCEPT",
+                    "offerId" to offerId,
+                    "operationId" to UUID.randomUUID(),
+                    "expectedRevision" to ready.revision,
+                ),
+            )
+        val spectator = json.readTree(client.get("/api/games/$id").bodyAsText())
+        val offer = spectator.field("agreements").field("offers").single()
+
+        assertThat(counter.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(accepted.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(spectator.field("revision").integer()).isEqualTo(ready.revision)
+        assertThat(offer.field("signatories").map { it.string() }).containsExactly("p1", "p2")
+        assertThat(offer.field("size").string()).isEqualTo("LOW")
+        assertThat(offer.field("returnSize").string()).isEqualTo("HIGH")
+        assertThat(offer.field("responses").map { it.field("operation").string() })
+            .containsExactly("COUNTER", "ACCEPT")
+            .inOrder()
+        assertThat(offer.field("agreed").boolean()).isTrue()
+    }
+
+    @Test
+    fun botAgreementWritesRequireTheCurrentLease() = withHosted {
+        val id = existingAutomatedGame().gameId
+        val runner = UUID.randomUUID()
+        val claim =
+            post(
+                "/api/games/$id/bots/runner",
+                "alice",
+                mapOf("operation" to "claim", "runnerId" to runner),
+            )
+        val work = json.readTree(claim.bodyAsText())
+
+        val rejected =
+            post(
+                "/api/games/$id/bots/agreements",
+                "alice",
+                mapOf(
+                    "runnerId" to runner,
+                    "epoch" to work.field("epoch").integer() - 1,
+                    "seat" to "p2",
+                    "operation" to "PROPOSE_ATTACK",
+                    "target" to "p1",
+                    "allies" to 1,
+                    "expectedRevision" to work.field("revision").integer(),
+                    "expectedAgreementVersion" to 0,
+                    "operationId" to UUID.randomUUID(),
+                ),
+            )
+
+        assertThat(rejected.status).isEqualTo(HttpStatusCode.Conflict)
+        assertThat(json.readTree(rejected.bodyAsText()).field("code").string())
+            .isEqualTo("BOT_STALE_EPOCH")
+        assertThat(store.read(id).agreements.offers).isEmpty()
+    }
+
+    @Test
     fun authenticatedSpectatorsCannotAcquireBotWork() = withHosted {
         val gameId = existingAutomatedGame().gameId
 

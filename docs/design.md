@@ -135,6 +135,65 @@ authorization survives any Renaissance answer and still checks consequences befo
 phase completion expires, and inactive games cannot execute.
 Failed writes consume no progress.
 
+## Table agreements
+
+Agreements are public table talk in every supported game. Players choose whether to participate.
+Only the ordinary Play Cards phase admits proposals and responses, from its opening through the
+last player's entire round, including interruptions. Playing a card leaves the window open.
+A seat that has finished its round can read the discussion and answer a counteroffer to its
+own payout proposal. At phase end the record remains available for inspection, and invitations
+and reminders cease. Final Card Play has its own timing.
+
+- **Payout favor.** The proposer names a recipient and the size of the payout they can offer.
+  The recipient declines or names the payout they can offer the proposer in return. For example,
+  Venice offers Genoa a high payout and Genoa offers Venice a medium payout. Both players
+  are recorded as agreed only when Venice accepts those terms. Either player's decline ends
+  that negotiation. Both bands use the scale frozen with the original proposal. Players choose
+  their bands freely. The table can infer a commodity from public holdings, and ordinary play
+  still pays everyone eligible.
+- **Coordinated attack.** Name any active opponent and ask for one or two additional volunteers
+  to direct hostile player-targeted events against them. Everyone, including the target, can see
+  the invitation. The proposer counts as the first signatory. The proposal records an agreement
+  once the requested number of additional seats have signed. An event's eventual outcome has
+  no bearing on that record.
+
+The size of a payout is relative to the current table. Compare the positive payouts that each
+commodity would give each seat, with one observation per seat and commodity. Split the ranked
+amounts into thirds, assigning equal amounts together at their midpoint rank. Freeze the scale
+on the offer. The same dollar amount can be high early in a game and medium later. If the
+board offers no positive payout, use the printed base commodity values for the initial scale.
+
+During each Play Cards window a player can offer one payout to **each** eligible opponent
+and separately propose one coordinated attack per distinct target. Replying to an offer uses
+none of the recipient's proposal slots. The full exchange, including both payout sizes and the
+sender's final decision, is public. A conditional attack signatory can withdraw before quorum.
+**Always decline agreement offers** is a private seat preference. It publicly declines
+outstanding invitations and counteroffers the seat can
+answer and future invitations, including while offline.
+
+Store negotiation alongside the game, separately from the engine command log. Agreement writes
+must preserve gameplay revisions, sealed submissions, prepared moves and random outcomes. A
+recorded agreement means only that its participants assented. The service never checks hands to
+prove a claim, tracks performance, or rewards or penalizes a participant. Human players retain
+all ordinary card choices. Rewinds and history replacements start a fresh negotiation window.
+The earlier discussion stays visible. Reloading a save restores the public record and personal
+preferences. Older saves without agreement data start with an empty discussion. Previously
+accepted one-step payout deals retain their original terms, including an unspecified positive
+return payout. Outstanding unanswered offers use the counteroffer flow. Historical views show
+the public discussion through the selected revision and omit the seat's current personal preference.
+
+Automata use their own possible card plays, the quoted payout band, turn order, public scores
+and outstanding promises to decide whether to propose or sign. Each bot takes on one live plan
+at a time. For a favor it weighs its own and its rivals' payouts, quotes a return band from its
+own possible card plays, and considers the proposed exchange before accepting. For an attack it considers
+opponents whose score is at least its own. Humans can name any active opponent.
+
+Once the required players agree, a matching legal card takes precedence over the bot's ordinary
+card choice. After a reload the bot consults its public plays since quorum or its own signature,
+whichever came later. If the round ends or immunity makes the play impossible, ordinary play
+continues. The service exposes public card history and seat-private options to the leased browser
+runner. It never annotates an agreement with an execution result.
+
 ## Automated seats
 
 New local and hosted games can include Hard automated seats in their 3–6 seats. Only humans

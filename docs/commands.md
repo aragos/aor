@@ -224,6 +224,31 @@ only the most recent sixteen acknowledgements per owner, without amounts; the vi
 a lost response after later changes. An absent old receipt leaves the outcome unknown. Receipts are
 not command-log entries, and timeouts never authorize automatic resubmission.
 
+## Table agreement API
+
+`POST /api/games/{id}/agreements` uses the caller's seat, the current `expectedRevision`, a
+canonical UUID `operationId` and an `operation`. A proposal's operation ID also identifies the offer.
+
+| Operation | Fields |
+| --- | --- |
+| `PROPOSE_PAYOUT` | Opponent `target` and `size` (`LOW`, `MEDIUM` or `HIGH`). |
+| `PROPOSE_ATTACK` | Opponent `target` and additional `allies` (1 or 2). |
+| `COUNTER` | Payout recipient supplies the UUID `offerId` and the `size` they offer the proposer in return, using the original scale. |
+| `ACCEPT` | Original payout proposer accepts the recipient's counteroffer by UUID `offerId`. |
+| `DECLINE` | UUID `offerId` for an invitation or a counteroffer awaiting the caller's reply. |
+| `JOIN`, `WITHDRAW` | Volunteer signs a coordinated attack or withdraws a conditional signature by UUID `offerId`. |
+| `PREFERENCE` | Boolean `alwaysDecline`. |
+
+Live snapshots project the public offers, signatures and responses in `agreements`, alongside the
+viewer's available operations. Successful writes keep the gameplay revision. Use the owner's
+`agreementReceipts` to reconcile an uncertain write. Exact retries are idempotent within the last
+64 writes per seat. Clients may send `expectedAgreementVersion` for optimistic concurrency across
+public agreement changes. The version counts proposals and response events.
+
+Automated seats use `POST /api/games/{id}/bots/agreements`, with `runnerId`, `epoch`, `seat` and
+the `expectedAgreementVersion` from the leased runner's work. The route returns the updated bot
+work. The preference operation belongs to human seats. See the [agreement design](design.md#table-agreements).
+
 ## Private activity plans
 
 Plans use ordinary canonical commands with a `decision` binding, such as

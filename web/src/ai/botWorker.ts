@@ -1,3 +1,4 @@
+import type {BotAgreementAction, BotAgreementSeat} from '../api';
 import {hardCheckpoint} from './hardCheckpoints';
 import type {HardBotSelector} from 'aor-ai';
 
@@ -9,6 +10,7 @@ type Job = {
     policyVersion?: string;
     initiative?: unknown;
     finish?: unknown;
+    agreementSeat?: BotAgreementSeat;
 };
 
 const legacyVersion = 'aor-policy-1';
@@ -32,6 +34,11 @@ async function loadCheckpoint(version: string, playerCount: number): Promise<Har
 }
 
 async function choose(job: Job): Promise<string> {
+    if (job.agreementSeat) {
+        const {promisedAgreementPlay} = await import('aor-ai');
+        const promised = promisedAgreementPlay(JSON.stringify(job.agreementSeat));
+        if (promised) return promised;
+    }
     const observation = JSON.stringify(job.observation);
     if (!job.policyVersion || job.policyVersion === legacyVersion) {
         legacyModel ??= import('./model.json').then(module => JSON.stringify(module.default));
@@ -55,11 +62,18 @@ async function choose(job: Job): Promise<string> {
 
 // Authentication and game writes belong to the coordinator; the worker sees one bot's input.
 const worker = self as unknown as {
-    onmessage: ((event: MessageEvent<Job>) => void) | null;
-    postMessage: (message: {id: string; command?: string; error?: string}) => void;
+    onmessage: ((event: MessageEvent<Job | {id: string; negotiate: BotAgreementSeat}>) => void) | null;
+    postMessage: (message: {id: string; command?: string; action?: BotAgreementAction | null; error?: string}) => void;
 };
 worker.onmessage = event => {
     const job = event.data;
+    if ('negotiate' in job) {
+        void import('aor-ai').then(({negotiateAgreement}) => {
+            const terms = negotiateAgreement(JSON.stringify(job.negotiate));
+            worker.postMessage({id: job.id, action: terms ? JSON.parse(terms) : null});
+        }).catch(() => worker.postMessage({id: job.id, error: 'BOT_POLICY_FAILED'}));
+        return;
+    }
     void choose(job).then(command => {
         if (typeof command !== 'string' || !command.trim()) throw new Error('The automated player returned no action.');
         worker.postMessage({id: job.id, command});

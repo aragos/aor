@@ -65,6 +65,19 @@ class ResearchLedgerTest(unittest.TestCase):
         self.discovery()
         self.assertIsNone(ongoing.choose_trial(self.db, "different-release", "new-runtime", {}))
 
+    def test_agreement_experiment_waits_for_compatible_evaluator(self):
+        rule = {"family": "payout-return-floor", "threshold": 15}
+        ongoing.submit(self.db, rule, self.setup, "Decline a small incoming payout", set(self.policies))
+        self.assertIsNone(ongoing.choose_trial(self.db, "old-release", "old-runtime", self.policies))
+        self.policies[ongoing.wire(self.setup)]["agreements"] = True
+        bank = ongoing.choose_trial(self.db, "new-release", "new-runtime", self.policies)
+        self.assertEqual(json.loads(bank["rule"]), rule)
+
+    def test_changed_reply_is_an_intervention_even_when_cards_match(self):
+        receipt = {"controlDigest": "same", "candidateDigest": "same",
+                   "controlDiscussionDigest": "counter", "candidateDiscussionDigest": "decline"}
+        self.assertFalse(ongoing.same_trace(receipt, agreements=True))
+
     def test_replication_uses_discovery_runtime_protocol_and_new_worlds(self):
         discovery = self.discovery()
         seed = ongoing.reserve_seed(self.db, discovery["id"], 0)

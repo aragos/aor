@@ -109,6 +109,7 @@ class CoverageLedger {
     private val features = mutableSetOf<String>()
     private val cards = mutableSetOf<String>()
     private val families = mutableMapOf<String, Int>()
+    private val agreements = mutableMapOf<String, Int>()
 
     fun add(game: SimulatedGame) {
         val record = configurations.getOrPut(game.configuration) { ConfigurationCoverage() }
@@ -118,6 +119,7 @@ class CoverageLedger {
         record.capitals.addAll(game.coverage.capitals)
         mergeCounts(record.decisions, game.coverage.decisions)
         mergeCounts(families, game.coverage.families)
+        mergeCounts(agreements, game.coverage.agreements)
         features.addAll(game.coverage.features)
         cards.addAll(game.coverage.playedCards)
     }
@@ -163,6 +165,7 @@ class CoverageLedger {
             "playedCards" to cards.sorted(),
             "featureNames" to features.sorted(),
             "families" to families.toSortedMap(),
+            "agreements" to agreements.toSortedMap(),
             "configurations" to
                 configurations.toSortedMap().mapValues { (_, record) ->
                     mapOf(
@@ -207,6 +210,11 @@ class CoverageLedger {
         families.putAll(
             root["families"].properties().associate { (key, value) -> key to value.intValue() }
         )
+        root["agreements"]?.let { counts ->
+            agreements.putAll(
+                counts.properties().associate { (key, value) -> key to value.intValue() }
+            )
+        }
     }
 
     companion object {

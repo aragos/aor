@@ -86,6 +86,8 @@ class UpgradedGameCompatibilityTest {
 
     private fun assertContinuation(before: StoredGame, after: StoredGame) {
         assertThat(before.fileVersion).isEqualTo(7)
+        assertThat(before.agreements).isEqualTo(AgreementState())
+        assertThat(after.agreements).isEqualTo(before.agreements)
         assertThat(before.pendingBids[owner]).isEqualTo(3)
         assertThat(before.revisions.last().storageArchive).isEqualTo(archive)
         assertThat(after.revisions.take(before.revisions.size)).isEqualTo(before.revisions)

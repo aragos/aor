@@ -240,6 +240,7 @@ class GameAdministration(
                 initialStatus = status,
                 baseRevision = expectedRevision,
                 previousArchive = reference,
+                agreements = privatePlans?.agreements ?: AgreementState(),
                 plans = privatePlans?.plans.orEmpty(),
                 planVersions = privatePlans?.planVersions.orEmpty(),
                 planReceipts = privatePlans?.planReceipts.orEmpty(),

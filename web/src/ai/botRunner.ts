@@ -1,4 +1,4 @@
-import type {BotJob, BotWork} from '../api.ts';
+import type {BotAgreementAction, BotAgreementSeat, BotJob, BotWork} from '../api.ts';
 
 export type BotRunnerStatus = 'starting' | 'waiting' | 'thinking' | 'other' | 'paused' | 'stopped' | 'uncertain' | 'finished';
 
@@ -6,6 +6,8 @@ export interface BotRunnerDependencies {
     runner: (operation: 'claim' | 'renew', epoch: number, signal: AbortSignal) => Promise<BotWork>;
     work: (epoch: number, signal: AbortSignal) => Promise<BotWork>;
     submit: (work: BotWork, job: BotJob, command: string, operationId: string, signal: AbortSignal) => Promise<BotWork>;
+    negotiate: (seat: BotAgreementSeat, signal: AbortSignal) => Promise<BotAgreementAction | null>;
+    submitAgreement: (work: BotWork, seat: string, action: BotAgreementAction, operationId: string, signal: AbortSignal) => Promise<BotWork>;
     think: (job: BotJob, signal: AbortSignal) => Promise<string>;
     changed: () => Promise<void>;
     suspended: () => boolean;
@@ -69,15 +71,30 @@ export function startBotRunner(initialEpoch: number, dependencies: BotRunnerDepe
                     return;
                 }
                 const job = work.observations[0];
-                if (!job) {status('waiting'); await wait(2000); continue;}
-                status('thinking');
-                const command = await dependencies.think(job, signal);
+                const seats = work.agreementSeats ?? [];
+                let submit: ((operationId: string) => Promise<BotWork>) | undefined;
+                // Give every seat its own private input. Answer invitations before ordinary play.
+                for (const seat of seats) {
+                    const action = await dependencies.negotiate(seat, signal);
+                    if (signal.aborted) return;
+                    if (action) {
+                        submit = id => dependencies.submitAgreement(work, seat.seat, action, id, signal);
+                        break;
+                    }
+                }
+                if (!submit && job) {
+                    status('thinking');
+                    const agreementSeat = seats.find(seat => seat.seat === job.seat && seat.playing);
+                    const command = await dependencies.think(agreementSeat ? {...job, agreementSeat} : job, signal);
+                    submit = id => dependencies.submit(work, job, command, id, signal);
+                }
                 if (signal.aborted) return;
+                if (!submit) {status('waiting'); await wait(2000); continue;}
                 // Human mutations can change decisions without advancing the public revision.
                 if (dependencies.suspended()) continue;
                 const operationId = dependencies.uuid();
                 try {
-                    pending = await dependencies.submit(work, job, command, operationId, signal);
+                    pending = await submit(operationId);
                 } catch (failure) {
                     if (signal.aborted) return;
                     if (failureCode(failure) !== 'OUTCOME_UNKNOWN') throw failure;
@@ -99,7 +116,7 @@ export function startBotRunner(initialEpoch: number, dependencies: BotRunnerDepe
             } catch (failure) {
                 if (signal.aborted) return;
                 const code = failureCode(failure);
-                if (['STALE_REVISION', 'STALE_SUBMISSION', 'BOT_DECISION_CHANGED'].includes(code)) {
+                if (['STALE_REVISION', 'STALE_SUBMISSION', 'STALE_AGREEMENTS', 'BOT_DECISION_CHANGED'].includes(code)) {
                     pending = undefined;
                     continue;
                 }

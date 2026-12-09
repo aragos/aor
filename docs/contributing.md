@@ -97,6 +97,10 @@ It records wall time, thread CPU and allocated bytes separately for games and re
 replay in warmup, and checks outcomes, coverage and regret against the baseline. Use the same JDK
 and an idle machine for both runs. These fixed development games do not measure playing strength.
 
+Self-play seats negotiate during ordinary Play Cards and prioritize their agreed card plays.
+Each game receipt records the public discussion digest. Agreement counts in `coverage.json`
+distinguish proposals, replies, agreements reached and promised plays selected.
+
 The default matrix covers all 128 player-count/variant combinations. `coverage.json` distinguishes
 observed/missing decisions, cards and configurations; directed probes do not establish exhaustive
 position coverage. `rounds.jsonl` records exploration; `evaluation.json` records independent comparison.

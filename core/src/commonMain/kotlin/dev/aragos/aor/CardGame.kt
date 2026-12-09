@@ -568,6 +568,42 @@ object CardGame {
         }
     }
 
+    /**
+     * Possible ordinary card plays for this seat's negotiations, including before its round. Quotes
+     * use its own hand and the current board. They grant no out-of-turn command authority.
+     */
+    fun agreementProspects(state: GameState, seat: PlayerId): List<AgreementCardProspect> {
+        val context = state.cardContext
+        return state.playerState(seat).hand.flatMap { card ->
+            val id = card.definition.id
+            val spec = CardEffectData.forCard(id)
+            if (
+                isBlockedByWar(state, id) ||
+                    (spec !is CardEffectSpec.CommodityChoices && id !in playerTargetedAttacks)
+            )
+                return@flatMap emptyList()
+            choices(context, spec).mapNotNull { choice ->
+                if (choice !is CardChoice.CommodityChoice && choice !is CardChoice.PlayerChoice) {
+                    return@mapNotNull null
+                }
+                val resolution =
+                    try {
+                        CardRules.resolve(context, seat, CardPlay(id, choice))
+                    } catch (_: CardRuleViolation) {
+                        return@mapNotNull null
+                    }
+                AgreementCardProspect(
+                    command = CardCommand.PlayCard(card.reference, choice).toText(),
+                    payouts = (resolution as? CardResolution.CommodityPayment)?.payments.orEmpty(),
+                    target = (choice as? CardChoice.PlayerChoice)?.player,
+                )
+            }
+        }
+    }
+
+    private val playerTargetedAttacks =
+        setOf(EventId.ALCHEMISTS_GOLD.cardId, EventId.CIVIL_WAR.cardId, EventId.WAR.cardId)
+
     private fun CardEffectSpec.isMilitary(): Boolean =
         this is CardEffectSpec.Event &&
             event in setOf(EventId.ARMOR, EventId.STIRRUPS, EventId.GUNPOWDER, EventId.LONG_BOW)
@@ -635,3 +671,10 @@ object CardGame {
             }
         )
 }
+
+/** Seat-private ordinary card candidate. [payouts] are actual quoted dollars per beneficiary. */
+data class AgreementCardProspect(
+    val command: String,
+    val payouts: Map<PlayerId, Int>,
+    val target: PlayerId?,
+)

@@ -122,6 +122,24 @@ resume and reconnect.
 
 ## Review sensitive operations
 
+Each offer in Agreements has a card headed by its proposer and recipient or attack target.
+List offers awaiting the viewer’s reply first. Keep each offer’s terms, reply controls and
+expandable public replies together. Show offered and return
+payouts side by side when space permits. The recipient quotes a return payout and the proposer
+accepts or declines. A separate **New offer** disclosure holds the proposal form.
+The Agreements tab shows an amber dot when you can reply and a blue dot when you are waiting
+on another seat. The dot sits beside the title (beside the icon on phones), with a short text
+label for each state. Selection uses the standard tab styling. The game favicon keeps the
+shield and money bag, with an amber shield whenever an offer needs your reply. When you are
+waiting on others, it shows your ordinary turn status. Your reply takes priority when several
+offers are open. The same cues apply to a joint attack until it reaches quorum or too few
+volunteers remain. Players can keep playing cards while waiting.
+Keep the discussion readable for spectators and after the phase.
+Show proposal and response controls only to eligible seats during ordinary Play Cards. Inspecting
+an invitation or receiving a response preserves the current card choice. Personal options owns
+the seat's always-decline setting. [Table agreements](design.md#table-agreements) owns timing,
+payout bands and the meaning of consent.
+
 Plans distinguish drafts, saved review and explicit offline authority. Help lives on planning actions.
 Offer new plans while waiting; preserve open drafts through public updates/turn arrival, refreshing
 quotes without discarding choices. Saved plans stay reviewable/executable on the owner's turn. Show consequences, assumptions and cancellation; saving never executes,

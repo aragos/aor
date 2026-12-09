@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -16,6 +17,7 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import kotlin.test.Test
 
 class ApplicationTest {
@@ -307,6 +309,50 @@ class ApplicationTest {
     }
 
     @Test
+    fun agreementProposalRefreshesPublicPollingWithoutInvalidatingGameplay() = withGame {
+        selectCapitals()
+        command(0, 6, "buy-tokens 0")
+        command(1, 6, "buy-tokens 1")
+        val ready = json.readTree(command(2, 6, "buy-tokens 2").bodyAsText())
+        val revision = ready.field("revision").integer()
+        val etag =
+            checkNotNull(view(2).headers[HttpHeaders.ETag]) {
+                "The observing seat must have a poll validator before the proposal."
+            }
+
+        val result =
+            agreement(
+                0,
+                revision,
+                mapOf("operation" to "PROPOSE_ATTACK", "target" to "p3", "allies" to 1),
+            )
+        val polled =
+            client.get(url) {
+                bearerAuth(tokens[2])
+                header(HttpHeaders.IfNoneMatch, etag)
+            }
+        val snapshot = json.readTree(polled.bodyAsText())
+
+        assertThat(result.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(polled.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(snapshot.field("revision").integer()).isEqualTo(revision)
+        assertThat(snapshot.field("agreements").field("offers").single().field("target").string())
+            .isEqualTo("p3")
+    }
+
+    @Test
+    fun agreementPreferenceOnlyInvalidatesItsOwnersPoll() = withGame {
+        val owner = checkNotNull(view(0).headers[HttpHeaders.ETag]) { "Owner needs an ETag." }
+        val other = checkNotNull(view(1).headers[HttpHeaders.ETag]) { "Opponent needs an ETag." }
+
+        val result = agreement(0, 2, mapOf("operation" to "PREFERENCE", "alwaysDecline" to true))
+
+        assertThat(result.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(view(0).headers[HttpHeaders.ETag]).isNotEqualTo(owner)
+        assertThat(view(1).headers[HttpHeaders.ETag]).isEqualTo(other)
+    }
+
+    @Test
     fun phaseDrawsStayPrivateInTheHttpSnapshotAndHistory() = withGame {
         selectCapitals()
         val beforeDraws = json.readTree(view(1).bodyAsText())
@@ -462,6 +508,18 @@ private class ApiGame(
             contentType(ContentType.Application.Json)
             setBody(
                 json.writeValueAsString(mapOf("expectedRevision" to revision, "command" to text))
+            )
+        }
+
+    suspend fun agreement(player: Int, revision: Int, fields: Map<String, Any>) =
+        client.post("$url/agreements") {
+            bearerAuth(tokens[player])
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.writeValueAsString(
+                    fields +
+                        mapOf("expectedRevision" to revision, "operationId" to UUID.randomUUID())
+                )
             )
         }
 

@@ -46,6 +46,10 @@ data class StoredGame(
     val planVersions: Map<PlayerId, String> = emptyMap(),
     val planReceipts: Map<PlayerId, List<String>> = emptyMap(),
     val planExecutions: Map<PlayerId, List<PlanExecution>> = emptyMap(),
+    /**
+     * Public table negotiations and per-seat response preferences, independent of engine replay.
+     */
+    val agreements: AgreementState = AgreementState(),
     /** Managed account UID per seat. Registered games have no transferable seat credentials. */
     val memberships: Map<PlayerId, String> = emptyMap(),
     /** Creation time in milliseconds since the Unix epoch. */

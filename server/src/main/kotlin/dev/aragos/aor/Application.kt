@@ -147,6 +147,7 @@ fun Application.module(
         if (hosted != null) hostedRoutes(hosted)
         botRoutes(gameService, hosted)
         feedbackRoutes(gameService, hosted, feedbackStore)
+        agreementRoutes(gameService, hosted)
         get("/api/health") {
             call.api {
                 withContext(Dispatchers.IO) {

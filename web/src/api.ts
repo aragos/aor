@@ -173,17 +173,49 @@ export interface BotJob {
     submissionVersion: string | null; observation: unknown;
     policyVersion?: string; initiative?: unknown; finish?: unknown;
     commandResponses?: Record<string, string> | null;
+    agreementSeat?: BotAgreementSeat;
+}
+export interface BotCardProspect {
+    command: string; payouts: Record<string, number>; target: string | null;
+}
+export interface BotAgreementSeat {
+    seat: string; table: AgreementsView; scores: Record<string, number>; cards: BotCardProspect[];
+    played: {revision: number; payouts: Record<string, number>; target: string | null}[];
+    playing: boolean;
 }
 export interface BotWork {
     revision: number; epoch: number; leaseUntil: number; paused: boolean;
     observations: BotJob[]; operationReceipts?: string[];
+    agreementVersion?: number; agreementSeats?: BotAgreementSeat[];
 }
 /** Public start-of-turn positions, followed by the final position when finished. */
 export interface GameStatisticsPoint {
     turnNumber: number; finished: boolean;
     players: {player: string; score: number | null; advances: number; cash: number; misery: number | null}[];
 }
+export type PayoutSize = 'LOW' | 'MEDIUM' | 'HIGH';
+export type AgreementResponse = 'JOIN' | 'DECLINE' | 'WITHDRAW' | 'COUNTER' | 'ACCEPT';
+export interface PayoutScale {mediumFrom: number; highFrom: number}
+export interface AgreementOfferView {
+    id: string; revision: number; turn: number; windowId: string; proposer: string; kind: 'PAYOUT' | 'ATTACK';
+    target: string; size: PayoutSize | null; returnSize: PayoutSize | null; scale: PayoutScale | null; allies: number;
+    responses: {player: string; operation: AgreementResponse; size: PayoutSize | null; revision: number}[];
+    signatories: string[]; agreed: boolean; pendingResponders: string[]; operations: AgreementResponse[];
+}
+export interface AgreementsView {
+    windowId: string | null; turn: number | null; remainingPlayers: string[];
+    scale: PayoutScale | null; alwaysDecline: boolean | null; payoutTargets: string[];
+    attackTargets: {target: string; maxAllies: number}[]; offers: AgreementOfferView[];
+}
+export type AgreementRequest =
+    | {operation: 'PROPOSE_PAYOUT'; target: string; size: PayoutSize}
+    | {operation: 'PROPOSE_ATTACK'; target: string; allies: number}
+    | {operation: 'COUNTER'; offerId: string; size: PayoutSize}
+    | {operation: Exclude<AgreementResponse, 'COUNTER'>; offerId: string}
+    | {operation: 'PREFERENCE'; alwaysDecline: boolean};
+export type BotAgreementAction = Exclude<AgreementRequest, {operation: 'PREFERENCE'}>;
 export interface Snapshot {
+    agreements?: AgreementsView; agreementReceipts?: string[];
     statistics?: GameStatisticsPoint[];
     automation?: BotAutomation | null;
     planning?: PlanningView | null;
