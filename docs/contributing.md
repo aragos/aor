@@ -55,6 +55,9 @@ limit. `AOR_BROWSER_SERVER` reuses an installed executable. For SQL browser chec
 
 ## Opponent training
 
+The [human-feedback campaign](human-feedback-campaign.md) runs the Mac and Callisto against
+human-style rivals and checks each finalist against the released Hard opponent.
+
 Build once; the complete distribution runs independently with JDK 21+ and Python 3.10+ on macOS/Linux.
 Keep `bin/` and `lib/` together; `:training:distZip` produces a portable zip.
 

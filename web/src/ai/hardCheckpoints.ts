@@ -30,6 +30,10 @@ const fivePlayerExpansion = {
 
 /** Stored seat identity and table size determine both controller behavior and immutable model. */
 export function hardCheckpoint(version: string, playerCount: number) {
+    const playtest = /^feedback-([456])-([0-9a-f]{64})$/.exec(version);
+    if (playtest && Number(playtest[1]) === playerCount) {
+        return {url: `/assets/automata/${version}/model.json`, sha256: playtest[2], market: true};
+    }
     const transfer = version === transferVersion;
     const expansion = transfer || version === expansionVersion;
     const market = expansion || version === marketVersion;

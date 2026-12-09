@@ -121,6 +121,13 @@ New local and hosted games can include Hard automated seats in their 3–6 seats
 receive memberships or private links. Archives and checkpoints preserve controllers and pending
 decisions. Each new seat records its versioned policy in the game document.
 
+An opt-in single-human game can request the same registered `policyVersion` on every automated
+seat at creation. A playtest version names its player count and immutable model digest. The
+server accepts new enrollments only when its release contains that version's playtest
+registration. Stored seats continue using their pinned assets and decision quotes. The
+[human-feedback campaign](human-feedback-campaign.md#human-playtest-handoff) owns enrollment
+and qualification.
+
 The [browser runner](../web/src/ai/botRunner.ts) runs decisions in a worker while the creator
 has the game open. The server supplies one automated seat's own observation, public information
 and authoritative quotes. The worker loads the recorded policy and chooses a canonical command.

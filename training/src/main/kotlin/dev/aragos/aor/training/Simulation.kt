@@ -2,9 +2,11 @@ package dev.aragos.aor.training
 
 import dev.aragos.aor.DieRoll
 import dev.aragos.aor.Entry
+import dev.aragos.aor.FinalAdvancePlan
 import dev.aragos.aor.GameHeader
 import dev.aragos.aor.GameOutcome
 import dev.aragos.aor.GameState
+import dev.aragos.aor.GameView
 import dev.aragos.aor.HandCard
 import dev.aragos.aor.Player
 import dev.aragos.aor.PlayerId
@@ -15,13 +17,22 @@ import dev.aragos.aor.SystemNeed
 import dev.aragos.aor.TextCodec
 import dev.aragos.aor.ai.BotDifficulty
 import dev.aragos.aor.ai.BotModel
+import dev.aragos.aor.ai.BotObservation
 import dev.aragos.aor.ai.BotObservations
 import dev.aragos.aor.ai.BotPolicy
+import dev.aragos.aor.ai.CheckpointPolicy
+import dev.aragos.aor.ai.PhaseInitiativePolicy
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 
 /** A simulated policy has the same observation-only access as a browser-hosted opponent. */
-data class Competitor(val model: BotModel, val difficulty: BotDifficulty = BotDifficulty.NORMAL)
+data class Competitor(
+    val model: BotModel,
+    val difficulty: BotDifficulty = BotDifficulty.NORMAL,
+    val checkpoint: CheckpointPolicy? = null,
+    val response: ((BotObservation, GameView, String) -> String)? = null,
+    val filterCandidates: ((BotObservation, GameView) -> BotObservation)? = null,
+)
 
 /** Public coverage facts; no actual hidden hand or deck order is retained in training reports. */
 data class GameCoverage(
@@ -73,11 +84,12 @@ class Simulation(private val maxDecisions: Int = 12000) {
         competitors: List<Competitor>,
         deadlineNanos: Long = Long.MAX_VALUE,
         verifyReplay: Boolean = false,
+        collectCoverage: Boolean = true,
+        inspectAction: ((GameState, Entry.Action) -> Unit)? = null,
     ): SimulatedGame {
         require(competitors.size == configuration.playerCount) {
             "Every simulated seat requires one competitor."
         }
-        val started = System.nanoTime()
         val random = Random(seed)
         val entries = if (verifyReplay) mutableListOf<Entry>() else null
         val players =
@@ -93,7 +105,52 @@ class Simulation(private val maxDecisions: Int = 12000) {
         val start = TextCodec.parseAction("start", state, actor = players.first().id)
         entries?.add(start)
         state = state.step(start)
-        state = resolve(state, random, entries)
+        return complete(
+            state,
+            configuration.id,
+            seed,
+            competitors,
+            random,
+            deadlineNanos,
+            entries,
+            collectCoverage,
+            inspectAction,
+        )
+    }
+
+    /** Finish a recorded position with fresh future chance and the supplied seat-order policies. */
+    internal fun continueFrom(
+        state: GameState,
+        seed: Int,
+        competitors: List<Competitor>,
+        inspectAction: ((GameState, Entry.Action) -> Unit)? = null,
+    ): SimulatedGame =
+        complete(
+            state,
+            "played-position",
+            seed,
+            competitors,
+            Random(seed),
+            Long.MAX_VALUE,
+            entries = null,
+            collectCoverage = false,
+            inspectAction = inspectAction,
+        )
+
+    private fun complete(
+        initial: GameState,
+        configurationId: String,
+        seed: Int,
+        competitors: List<Competitor>,
+        random: Random,
+        deadlineNanos: Long,
+        entries: MutableList<Entry>?,
+        collectCoverage: Boolean,
+        inspectAction: ((GameState, Entry.Action) -> Unit)?,
+    ): SimulatedGame {
+        val started = System.nanoTime()
+        val players = initial.header.players
+        var state = resolve(initial, random, entries)
         val decisions = mutableMapOf<String, Int>()
         val families = mutableMapOf<String, Int>()
         val cards = mutableSetOf<String>()
@@ -108,17 +165,17 @@ class Simulation(private val maxDecisions: Int = 12000) {
                 )
             }
             check(step < maxDecisions) {
-                "Game $seed (${configuration.id}) exceeded $maxDecisions decisions at " +
+                "Game $seed ($configurationId) exceeded $maxDecisions decisions at " +
                     "${state.stage}: ${state.prompts()}."
             }
             val prompt =
                 checkNotNull(state.prompts().singleOrNull()) {
-                    "A running game requires one decision: ${configuration.id}/$seed."
+                    "A running game requires one decision: $configurationId/$seed."
                 }
-            val actors =
+            val (actors, decision) =
                 when (prompt) {
-                    is Prompt.SinglePlayer -> listOf(prompt.player)
-                    is Prompt.MultiPlayer -> prompt.players
+                    is Prompt.SinglePlayer -> listOf(prompt.player) to prompt.choice
+                    is Prompt.MultiPlayer -> prompt.players to prompt.choice
                     is Prompt.System ->
                         error("Training authority must resolve system requests first.")
                 }
@@ -126,20 +183,44 @@ class Simulation(private val maxDecisions: Int = 12000) {
             val actions = actors.map { actor ->
                 val seat = players.indexOfFirst { it.id == actor }
                 val competitor = competitors[seat]
-                val observation = BotObservations.from(state, actor)
-                observation.candidates.flatMapTo(features) { it.features.keys }
-                val candidate =
-                    BotPolicy.chooseCandidate(
-                        observation = observation,
-                        difficulty = competitor.difficulty,
-                        seed = seed xor (step * 65537 + seat * 8191),
-                        model = competitor.model,
+                val view = state.viewForDecision(actor)
+                val fullObservation =
+                    BotObservations.from(
+                        view,
+                        state.legalChoices(actor),
+                        actor,
+                        decision,
+                        state.header.rulesVersion,
                     )
-                decisions[observation.decision] = (decisions[observation.decision] ?: 0) + 1
-                families[candidate.family] = (families[candidate.family] ?: 0) + 1
-                val action = TextCodec.parseAction(candidate.command, state, actor = actor)
-                if (candidate.command.startsWith("play ")) {
-                    val reference = candidate.command.split(' ').getOrNull(1)
+                val observation =
+                    competitor.filterCandidates?.invoke(fullObservation, view) ?: fullObservation
+                val decisionSeed = seed xor (step * 65537 + seat * 8191)
+                val selected =
+                    competitor.checkpoint?.choose(
+                        observation,
+                        if (decision == "buy-tokens") PhaseInitiativePolicy.project(view, actor)
+                        else null,
+                        if (decision == "purchase-advances")
+                            FinalAdvancePlan.quote(state, view, actor)
+                        else null,
+                        decisionSeed,
+                    )
+                        ?: BotPolicy.choose(
+                            observation,
+                            competitor.difficulty,
+                            decisionSeed,
+                            competitor.model,
+                        )
+                val command = competitor.response?.invoke(observation, view, selected) ?: selected
+                if (collectCoverage) {
+                    observation.candidates.flatMapTo(features) { it.features.keys }
+                    val family = observation.candidates.first { it.command == command }.family
+                    decisions[decision] = (decisions[decision] ?: 0) + 1
+                    families[family] = (families[family] ?: 0) + 1
+                }
+                val action = TextCodec.parseAction(command, state, actor = actor)
+                if (collectCoverage && command.startsWith("play ")) {
+                    val reference = command.split(' ').getOrNull(1)
                     state
                         .playerState(actor)
                         .hand
@@ -149,12 +230,13 @@ class Simulation(private val maxDecisions: Int = 12000) {
                 action
             }
             for (action in actions) {
+                inspectAction?.invoke(state, action)
                 try {
                     entries?.add(action)
                     state = state.step(action)
                 } catch (failure: Exception) {
                     throw IllegalStateException(
-                        "Rejected ${action.toText()} in ${configuration.id}/$seed at " +
+                        "Rejected ${action.toText()} in $configurationId/$seed at " +
                             "${state.stage}: ${state.prompts()}.",
                         failure,
                     )
@@ -162,8 +244,10 @@ class Simulation(private val maxDecisions: Int = 12000) {
                 step++
             }
             state = resolve(state, random, entries)
-            state.players.values.mapNotNullTo(capitals) { it.capital }
-            epochs.add(state.currentEpoch.number)
+            if (collectCoverage) {
+                state.players.values.mapNotNullTo(capitals) { it.capital }
+                epochs.add(state.currentEpoch.number)
+            }
         }
         if (entries != null) {
             val replayed =
@@ -173,10 +257,10 @@ class Simulation(private val maxDecisions: Int = 12000) {
             check(replayed == state) { "A generated game must replay to the identical state." }
         }
         return SimulatedGame(
-            configuration = configuration.id,
+            configuration = configurationId,
             seed = seed,
             steps = step,
-            scores = state.publicView().scores,
+            scores = ScoreView.from(state),
             coverage =
                 GameCoverage(
                     decisions = decisions.toSortedMap(),

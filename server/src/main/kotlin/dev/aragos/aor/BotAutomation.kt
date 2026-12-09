@@ -10,12 +10,24 @@ import java.security.MessageDigest
 import java.util.UUID
 
 /** A new automated seat; its display name is fixed when the game is created. */
-data class AutomatedPlayerRequest(val name: String) {
+data class AutomatedPlayerRequest(val name: String, val policyVersion: String? = null) {
     init {
         require(name.isNotBlank() && name == name.trim() && name.length <= 60) {
             "An automated player requires a trimmed display name of one through 60 characters."
         }
     }
+}
+
+/** Content-addressed playtest controllers keep their saved identity after enrollment closes. */
+internal object PlaytestControllers {
+    private val versionPattern = Regex("feedback-([456])-[0-9a-f]{64}")
+
+    fun supports(version: String, count: Int): Boolean =
+        versionPattern.matchEntire(version)?.groupValues?.get(1) == count.toString()
+
+    fun open(version: String, count: Int): Boolean =
+        supports(version, count) &&
+            javaClass.getResource("/automata-playtests/$version.json") != null
 }
 
 /** Policy randomness is separate from authoritative game outcomes. */
@@ -483,7 +495,12 @@ internal object BotAutomation {
                         val decision = decisionId(game, seat)
                         val state = game.state()
                         val observation = BotObservations.from(state, seat)
-                        val checkpoint = bot.policyVersion in hardCheckpointVersions
+                        val checkpoint =
+                            bot.policyVersion in hardCheckpointVersions ||
+                                PlaytestControllers.supports(
+                                    bot.policyVersion,
+                                    state.header.players.size,
+                                )
                         val initiative =
                             if (checkpoint && observation.decision == "buy-tokens") {
                                 PhaseInitiativePolicy.project(state.viewForDecision(seat), seat)

@@ -129,7 +129,7 @@ class GameService(
                 )
                 .copy(
                     name = name,
-                    bots = botSeats(players.drop(names.size)),
+                    bots = botSeats(players, bots),
                     botRunner =
                         BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
                             bots.isNotEmpty()
@@ -193,7 +193,7 @@ class GameService(
                 .copy(
                     name = name,
                     memberships = seats.associate { (seat, account) -> seat to account.id.value },
-                    bots = botSeats(header.players.drop(players.size)),
+                    bots = botSeats(header.players, bots),
                     botRunner =
                         BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
                             bots.isNotEmpty()
@@ -811,15 +811,30 @@ class GameService(
     internal fun authenticate(stored: StoredGame, access: GameAccess): PlayerId =
         viewer(stored, access) ?: throw ServiceFailure(403, "GAME_MEMBERSHIP_REQUIRED")
 
-    private fun botSeats(players: List<Player>): Map<PlayerId, AutomatedPlayer> =
-        players.associate { player ->
+    private fun botSeats(
+        players: List<Player>,
+        requests: List<AutomatedPlayerRequest>,
+    ): Map<PlayerId, AutomatedPlayer> {
+        if (requests.isEmpty()) return emptyMap()
+        val version =
+            requests.map { it.policyVersion ?: HARD_AUTOMATA_VERSION }.distinct().singleOrNull()
+                ?: throw ServiceFailure(400, "INVALID_AUTOMATA_POLICY")
+        if (
+            version != HARD_AUTOMATA_VERSION &&
+                (players.size - requests.size != 1 ||
+                    !PlaytestControllers.open(version, players.size))
+        ) {
+            throw ServiceFailure(400, "INVALID_AUTOMATA_POLICY")
+        }
+        return players.takeLast(requests.size).associate { player ->
             player.id to
                 AutomatedPlayer(
                     BotDifficulty.HARD,
-                    HARD_AUTOMATA_VERSION,
+                    version,
                     credentialsRandom.nextInt(),
                 )
         }
+    }
 
     private fun authenticateSeat(stored: StoredGame, token: String): PlayerId {
         if (token.length !in 20..100) throw ServiceFailure(401, "UNAUTHORIZED")

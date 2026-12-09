@@ -5,6 +5,18 @@ import {test} from 'node:test';
 import {hardCheckpoint} from '../src/ai/hardCheckpoints.ts';
 import {createBotWorkerClient} from '../src/ai/botWorkerClient.ts';
 
+test('a pinned playtest loads the immutable asset for its table size', () => {
+    const digest = 'a'.repeat(64);
+    const version = 'feedback-4-' + digest;
+    assert.deepEqual(hardCheckpoint(version, 4), {
+        url: '/assets/automata/' + version + '/model.json', sha256: digest, market: true,
+    });
+});
+
+test('a playtest for a different table size is rejected', () => {
+    assert.throws(() => hardCheckpoint('feedback-4-' + 'a'.repeat(64), 5));
+});
+
 function fixture(context) {
     const original = globalThis.Worker;
     const workers = [];
