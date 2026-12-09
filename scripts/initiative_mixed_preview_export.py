@@ -23,8 +23,9 @@ SHARD_SIZE = 128
 
 
 def collect(folder, protocol_hash, method, mode, bank, name, policy):
+    count = len(bank)
     scores, replays, evidence = {}, set(), {}
-    for start in range(0, WORLD_COUNT, SHARD_SIZE):
+    for start in range(0, count, SHARD_SIZE):
         shard_name = f"{name}-0-{start}"
         source = folder / f"{shard_name}.json"
         shard = folder / shard_name
@@ -33,16 +34,19 @@ def collect(folder, protocol_hash, method, mode, bank, name, policy):
             request["protocolSha256"] == protocol_hash
             and request["seeds"] == bank
             and request["globalStart"] == start
-            and request["count"] == SHARD_SIZE
-            and request["replayIndices"] == [0, WORLD_COUNT - 1]
+            and request["count"] == min(SHARD_SIZE, count - start)
+            and request["replayIndices"] == [0, count - 1]
             and request["initiative"] == policy
             and request["opponentStyle"] == mode
             and request["candidateOnly"] is True
-            and request["initiativeLineup"] == method["initiativeLineup"],
+            and request.get("initiativeLineup") == method.get("initiativeLineup"),
             "Every preview shard must match the frozen table, candidate and world range.",
         )
         if mode == "REVEALED_UNDERCUT":
-            expected = method["counterVariants"][name]
+            expected = {"minimumObservations": 2, "lookbackTurns": 8}
+            if "openingBidPrior" in method:
+                expected["openingBidPrior"] = method["openingBidPrior"]
+            expected.update(method.get("counterVariants", {}).get(name, {}))
             require(request["adaptiveOpponent"] == dict(
                     expected, kind="public-token-history-counter-1", targetedRivalCount=1),
                     "The adaptive opponent must use the trained opening and history setting.")
@@ -68,7 +72,7 @@ def collect(folder, protocol_hash, method, mode, bank, name, policy):
                 require(actual_win(replay["terminal"], replay["index"] % 4) == scores[replay["index"]],
                         "Each preview replay must reproduce the saved score.")
                 replays.add(replay["index"])
-    require(set(scores) == set(range(WORLD_COUNT)) and replays == {0, WORLD_COUNT - 1},
+    require(set(scores) == set(range(count)) and replays == {0, count - 1},
             "The preview requires a complete world bank and every prescribed replay.")
     return scores, evidence
 

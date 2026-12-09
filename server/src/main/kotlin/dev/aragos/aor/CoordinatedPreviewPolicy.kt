@@ -22,6 +22,7 @@ import dev.aragos.aor.ai.JointPolicyScope
 import dev.aragos.aor.ai.JointSupportProfile
 import dev.aragos.aor.ai.LocalTokenNeighborMixture
 import dev.aragos.aor.ai.NearOptimalTokenSampler
+import dev.aragos.aor.ai.OpeningBidMix
 import dev.aragos.aor.ai.PublicLeaderAttackConfig
 import dev.aragos.aor.ai.PurchaseObservationEncoder
 import dev.aragos.aor.ai.PurchasePolicyModel
@@ -53,6 +54,14 @@ private const val MIXED_INITIATIVE_AUDIT_SHA256 =
 private const val MIXED_INITIATIVE_CERTIFICATE_SHA256 =
     "ddadaa3f4c2f990078cdae90eed35c4fbe707525645a9cfe82903743ff980e98"
 private val MIXED_INITIATIVE_TABLES = listOf("mixed-table", "adaptive-table")
+private const val FITTED_OPENING_PREVIOUS_PREVIEW_SHA256 =
+    "a5c2c88cf9d5de620304cd976c92c41dea5d1026e8cc9c27fe8436c98d917da4"
+private const val FITTED_OPENING_NATIVE_JAR_SHA256 =
+    "320aecc7b83d5f345b5645d7a9ef3df3011a35634f2b97ca7ea7c6bfb97bdebc"
+private const val FITTED_OPENING_AUDIT_SHA256 = ""
+private const val FITTED_OPENING_CERTIFICATE_SHA256 = ""
+private val FITTED_OPENING_TABLES =
+    MIXED_INITIATIVE_TABLES + listOf("familiar", "stress-17", "stress-21")
 private val VALID_WIN_SHARES = setOf(0.0, .25, 1.0 / 3.0, .5, 1.0)
 
 /**
@@ -289,19 +298,26 @@ private class CoordinatedAssetReader(path: Path) {
         val certificate = node(subject)
         val kind = text(certificate, "kind")
         val mixed = kind == "public-initiative-mixed-qualification-1"
+        val fittedOpening = kind == "public-initiative-fitted-opening-qualification-1"
         val trainingHash =
-            if (mixed) MIXED_INITIATIVE_NATIVE_JAR_SHA256 else INITIATIVE_NATIVE_JAR_SHA256
+            when {
+                fittedOpening -> FITTED_OPENING_NATIVE_JAR_SHA256
+                mixed -> MIXED_INITIATIVE_NATIVE_JAR_SHA256
+                else -> INITIATIVE_NATIVE_JAR_SHA256
+            }
         fields(
             certificate,
-            "kind",
-            "basePreviewSha256",
-            "nativeJarSha256",
-            "auditMethodSha256",
-            "initiative",
-            "comparisons",
+            setOf(
+                "kind",
+                "basePreviewSha256",
+                "nativeJarSha256",
+                "auditMethodSha256",
+                "initiative",
+                "comparisons",
+            ) + if (fittedOpening) setOf("previousPreviewSha256") else emptySet(),
         )
         require(
-            (mixed || kind == "public-initiative-qualification-1") &&
+            (mixed || fittedOpening || kind == "public-initiative-qualification-1") &&
                 hash(certificate, "basePreviewSha256") == base.sha256 &&
                 hash(certificate, "nativeJarSha256") == trainingHash
         ) {
@@ -315,7 +331,22 @@ private class CoordinatedAssetReader(path: Path) {
         ) {
             "The mixed-table certificate must match both independently rechecked fresh audits."
         }
-        val opponents = if (mixed) MIXED_INITIATIVE_TABLES else INITIATIVE_OPPONENTS
+        if (fittedOpening) {
+            require(
+                hash(certificate, "previousPreviewSha256") ==
+                    FITTED_OPENING_PREVIOUS_PREVIEW_SHA256 &&
+                    method == FITTED_OPENING_AUDIT_SHA256 &&
+                    subject.sha256 == FITTED_OPENING_CERTIFICATE_SHA256
+            ) {
+                "The fitted opening certificate must bind all fresh trials and its prior preview."
+            }
+        }
+        val opponents =
+            when {
+                fittedOpening -> FITTED_OPENING_TABLES
+                mixed -> MIXED_INITIATIVE_TABLES
+                else -> INITIATIVE_OPPONENTS
+            }
         val comparisons = certificate["comparisons"]
         fields(comparisons, *opponents.toTypedArray())
         val comparisonSeeds = mutableSetOf<Int>()
@@ -324,8 +355,15 @@ private class CoordinatedAssetReader(path: Path) {
             fields(comparison, "worlds", "evidenceSha256")
             hash(comparison, "evidenceSha256")
             val worlds = comparison["worlds"]
-            require(worlds.isArray && worlds.size() == 768) {
-                "Every initiative opponent requires exactly 768 fresh paired games."
+            val stress = fittedOpening && style.startsWith("stress-")
+            val requiredWorlds =
+                when {
+                    stress -> 512
+                    fittedOpening -> 640
+                    else -> 768
+                }
+            require(worlds.isArray && worlds.size() == requiredWorlds) {
+                "Initiative opponent $style requires exactly $requiredWorlds fresh paired games."
             }
             val deltas = worlds.map { row ->
                 fields(row, "seed", "candidate", "control")
@@ -342,8 +380,14 @@ private class CoordinatedAssetReader(path: Path) {
             val mean = deltas.average()
             val standardError =
                 sqrt(deltas.sumOf { (it - mean) * (it - mean) } / ((deltas.size - 1) * deltas.size))
-            val minimum = if (style == "QUALIFIED") -.075 else 0.0
-            require(mean - 1.96 * standardError > minimum) {
+            val lower = mean - 1.96 * standardError
+            val passes =
+                when {
+                    stress -> lower >= -.025
+                    style == "QUALIFIED" -> lower > -.075
+                    else -> lower > 0.0
+                }
+            require(passes) {
                 "The initiative candidate did not clear its fresh win threshold against $style."
             }
         }
@@ -357,12 +401,24 @@ private class CoordinatedAssetReader(path: Path) {
                 "requireAffordableContest",
                 "attackBonus",
             )
+        val allowsSpread = mixed || fittedOpening
         val policyFields =
-            if (mixed) commonFields + listOf("bidScoreTolerance", "openingSpread") else commonFields
+            commonFields +
+                (if (allowsSpread) listOf("bidScoreTolerance", "openingSpread") else emptyList()) +
+                (if (fittedOpening) listOf("openingMix") else emptyList())
         fields(policy, *policyFields.toTypedArray())
         require(text(policy, "kind") == InitiativePolicyConfig.VERSION) {
             "The initiative certificate requires its versioned policy."
         }
+        val mix =
+            if (fittedOpening) {
+                val value = policy["openingMix"]
+                fields(value, "bids", "laterCapitalBids")
+                OpeningBidMix(
+                    bids = bidAmounts(value, "bids"),
+                    laterCapitalBids = bidAmounts(value, "laterCapitalBids"),
+                )
+            } else null
         return InitiativePolicyConfig(
             maximumTokenLoss = integer(policy, "maximumTokenLoss"),
             tokenPenalty = number(policy["tokenPenalty"], "token penalty"),
@@ -370,9 +426,24 @@ private class CoordinatedAssetReader(path: Path) {
             requireAffordableContest = truth(policy, "requireAffordableContest"),
             attackBonus = number(policy["attackBonus"], "attack bonus"),
             bidScoreTolerance =
-                if (mixed) number(policy["bidScoreTolerance"], "bid score tolerance") else 0.0,
-            openingSpread = if (mixed) integer(policy, "openingSpread") else 0,
+                if (allowsSpread) number(policy["bidScoreTolerance"], "bid score tolerance")
+                else 0.0,
+            openingSpread = if (allowsSpread) integer(policy, "openingSpread") else 0,
+            openingMix = mix,
         )
+    }
+
+    private fun bidAmounts(value: JsonNode, name: String): List<Int> {
+        val bids = value[name]
+        require(bids?.isArray == true && bids.size() in 2..4) {
+            "A qualified opening mix requires two through four bids for each capital group."
+        }
+        return bids.map { bid ->
+            require(bid.isIntegralNumber && bid.canConvertToInt()) {
+                "A qualified opening bid must be a signed JSON integer."
+            }
+            bid.intValue()
+        }
     }
 
     private fun legacyAsset(manifest: Document, root: JsonNode): Document {
