@@ -9,6 +9,7 @@
     --control-fill: #edf1e2;
     --hover-fill: #edf2e7;
     --activity-fill: #f5f5e9;
+    --action-pane-fill: #f8faf2;
     --target: #2b6d9a;
     --target-fill: #e4f1f4;
     --selected: #24483e;
@@ -435,7 +436,7 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .danger {background:#8b2626; color:white;}
 
 .inspection-panel { padding: 1rem 1.5rem; border-top: 1px solid #c9d4bf; background: #fffef8; flex: 0 1 auto; max-height: 55%; overflow: auto; min-height: 0; }
-.workspace-side { grid-area: side; min-width: 0; min-height: 0; background: #f8faf2; border-left: 1px solid #d7dece; display: flex; flex-direction: column; overflow: hidden; }
+.workspace-side { grid-area: side; min-width: 0; min-height: 0; background: var(--action-pane-fill); border-left: 1px solid #d7dece; display: flex; flex-direction: column; overflow: hidden; }
 .workspace-side .decision-panel { flex: 1; border-left: 0; max-height: none; }
 .inspection-panel .object-decision { border: 0; margin: 0; padding: 0; }
 .inspection-panel .close-detail { right: 0; }
@@ -758,6 +759,7 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
     --control-fill: #29382f;
     --hover-fill: #3d5042;
     --activity-fill: #29382f;
+    --action-pane-fill: #1b2721;
     --border: #53665b;
     --target: #9bcbea;
     --target-fill: #243f4b;
@@ -782,7 +784,8 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
     .inspection-panel, .advance-inspection-header, .card-inspection-dialog, .player-detail) {
     color: var(--ink); background: var(--surface); border-color: var(--border);
 }
-:root[data-theme="dark"] :is(.player-overview, .workspace-side, .decision-panel, .table-hand,
+:root[data-theme="dark"] .workspace-side { color: var(--ink); border-color: var(--border); }
+:root[data-theme="dark"] :is(.player-overview, .decision-panel, .table-hand,
     .table-tools, .command-dock, .table-activity, .game-directory .game-row, #auth-mode) {
     color: var(--ink); background: #1b2721; border-color: var(--border);
 }
@@ -933,11 +936,16 @@ button.players-size-toggle { inset-block-start: calc(100% - 1px); inset-inline-e
 }
 .player-compact-status { display: block; font-size: .65rem; color: var(--muted); }
 
-.workspace-bar:has(.map-size-toggle) { border-inline-end: 1px solid var(--panel-edge-line, var(--border, #a4b49a)); }
-.workspace-bar:has(.map-size-toggle:is(:hover, :focus-visible)) { --panel-edge-line: var(--link); }
-button.map-size-toggle { position: relative; align-self: center; flex: 0 0 32px; }
-.map-size-toggle .panel-edge-hint { inset-block: 100% auto; }
-.table-workspace[data-map-expanded="true"] .map-size-toggle { align-self: flex-end; }
+.workspace-bar:has(.action-pane-toggle[aria-expanded="false"]) { border-inline-end: 1px solid var(--panel-edge-line, var(--border, #a4b49a)); }
+.workspace-bar:has(.action-pane-toggle:is(:hover, :focus-visible)) { --panel-edge-line: var(--link); }
+button.action-pane-toggle { position: relative; align-self: center; flex: 0 0 32px; }
+.action-pane-toggle .panel-edge-hint { inset-block: 100% auto; }
+.action-pane-toggle[aria-expanded="false"] { align-self: flex-end; }
+.action-pane-toggle[aria-expanded="true"] .panel-edge-face {
+    /* Cover the pane's divider behind the open edge of the toggle. */
+    inset-inline-end: -1px;
+    background: var(--action-pane-fill);
+}
 @media (min-width: 701px) {
     .workspace-side .decision-toolbar { padding-inline-end: 36px; }
 }
@@ -959,7 +967,7 @@ button.map-size-toggle { position: relative; align-self: center; flex: 0 0 32px;
 
 @media (max-width: 700px) {
     .workspace-side {
-        --panel-edge-fill: #f8faf2;
+        --panel-edge-fill: var(--action-pane-fill);
         --panel-edge-line: var(--border, #a4b49a);
         position: relative;
         overflow: visible;
@@ -991,7 +999,7 @@ button.map-size-toggle { position: relative; align-self: center; flex: 0 0 32px;
     .hand-toggle .panel-edge-hint { inset-block: 6px auto; inset-inline-end: 100%; }
 }
 
-:root[data-theme="dark"] :is(.player-strip, .table-hand, .workspace-side) { --panel-edge-fill: #1b2721; }
+:root[data-theme="dark"] :is(.player-strip, .table-hand) { --panel-edge-fill: #1b2721; }
 
 .agreements-workspace { display: grid; gap: .6rem; padding: .75rem 1rem; max-width: 52rem; }
 .agreement-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; }

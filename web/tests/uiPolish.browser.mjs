@@ -56,7 +56,7 @@ async function checkMapToolbar(page, web) {
         if (width === 1440) widePhases = await visiblePhases();
         if (width === 390) {
             assert(await visiblePhases() < widePhases, 'Timeline reveals more phases when there is room');
-            assert.equal(await page.evaluate(`document.querySelector('.map-size-toggle')`), null);
+            assert.equal(await page.evaluate(`document.querySelector('.action-pane-toggle')`), null);
         }
         assert.equal(await page.evaluate(`document.querySelector('.phase-timeline [aria-current=step]').textContent`), 'Capital bids');
         assert.equal(await page.evaluate(`(() => {
@@ -95,17 +95,29 @@ async function checkMapToolbar(page, web) {
     await page.evaluate(`${playerToggle}.click()`);
     assert.equal(await playerHeight(), fullPlayers);
 
-    const sizeButton = `document.querySelector('.map-size-toggle')`;
-    assert.equal(await page.evaluate(`${sizeButton}.getAttribute('aria-label')`), 'Expand map');
-    assert.equal(await page.evaluate(`${sizeButton}.dataset.edge`), 'right');
-    await page.evaluate(`${sizeButton}.focus(); document.activeElement.click()`);
+    const paneToggle = `document.querySelector('.action-pane-toggle')`;
+    await page.evaluate(`${paneToggle}.focus()`);
+    assert.equal(await page.evaluate(`${paneToggle}.innerText`), 'Minimize action pane');
+    assert.equal(await page.evaluate(`${paneToggle}.getAttribute('aria-label')`), 'Minimize action pane');
+    assert.equal(await page.evaluate(`${paneToggle}.getAttribute('aria-expanded')`), 'true');
+    assert.equal(await page.evaluate(`${paneToggle}.dataset.edge`), 'right');
+    assert.equal(await page.evaluate(`(() => {
+        const toggle = ${paneToggle};
+        const pane = document.getElementById(toggle.getAttribute('aria-controls'));
+        const face = toggle.querySelector('.panel-edge-face');
+        const divider = getComputedStyle(pane).borderInlineStartWidth;
+        return getComputedStyle(face).borderInlineEndWidth === '0px'
+            && getComputedStyle(face).backgroundColor === getComputedStyle(pane).backgroundColor
+            && face.getBoundingClientRect().right === pane.getBoundingClientRect().left + parseFloat(divider);
+    })()`), true, 'The toggle joins the open action pane without a divider');
+    await page.evaluate(`document.activeElement.click()`);
     assert((await mapWidth()) > compactWidth + 200, 'Expanded desktop map uses the action column width');
     assert.equal(await actionsVisible(), false, 'Expanded map hides the action pane');
     const edgePositions = await page.evaluate(`(() => {
         const players = ${playerToggle}.getBoundingClientRect();
-        const map = ${sizeButton}.getBoundingClientRect();
+        const actions = ${paneToggle}.getBoundingClientRect();
         const zoom = document.querySelector('.map-zoom').getBoundingClientRect();
-        return {stacked: players.bottom <= map.top, zoomClear: zoom.right <= map.left};
+        return {stacked: players.bottom <= actions.top, zoomClear: zoom.right <= actions.left};
     })()`);
     assert.deepEqual(edgePositions, {stacked: true, zoomClear: true});
 
@@ -114,13 +126,15 @@ async function checkMapToolbar(page, web) {
         const map = document.querySelector('.workspace-main').getBoundingClientRect();
         return hand.width === map.width && hand.top === map.bottom;
     })()`), true, 'The full-width hand sits directly below the expanded map');
-    assert.equal(await page.evaluate(`document.activeElement.getAttribute('aria-label')`), 'Minimize map');
+    assert.equal(await page.evaluate(`${paneToggle}.innerText`), 'Expand action pane');
+    assert.equal(await page.evaluate(`document.activeElement.getAttribute('aria-label')`), 'Expand action pane');
+    assert.equal(await page.evaluate(`${paneToggle}.getAttribute('aria-expanded')`), 'false');
     await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'expanded-map.png'));
     await page.evaluate(`document.querySelector('#tab-markets').click()`);
     assert.equal(await actionsVisible(), true, 'Other workspaces show actions');
     await page.evaluate(`document.querySelector('#tab-map').click()`);
     assert.equal(await actionsVisible(), false, 'Returning to the expanded map hides actions again');
-    await page.evaluate(`${sizeButton}.click()`);
+    await page.evaluate(`${paneToggle}.click()`);
     assert.equal(await mapWidth(), compactWidth);
     assert.equal(await actionsVisible(), true);
     assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'The bid draft returns with the action pane');
@@ -133,8 +147,8 @@ async function checkMapToolbar(page, web) {
     await page.send('Page.navigate', {url: new URL(first.path, web).href});
     await page.wait(`document.querySelector('[data-capital-choice]')`, 'Eligible capital markers on the live map');
     assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('[data-capital-choice]')].map(choice => choice.dataset.capitalChoice)`), choices);
-    await page.evaluate(`${sizeButton}.click()`);
-    await page.wait(`${sizeButton}.getAttribute('aria-expanded') === 'true'`, 'expanded live map');
+    await page.evaluate(`${paneToggle}.click()`);
+    await page.wait(`${paneToggle}.getAttribute('aria-expanded') === 'false'`, 'minimized action pane on the live map');
     await page.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
     const target = choices[0];
     const marker = await page.evaluate(`(() => {
@@ -149,8 +163,8 @@ async function checkMapToolbar(page, web) {
     await page.send('Input.dispatchMouseEvent', {type: 'mouseReleased', button: 'left', clickCount: 1, ...marker});
     await page.wait(`document.querySelector('[data-capital-choice="${target}"][data-selected=true]')`, 'Capital map selection prepares confirmation');
     assert.equal((await game.snapshot(first)).revision, choosing.revision);
-    await page.evaluate(`${sizeButton}.click()`);
-    await page.wait(`document.querySelector('.capital-confirmation:not(:disabled)').checkVisibility()`, 'Minimizing restores confirmation for the selected capital');
+    await page.evaluate(`${paneToggle}.click()`);
+    await page.wait(`document.querySelector('.capital-confirmation:not(:disabled)').checkVisibility()`, 'Expanding the action pane restores confirmation for the selected capital');
     await page.send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
     await page.wait(`document.querySelector('#tab-players') && document.querySelector('.capital-confirmation:not(:disabled)')`, 'Capital choice stays ready on the phone');
     assert.equal(await page.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);

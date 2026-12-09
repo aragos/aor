@@ -100,7 +100,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
         if (!mobile && workspace === 'players') setWorkspace('map');
     }, [mobile, setWorkspace, workspace]);
     const expandedMap = !mobile && workspace === 'map' && mapExpanded;
-    const mapSizeLabel = t(expandedMap ? 'board.minimizeMap' : 'board.expandMap');
+    const actionPaneLabel = t(expandedMap ? 'table.expandActionPane' : 'table.minimizeActionPane');
     const activityPinned = pinActivity && wideScreen;
     const actionsCollapsed = mobile && sheetCollapsed;
     const previousWorkspace = useRef<Exclude<Workspace, 'activity'>>('map');
@@ -327,8 +327,8 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 </nav>
                 <span className="sr-only" role="status">{attention.state && agreementTabLabel}</span>
                 <div className="map-controls" ref={setMapControlsHost} hidden={workspace !== 'map'}/>
-                {!mobile && workspace === 'map' && <PanelEdgeToggle edge="right" className="map-size-toggle"
-                    expanded={expandedMap} label={mapSizeLabel} controls="workspace-map"
+                {!mobile && workspace === 'map' && <PanelEdgeToggle edge="right" className="action-pane-toggle"
+                    expanded={!expandedMap} label={actionPaneLabel} controls="workspace-actions"
                     onToggle={() => setMapExpanded(current => !current)}/>}
             </div>
             <div className="workspace-main" hidden={workspace === 'activity' || workspace === 'players'}>
@@ -349,7 +349,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             <Activity snapshot={liveSnapshot} onInspectCard={id => setInspection({kind: 'history-card', id})}
                 active={workspace === 'activity'} pinned={activityPinned && !expandedMap} canPin={wideScreen} onTogglePin={toggleActivityPin}
                 botPause={showBotPause && <BotPause snapshot={liveSnapshot} controls={botAutomation}/>}/>
-            <div className="workspace-side" hidden={expandedMap}>
+            <div id="workspace-actions" className="workspace-side" hidden={expandedMap}>
                 {mobile && <PanelEdgeToggle edge="top" className="sheet-toggle" expanded={!actionsCollapsed}
                     label={t(actionsCollapsed ? 'table.expandDecision' : 'table.minimizeDecision')}
                     controls="decision-review decision-footer" onToggle={() => setSheetCollapsed(current => !current)}/>}
