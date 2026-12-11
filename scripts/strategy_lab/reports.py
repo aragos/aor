@@ -20,7 +20,7 @@ def window(at):
 
 def report(db, at, live=False):
     from . import paired_bridge
-    paired = paired_bridge.digest(db, at, live)
+    paired = paired_bridge.digest(db, at, live, prose=True)
     if paired is not None:
         return paired
     start, end = window(at)

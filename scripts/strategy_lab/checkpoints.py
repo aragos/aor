@@ -2,10 +2,12 @@
 from contextlib import closing
 from datetime import datetime, timezone
 import fcntl
+import json
+import sqlite3
 from pathlib import Path
 import subprocess
 
-from . import delivery, email_reports, store
+from . import delivery, email_reports, paired_bridge, store
 from .referee import ROOT
 
 
@@ -19,19 +21,66 @@ def check(path, original_thread):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return
-            delivery.prepare(db, original_thread, datetime.now(timezone.utc))
+            now = datetime.now(timezone.utc)
+            delivery.prepare(db, original_thread, now)
             # Reuse the original receipts so a checkpoint already run from chat is not run again.
             pending = db.execute("""SELECT * FROM deliveries WHERE thread=? AND slot GLOB '2*'
                                     AND state IN ('ready','researching') ORDER BY slot""",
                                  (original_thread,)).fetchall()
             for row in pending:
                 run(db, path, row)
+            if not pending:
+                follow_up(db, path, original_thread, now)
+
+
+def follow_up(db, path, thread, now):
+    """Use the existing private checkpoint runner when discovery or release work needs an owner."""
+    marker = paired_bridge.marker(path)
+    if not marker:
+        return
+    home = Path(marker["home"])
+    config = home / "schedule.json"
+    if not config.is_file() or not json.loads(config.read_text()).get("automaticFollowUp"):
+        return
+    with closing(sqlite3.connect((home / "research.sqlite3").as_uri() + "?mode=ro", uri=True)) as study:
+        lead = study.execute("""
+            SELECT t.id,COALESCE((SELECT status FROM dispositions WHERE trial=t.id
+                                 ORDER BY time DESC LIMIT 1),'awaiting-qualification') AS current
+            FROM trials t WHERE verdict='qualification-lead' AND current IN
+                ('awaiting-qualification','qualifying','qualified')
+            ORDER BY current='qualified' DESC,t.closed LIMIT 1""").fetchone()
+        worker = study.execute("SELECT state FROM events ORDER BY rowid DESC LIMIT 1").fetchone()
+    needs_ideas = worker and worker[0] == "awaiting-new-hypothesis" and not any((home / "inbox").glob("*.json"))
+    if not lead and not needs_ideas:
+        return
+    # One investigative follow-up per UTC hour, serialized with regular research under the same lock.
+    thread = "private-campaign-followup:" + thread
+    slot = now.strftime("campaign-%Y-%m-%dT%HZ")
+    body = []
+    if lead:
+        body.append(f"Resume trial {lead[0]} ({lead[1]}) from its latest evidence. Check existing "
+                    "qualification receipts, branch, PR, CI and deployed revision before acting. "
+                    "The owner authorized publishing qualified candidates to github.com/aragos/aor via "
+                    "a focused feature branch, PR, verified main and fast-forward release. Complete the "
+                    "independent qualification, browser parity, save continuity, exact-commit CI and live "
+                    "checks before recording released. Resolve recoverable failures and resume existing work.")
+    if needs_ideas:
+        body.append("Refill the idle discovery queue from the shared notebook. Play matched seat-level "
+                    "continuations of a real decision without Hard choosing the exploratory moves. Record "
+                    "the outcome and counterplay, then submit distinct executable proposals for prescreening. "
+                    "Prioritize bid-dependent market access and retention feedback from notebook 66.")
+    db.execute("""INSERT OR IGNORE INTO deliveries(thread,slot,body,client_id) VALUES(?,?,?,?)""",
+               (thread, slot, " ".join(body), slot))
+    row = db.execute("SELECT * FROM deliveries WHERE thread=? AND slot=?", (thread, slot)).fetchone()
+    if row["state"] != "completed":
+        run(db, path, row)
 
 
 def run(db, path, row):
     directory = path.parent / "checkpoints"
     directory.mkdir(exist_ok=True, mode=0o700)
-    result = directory / (row["slot"][:13] + "Z.md")
+    name = row["slot"] if row["slot"].startswith("campaign-") else row["slot"][:13] + "Z"
+    result = directory / (name + ".md")
     if not result.exists():
         db.execute("UPDATE deliveries SET state='researching' WHERE thread=? AND slot=?", (row["thread"], row["slot"]))
         work = result.with_suffix(".partial")

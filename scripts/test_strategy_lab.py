@@ -1,8 +1,10 @@
 """Contracts for the offline research ledger and private report delivery."""
+from contextlib import closing
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 import plistlib
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -367,6 +369,50 @@ class StudyLedgerTest(unittest.TestCase):
         self.assertEqual([p.name for p in files], ["dev.aragos.aor.agent-strategy-email.plist"])
         args = plistlib.loads(files[0].read_bytes())["ProgramArguments"]
         self.assertEqual(args[2:], ["scripts.strategy_lab.schedule", "deliver-email", "--db", str(path)])
+
+    def prepare_follow_up(self, worker_state):
+        self.db.execute(delivery.OUTBOX)
+        path = Path(self.db.execute("PRAGMA database_list").fetchone()["file"])
+        paired = path.parent / "paired"
+        paired.mkdir()
+        (paired / "schedule.json").write_text('{"automaticFollowUp": true}')
+        (path.parent / "paired-worker.json").write_text(json.dumps({"home": str(paired)}))
+        study = sqlite3.connect(paired / "research.sqlite3")
+        study.executescript("""
+            CREATE TABLE trials(id,verdict,closed);
+            CREATE TABLE dispositions(trial,status,time);
+            CREATE TABLE events(state);
+        """)
+        study.execute("INSERT INTO events VALUES(?)", (worker_state,))
+        study.commit()
+        study.close()
+        return path, paired / "research.sqlite3"
+
+    def test_idle_research_uses_a_private_hourly_receipt(self):
+        path, _ = self.prepare_follow_up("awaiting-new-hypothesis")
+        at = datetime.fromisoformat(self.when)
+
+        def completed(db, path, row):
+            self.assertIn("Refill the idle discovery queue", row["body"])
+            self.assertNotEqual(row["thread"], "original")
+            db.execute("UPDATE deliveries SET state='completed' WHERE thread=? AND slot=?",
+                       (row["thread"], row["slot"]))
+
+        with patch.object(checkpoints, "run", side_effect=completed) as run:
+            for _ in range(2):
+                checkpoints.follow_up(self.db, path, "original", at)
+            run.assert_called_once()
+
+    def test_qualification_follow_up_selects_the_outstanding_release(self):
+        path, ledger = self.prepare_follow_up("running")
+        with closing(sqlite3.connect(ledger)) as study, study:
+            study.executescript("""
+                INSERT INTO trials VALUES(61,'qualification-lead',1),(62,'qualification-lead',2);
+                INSERT INTO dispositions VALUES(61,'qualified',3),(61,'released',4),(62,'qualified',5);
+            """)
+        with patch.object(checkpoints, "run") as run:
+            checkpoints.follow_up(self.db, path, "original", datetime.fromisoformat(self.when))
+        self.assertIn("Resume trial 62 (qualified)", run.call_args.args[2]["body"])
 
     def test_new_sessions_share_the_running_campaign_and_quiet_checkpoint(self):
         settings = self.prepare_email()
