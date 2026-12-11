@@ -20,6 +20,9 @@ const val MARKET_BID_VERSION = "aor-hard-2026-12-07-1"
 
 const val QUALIFIED_OPENING_AND_PATRONAGE_VERSION = "aor-hard-2026-12-02-1"
 
+/** Stored identity for the qualified six-seat European optional-card response. */
+const val CARD_SURPLUS_VERSION = "aor-hard-2026-12-11-1"
+
 private const val SIX_PLAYER_EXPANSION_VERSION = "aor-hard-2026-12-01-1"
 
 /** Count-specific incumbent used wherever a newer setup-specific policy is unavailable. */
@@ -43,6 +46,7 @@ val hardCheckpointVersions: Set<String> =
         SIX_PLAYER_EXPANSION_VERSION,
         QUALIFIED_OPENING_AND_PATRONAGE_VERSION,
         MARKET_BID_VERSION,
+        CARD_SURPLUS_VERSION,
     )
 
 /** Controller strength is independent of the rules and the engine's player identity. */

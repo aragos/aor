@@ -110,10 +110,12 @@ public final class ArenaParity {
         var legacy = ReleasedHard.model(count).version();
         var active = gate == null ? legacy : (String)controllerVersion.invoke(gate,count,state.getRules());
         boolean enabled = gate != null && (boolean)includes.invoke(gate,state);
-        if (enabled != active.equals(MARKET_VERSION) || !enabled && !active.equals(legacy))
+        boolean surplus = ReleasedHard.hasSurplusPolicy() && ReleasedHard.surplusScope(count, state.getRules()) && state.getRebuiltMarkerBonus() == RebuiltMarkerBonus.EXCLUDE;
+        if (enabled != active.equals(MARKET_VERSION) || !enabled && !active.equals(surplus ? ReleasedHard.SURPLUS_VERSION : legacy))
             throw new IllegalStateException("Unknown or inconsistent creation and decision routing: " + active);
         var versions = new LinkedHashSet<>(List.of(legacy,active));
         if (marketedCounts.contains(count)) versions.add(MARKET_VERSION);
+        if (count == 6 && ReleasedHard.hasSurplusPolicy()) versions.add(ReleasedHard.SURPLUS_VERSION);
         for (String version : versions) {
             var bot = new AutomatedPlayer(BotDifficulty.HARD,version,policySeed);
             var projected = shell.copy(shell.getFileVersion(),shell.getId(),state.getHeader(),shell.getCredentials(),shell.getRevisions(),
@@ -124,8 +126,10 @@ public final class ArenaParity {
             var hosted = BotAutomation.INSTANCE.work$dev_aragos_aor_server(projected,0L).getObservations().getFirst();
             var work = policies.get(count).decide(state,actor,hosted.getSeed());
             boolean useMarket = enabled && version.equals(MARKET_VERSION) && work.observation().getDecision().equals("buy-tokens");
-            var expectedReplies = useMarket ? production(work) : work.responses();
-            var command = useMarket ? expectedReplies.getOrDefault(work.command(),work.command()) : work.command();
+            var expectedReplies = useMarket ? production(work) : surplus && version.equals(ReleasedHard.SURPLUS_VERSION)
+                ? ReleasedHard.surplusResponses(work) : work.responses();
+            var command = useMarket || surplus && version.equals(ReleasedHard.SURPLUS_VERSION)
+                ? expectedReplies.getOrDefault(work.command(),work.command()) : work.command();
             if (!hosted.getPolicyVersion().equals(version) || !hosted.getSeat().equals(actor)
                 || !hosted.getObservation().equals(work.observation()) || !Objects.equals(hosted.getInitiative(),work.initiative())
                 || !Objects.equals(hosted.getFinish(),work.finish())

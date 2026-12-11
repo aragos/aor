@@ -3,6 +3,7 @@ package dev.aragos.aor
 import dev.aragos.aor.ai.BotDifficulty
 import dev.aragos.aor.ai.BotObservation
 import dev.aragos.aor.ai.BotObservations
+import dev.aragos.aor.ai.CARD_SURPLUS_VERSION
 import dev.aragos.aor.ai.MARKET_BID_VERSION
 import dev.aragos.aor.ai.MarketBidPolicy
 import dev.aragos.aor.ai.PhaseInitiativeInput
@@ -528,6 +529,8 @@ internal object BotAutomation {
                             }
                         val commandResponses =
                             when {
+                                bot.policyVersion == CARD_SURPLUS_VERSION ->
+                                    CardSurplusQualification.responses(state, view, observation)
                                 marketBids &&
                                     baseline.decision == "buy-tokens" &&
                                     MarketBidQualification.includes(state) ->

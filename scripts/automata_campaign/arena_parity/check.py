@@ -89,6 +89,8 @@ def collect_summary(output, manifest_inputs, release):
     matched = [row for row in openings if row["activeVersion"] == "aor-hard-2026-12-07-1"]
     if settings(qualified).intersection(playable) != settings(matched):
         raise ValueError("Hosted controller selection disagrees with the precise release setup mask.")
+    if git("ls-tree", "--name-only", release, "--", "server/src/main/kotlin/dev/aragos/aor/CardSurplusQualification.kt"):
+        assert summaries[1]["byVersion"]["6/aor-hard-2026-12-11-1"]["responseChanges"] > 0
     assert all(s["mismatches"] == 0 for s in summaries)
     totals = {key: sum(row[key] for row in each_count.values())
               for key in ("decisions", "hostedDecisions", "allLegalBidCommands", "changedMappings", "replyOverrides",
@@ -173,6 +175,11 @@ def main():
                                               if any(r["count"] == n and r["drawThree"] and r["deckModification"]
                                                      and r["initialCard"] == kind for r in rows)) if european else "any",
                              rebuiltMarkerBonus="exclude", trace=True) for n in VERSIONS]
+                if european:
+                    jobs.append(dict(seed=279133014169373, count=6, seat=0, adopters=[],
+                                     map="european", drawThree=False, deckModification=False,
+                                     immediateMasterArtDiscard=False, initialCard="any",
+                                     rebuiltMarkerBonus="exclude", trace=True))
                 request = classes / "requests.jsonl"
                 write_requests(request, jobs)
                 source = output / f"{name}-replays.jsonl"

@@ -160,6 +160,8 @@ public final class ResearchPair {
         if (MARKET_VERSION.equals(expected)) {
             if (req.required("market").booleanValue())
                 for (int i = 0; i < count; i++) adopters.add(i);
+        } else if (ReleasedHard.SURPLUS_VERSION.equals(expected)) {
+            params.put("cardSurplus", true);
         } else if (!ReleasedHard.model(count).version().equals(expected))
             throw new IllegalArgumentException(
                     "The registered released controller requires an updated arena");

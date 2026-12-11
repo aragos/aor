@@ -1,5 +1,6 @@
 package dev.aragos.aor
 
+import dev.aragos.aor.ai.CARD_SURPLUS_VERSION
 import dev.aragos.aor.ai.MARKET_BID_VERSION
 import dev.aragos.aor.ai.hardAutomataVersion
 
@@ -40,7 +41,8 @@ internal object MarketBidQualification {
 
     /** The controller recorded at creation, for local and registered rooms alike. */
     fun controllerVersion(playerCount: Int, rules: RuleOptions): String =
-        if (Setup(playerCount, rules) in setups) MARKET_BID_VERSION
+        if (CardSurplusQualification.includes(playerCount, rules)) CARD_SURPLUS_VERSION
+        else if (Setup(playerCount, rules) in setups) MARKET_BID_VERSION
         else hardAutomataVersion(playerCount)
 
     /** History edits can change the effective rules after game creation. */
