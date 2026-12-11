@@ -91,7 +91,9 @@ def instructions(database):
         "Render release gates. The owner authorized pushing the qualified candidate branch to "
         "github.com/aragos/aor, opening and merging its PR after required checks, and fast-forwarding "
         "release to the verified exact main commit. Confirm Render live, API health and web entry "
-        "before recording released. Resume an existing PR and any pending deployment on retry. "
+        "before recording released. Stage the parity-tested research adapter for the promoted Hard "
+        "version in the release watcher configuration and verify fresh pairs on that revision. "
+        "Resume an existing PR and any pending deployment on retry. "
         "Use the seat-play notebook and replay prescreen to replenish an exhausted discovery queue. "
         "This checkpoint and email sender retain the existing recipients and schedules."
     )
