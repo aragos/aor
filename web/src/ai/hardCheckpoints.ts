@@ -63,7 +63,9 @@ export function hardCheckpoint(version: string, playerCount: number) {
         if (playerCount === 4) return fourPlayerTiming;
         if (playerCount === 5) return fivePlayerTiming;
     }
-    if (version === sixPlayerExpansionVersion && playerCount === 6) return sixPlayerExpansion;
+    if ((version === sixPlayerExpansionVersion || version === 'aor-hard-2026-12-11-1') && playerCount === 6) {
+        return sixPlayerExpansion;
+    }
     const transfer = version === transferVersion;
     const expansion = transfer || version === expansionVersion;
     const market = expansion || version === marketVersion;

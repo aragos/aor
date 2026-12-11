@@ -191,6 +191,12 @@ public final class CampaignArena {
                 var work = policy.decide(state, actor, choiceSeed);
                 decision = work.observation().getDecision();
                 String hard = work.command();
+                if (request.path("cardSurplus").asBoolean(false)) {
+                    if (!ReleasedHard.surplusScope(count, state.getRules())
+                            || state.getRebuiltMarkerBonus() != RebuiltMarkerBonus.EXCLUDE)
+                        throw new IllegalArgumentException("Card surplus requires the trial 62 setup");
+                    hard = ReleasedHard.surplusResponses(work).getOrDefault(hard, hard);
+                }
                 String chosen = hard;
                 if (decision.equals("buy-tokens")) {
                     if (capitalSetupDigest == null) capitalSetupDigest = history.prefix();
