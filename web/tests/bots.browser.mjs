@@ -227,8 +227,13 @@ try {
             second: await second.evaluate(`document.querySelector('.bot-controls').textContent`)});
         throw failure;
     }
-    const takeBack = await page.evaluate(`document.querySelector('.bot-controls button').textContent`);
-    await page.click(takeBack);
+    await page.wait(`(() => {
+        const button = document.querySelector('.bot-controls button');
+        if (!button || button.disabled ||
+            !['Run automated opponents here', 'Resume automated opponents'].includes(button.textContent)) return false;
+        button.click();
+        return true;
+    })()`, 'reclaim the runner with the currently available control');
     await fetch(`${cdp}/json/close/${second.target.id}`);
     second.ws.close(); second = null;
     await page.send('Page.bringToFront');
