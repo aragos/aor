@@ -257,6 +257,74 @@ class ResearchLedgerTest(unittest.TestCase):
         winner = self.db.execute("SELECT evidence FROM dispositions").fetchone()[0]
         self.assertTrue(any(winner in message for message in results if message != "claimed"))
 
+    def closed_lead(self):
+        trial = self.discovery()
+        stats = dict(gain_pp=2.1, pairs=1680, actual_interventions=820)
+        with self.db:
+            self.db.execute(
+                """UPDATE trials SET stage='replication',closed=10,stats=?,verdict='qualification-lead'
+                   WHERE id=?""", (json.dumps(stats), trial["id"]),
+            )
+        return trial["id"]
+
+    def test_email_keeps_old_qualified_lead_ahead_of_recent_retirements(self):
+        lead = self.closed_lead()
+        for threshold in range(40, 49):
+            self.propose(threshold)
+            trial = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
+            stats = dict(gain_pp=-2, pairs=240, actual_interventions=120)
+            with self.db:
+                self.db.execute(
+                    "UPDATE trials SET closed=?,verdict='retire',stats=? WHERE id=?",
+                    (threshold, json.dumps(stats), trial["id"]),
+                )
+        with patch.object(ongoing.time, "time", return_value=50):
+            ongoing.record_qualification(self.db, lead, "qualified", "private/evidence.md",
+                                         "First-place share rose on 2,400 fresh deals.",
+                                         "Verify the browser resume control.")
+        report = ongoing.report(self.home, 51, prose=True)
+        self.assertTrue(report.startswith("Outcome\nPassed independent qualification. Release is pending."))
+        self.assertIn("2,400 fresh deals.", report)
+        self.assertEqual(report.count("This version was retired."), 1)
+        self.assertIn("Next step\nVerify the browser resume control.", report)
+        self.assertNotIn("private/evidence.md", report)
+
+    def test_backfilled_email_uses_only_status_and_notes_at_its_cutoff(self):
+        lead = self.closed_lead()
+        with patch.object(ongoing.time, "time", return_value=20):
+            ongoing.record_qualification(self.db, lead, "qualifying", "study.json")
+        with patch.object(ongoing.time, "time", return_value=30):
+            ongoing.record_qualification(self.db, lead, "qualified", "result.md",
+                                         "Passed on fresh deals.", "Request release approval.")
+        report = ongoing.report(self.home, 25, prose=True)
+        self.assertIn("Independent qualification is underway.", report)
+        self.assertIn("Finish the independent test", report)
+        self.assertNotIn("Request release approval.", report)
+
+    def test_released_candidate_replaces_pending_release_note(self):
+        lead = self.closed_lead()
+        ongoing.record_qualification(self.db, lead, "qualified", "result.md",
+                                     "Passed on fresh deals.", "Request release approval.")
+        ongoing.record_qualification(self.db, lead, "released", "deployment-receipt")
+        report = ongoing.report(self.home, prose=True)
+        self.assertIn("Released for the tested setup.", report)
+        self.assertNotIn("Request release approval.", report)
+
+    def test_historical_ledger_can_render_without_report_notes_table(self):
+        self.closed_lead()
+        self.db.execute("DROP TABLE qualification_notes")
+        report = ongoing.report(self.home, prose=True)
+        self.assertIn("Formal testing is pending.", report)
+        self.assertIn("earlier replication", report)
+
+    def test_repeated_qualification_note_is_idempotent(self):
+        lead = self.closed_lead()
+        for _ in range(2):
+            ongoing.record_qualification(self.db, lead, "qualifying", "study.json",
+                                         "Ten pairs completed.", "Finish the independent deals.")
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM dispositions").fetchone()[0], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM qualification_notes").fetchone()[0], 1)
+
     def test_partial_bank_cannot_publish_outcomes(self):
         bank = self.discovery()
         with self.assertRaisesRegex(ValueError, "Full fixed paired bank"):

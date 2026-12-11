@@ -27,7 +27,7 @@ PATCHES = {
     ),
     "email_digest.py": (
         "def render(db, at):",
-        "    from . import paired_bridge\n    paired = paired_bridge.digest(db, at)\n    if paired is not None:\n        return paired",
+        "    from . import paired_bridge\n    paired = paired_bridge.digest(db, at, prose=True)\n    if paired is not None:\n        return paired",
     ),
     "delivery.py": (
         "def research_instructions(database):",

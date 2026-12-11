@@ -21,6 +21,7 @@ Discover on 240 fresh paired deals with rotating focal seats. A gain of at least
 Use the paired campaign home from the live HANDOFF. The evidence and frozen runtimes stay in that home.
 
 ```sh
+python3 -B ongoing.py --home "$study_dir" report --prose
 python3 -B ongoing.py --home "$study_dir" report
 python3 -B ongoing.py --home "$study_dir" leads
 python3 -B ongoing.py --home "$study_dir" enqueue proposal.json
@@ -34,6 +35,13 @@ python3 -B ongoing.py --home "$study_dir" request-retest --trial "$prior_trial" 
 ```
 
 The twice-daily research checkpoint owns follow-up on the qualification queue. It should implement each lead on a feature branch, compare against the verified current deployed release, and test the intended seat counts and rule combinations on independent sealed banks. Require a legal intervention, scope-specific result, production selector parity, saved-game load/replay/continuation and the project's normal PR, main CI, release and live Render verification before promotion. A release also requires the project's authorization. Claim the study before dispatch with `record-qualification --trial ID --status qualifying --evidence STUDY_MANIFEST`. Repeating the same claim is safe. A later checkpoint reads `formalEvidence` from `leads` to resume the existing local ledger. After closure, use `record-qualification --trial ID --status not-qualified|qualified|released --evidence REFERENCE` with the durable report, PR or live deployment verification. The existing mail and checkpoint services own delivery, recipients and receipts.
+
+When recording a qualification decision or a change in its release blockers, include
+`--outcome "OBSERVED RESULT"` and `--next-step "NEXT ACTION"` alongside the status and evidence.
+These sentences appear in the scheduled email. Give the independent first-place result and deal
+count when available. Name the remaining check or decision and who needs to act. Keep private
+paths and operational logs in the evidence reference. Each update takes effect at its recording
+time. Use `report --prose` to preview the reader’s summary and `report` for detailed trials.
 
 ### Callisto for formal qualification
 

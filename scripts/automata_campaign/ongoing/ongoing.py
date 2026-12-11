@@ -1,7 +1,7 @@
 """Persistent paired discovery and independent replication for AoR Hard."""
 
 import argparse
-from collections import defaultdict
+from datetime import datetime, timezone
 from contextlib import closing
 import fcntl
 import hashlib
@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS pairs (
  trial INTEGER NOT NULL REFERENCES trials, idx INTEGER NOT NULL, seed INTEGER UNIQUE NOT NULL,
  completed REAL NOT NULL, receipt TEXT NOT NULL, PRIMARY KEY(trial,idx));
 CREATE TABLE IF NOT EXISTS dispositions(trial INTEGER NOT NULL REFERENCES trials, status TEXT NOT NULL, evidence TEXT NOT NULL, time REAL NOT NULL, PRIMARY KEY(trial,time));
+CREATE TABLE IF NOT EXISTS qualification_notes(
+ trial INTEGER NOT NULL, time REAL NOT NULL, outcome TEXT NOT NULL, next_step TEXT NOT NULL,
+ PRIMARY KEY(trial,time), FOREIGN KEY(trial,time) REFERENCES dispositions(trial,time));
 CREATE TABLE IF NOT EXISTS events(time REAL NOT NULL, state TEXT NOT NULL, detail TEXT NOT NULL);
 """
 
@@ -512,15 +515,20 @@ def trial_strategy(trial):
     rule = json.loads(trial["rule"])
     threshold = rule["threshold"]
     descriptions = {
-        "cash-card-surplus": f"buying an extra card with at least ${threshold} left after stabilization",
+        "cash-card-surplus": f"buying the extra card when paying for it and stabilization leaves at least ${threshold}",
         "card-cash-reserve": f"keeping ${threshold} in reserve after stabilization before buying a card",
         "commodity-pay-now": f"playing a commodity card when it pays at least ${threshold} more than any rival earns",
-        AGREEMENT_RULE: f"requiring at least ${threshold} in the offered commodity return band",
+        AGREEMENT_RULE: f"declining commodity deals whose minimum return is below ${threshold}",
         EXPANSION_CARD_RULE: f"buying the first expansion card before an attack below {threshold}% in epochs one or two",
         "peaceful-market": f"taking a guaranteed market when an attack has less than a {threshold}% chance of success",
     }
     family = rule["family"]
-    return descriptions[family] if family in descriptions else f"{family.replace('-', ' ')} at {threshold}"
+    description = descriptions.get(family, f"{family.replace('-', ' ')} at {threshold}")
+    if "epoch" in rule:
+        description += f" in epoch {rule['epoch']}"
+    if "minIncomeGain" in rule:
+        description += f" with an income gain of at least ${rule['minIncomeGain']}"
+    return description
 
 
 def trial_setup(trial):
@@ -528,18 +536,18 @@ def trial_setup(trial):
     variants = [
         label
         for enabled, label in (
-            (setup["map"] != "standard", f"the {setup['map']} map"),
             (setup["drawThree"], "draw three"),
-            (setup["deckModification"], "the modified deck"),
-            (setup["initialCard"] != "any", f"the {setup['initialCard']} starting-card option"),
+            (setup["deckModification"], "modified deck"),
+            (setup["initialCard"] != "any", f"{setup['initialCard']} starting cards"),
             (setup["immediateMasterArtDiscard"], "immediate Master Art discard"),
             (setup["rebuiltMarkerBonus"] != "exclude", "the rebuilt marker bonus"),
         )
         if enabled
     ]
     count_labels = {3: "three", 4: "four", 5: "five", 6: "six"}
-    description = f"{count_labels[setup['count']]}-player games"
-    return description + " with " + ", ".join(variants) if variants else description
+    map_name = " " + setup["map"].title() if setup["map"] != "standard" else ""
+    description = f"{count_labels[setup['count']]}-player{map_name} games"
+    return description + " (" + ", ".join(variants) + ")" if variants else description
 
 
 def first_place_change(gain):
@@ -550,68 +558,71 @@ def first_place_change(gain):
     return "left the first-place share unchanged"
 
 
-def prose_report(rows, leads, active, latest):
-    paragraphs = []
-    retired = defaultdict(list)
-    discoveries = {(t["proposal"], t["release"]): t for t in rows if t["stage"] == "discovery"}
-    replicated = {(t["proposal"], t["release"]) for t in rows if t["stage"] == "replication"}
-    for t in rows:
-        identity = (t["proposal"], t["release"])
-        if t["stage"] == "discovery" and identity in replicated:
-            continue
-        s = json.loads(t["stats"])
-        change = first_place_change(s["gain_pp"])
-        subject = f"In {trial_setup(t)}, {trial_strategy(t)}"
-        if t["verdict"] == "advance":
-            paragraphs.append(
-                f"{subject} {change} against released Hard over {s['pairs']:,} paired deals. "
-                "That earned an independent retest."
-            )
-        elif t["stage"] == "replication":
-            comparison = f"{subject} {change} against released Hard on {s['pairs']:,} fresh paired deals."
-            if identity in discoveries:
-                initial = json.loads(discoveries[identity]["stats"])
-                initial_change = first_place_change(initial["gain_pp"])
-                comparison = (
-                    f"{subject} {initial_change} against released Hard on {initial['pairs']:,} paired deals. "
-                    f"On {s['pairs']:,} fresh paired deals, the same rule {change}."
-                )
-            if t["verdict"] == "qualification-lead":
-                comparison += " The rule earned formal qualification testing."
-            elif s["gain_pp"] > 0:
-                comparison += " The retest fell short of the bar for formal qualification."
-            paragraphs.append(comparison)
-        else:
-            result = "never changed Hard’s choices" if s["actual_interventions"] == 0 else change
-            retired[trial_setup(t)].append(f"{trial_strategy(t)} {result}")
+def trial_result(trial):
+    stats = json.loads(trial["stats"])
+    change = first_place_change(stats["gain_pp"])
+    if not stats["actual_interventions"]:
+        change = "never changed Hard’s choices"
+    return (f"The trial tested {trial_strategy(trial)} in {trial_setup(trial)}. "
+            f"Across {stats['pairs']:,} paired deals against released Hard, it {change}.")
 
-    if retired:
-        paragraphs.append(
-            " ".join(f"In {setup}, " + ", and ".join(results) + "." for setup, results in retired.items())
-            + " The initial results did not warrant a retest."
-        )
-    if not paragraphs:
-        paragraphs.append("No paired comparison had finished by this checkpoint.")
-    if leads:
-        count = len(leads)
-        paragraphs.append(f"The qualification and release queue includes {count} "
-                          f"independently replicated {'strategy' if count == 1 else 'strategies'}.")
-    if active:
-        stage = "An independent retest" if active["stage"] == "replication" else "An initial comparison"
-        paragraphs.append(
-            f"{stage} of {trial_strategy(active)} in {trial_setup(active)} had completed "
-            f"{active['pairs']:,} of {active['goal']:,} paired deals at the reporting cutoff."
-        )
-    if latest and latest["state"] != "running":
-        statuses = {
-            "release-lookup-failed": "The worker could not verify which version of Hard is live.",
-            "awaiting-current-runtime": "The worker is waiting for a test runtime for the live release.",
-            "awaiting-new-hypothesis": "The worker is waiting for a new strategy to test.",
-            "paired-worker-fault": "The paired worker hit an error during the latest run.",
+
+QUALIFICATION = {
+    "awaiting-qualification": ("Passed replication. Formal testing is pending.",
+                               "Freeze fresh deals for an independent qualification test."),
+    "qualifying": ("Independent qualification is underway.",
+                   "Finish the independent test and compare first-place finishes."),
+    "qualified": ("Passed independent qualification. Release is pending.",
+                  "Complete the remaining release checks for the tested setup."),
+    "not-qualified": ("Failed independent qualification.", "Retire this candidate for the tested setup."),
+    "released": ("Released for the tested setup.", "Use the verified release for subsequent comparisons."),
+}
+
+
+def prose_report(latest_trial, lead, note, active, latest, end):
+    outcome = "No paired trial has finished yet."
+    next_step = ""
+    if lead:
+        status, next_step = QUALIFICATION[lead["status"]]
+        outcome = f"{status} In {trial_setup(lead)}, the rule calls for {trial_strategy(lead)}."
+        if note:
+            outcome += " " + note["outcome"]
+            next_step = note["next_step"]
+        else:
+            stats = json.loads(lead["stats"])
+            outcome += (f" In the earlier replication, first-place share rose by "
+                        f"{stats['gain_pp']:.2f} percentage points on {stats['pairs']:,} fresh deals.")
+
+    paragraphs = []
+    if lead and latest_trial and latest_trial["closed"] < end - 12 * 3600:
+        paragraphs.append("No new paired trial finished in the past 12 hours.")
+    elif latest_trial and (not lead or lead["id"] != latest_trial["id"]):
+        decisions = {
+            "advance": "This earned a fresh retest.",
+            "not-replicated": "This version fell short on the independent retest and was retired.",
+            "retire": "This version was retired.",
+            "qualification-lead": "Advance to independent qualification.",
         }
-        state = latest["state"]
-        paragraphs.append(statuses[state] if state in statuses else "The research worker reported a status change.")
-    return "\n\n".join(paragraphs)
+        finding = trial_result(latest_trial) + " " + decisions[latest_trial["verdict"]]
+        date = datetime.fromtimestamp(latest_trial["closed"], timezone.utc)
+        if lead:
+            paragraphs.append(f"Latest trial ({date:%b %d} UTC)\n{finding}")
+        else:
+            outcome = f"The last trial closed on {date:%b %d} UTC. {finding}"
+    research_step = {
+        "release-lookup-failed": "Verify the deployed Hard version before starting another comparison.",
+        "awaiting-current-runtime": "Register the tested runtime for the current release so comparisons can resume.",
+        "awaiting-new-hypothesis": "Discovery is idle until the research team submits a new strategy.",
+        "paired-worker-fault": "Resolve the worker error and resume the interrupted comparison.",
+    }.get(latest["state"] if latest else None)
+    if active and not research_step:
+        stage = "independent retest" if active["stage"] == "replication" else "initial comparison"
+        research_step = (f"Finish the {stage} of {trial_strategy(active)} in {trial_setup(active)} "
+                         f"({active['pairs']:,} of {active['goal']:,} paired deals complete).")
+    steps = " ".join(filter(None, (next_step, research_step))) or (
+        "Retest the rule on fresh deals." if latest_trial and latest_trial["verdict"] == "advance"
+        else "Run the next paired comparison.")
+    return "\n\n".join([f"Outcome\n{outcome}", f"Next step\n{steps}", *paragraphs])
 
 
 def report(home, cutoff=None, *, prose=False):
@@ -625,12 +636,15 @@ def report(home, cutoff=None, *, prose=False):
             WHERE t.closed <= ? ORDER BY t.closed DESC LIMIT 8""",
             (end,),
         ).fetchall()
+        # A disposition can arrive long after its trial has dropped out of the recent results.
         leads = db.execute(
-            """SELECT t.release,t.version,p.rule,p.setup,t.stats FROM trials t JOIN proposals p ON p.id=t.proposal
-            WHERE t.verdict='qualification-lead' AND t.closed<=? AND COALESCE(
-                (SELECT d.status FROM dispositions d WHERE d.trial=t.id AND d.time<=? ORDER BY d.time DESC LIMIT 1),
-                'awaiting-qualification') IN ('awaiting-qualification','qualifying','qualified') ORDER BY t.closed DESC""",
-            (end, end),
+            """SELECT t.id,t.stats,p.rule,p.setup,d.time,
+                COALESCE(d.status,'awaiting-qualification') AS status
+            FROM trials t JOIN proposals p ON p.id=t.proposal
+            LEFT JOIN dispositions d ON d.trial=t.id AND d.time=(
+                SELECT MAX(time) FROM dispositions WHERE trial=t.id AND time<=?)
+            WHERE t.verdict='qualification-lead' AND t.closed<=?
+            ORDER BY COALESCE(d.time,t.closed) DESC, t.id DESC""", (end, end),
         ).fetchall()
         latest = db.execute(
             "SELECT * FROM events WHERE time<=? ORDER BY rowid DESC LIMIT 1", (end,)
@@ -645,9 +659,18 @@ def report(home, cutoff=None, *, prose=False):
         if active and latest and latest["detail"] != active["release"]:
             active = None
         if prose:
-            lines = prose_report(rows, leads, active, latest)
-            pilot = model_review.summary(home, end)
-            return lines + ("\n\n" + pilot if pilot else "")
+            # Lead with the most recent qualification decision, including a rejection or release.
+            lead = leads[0] if leads else None
+            note = None
+            # Historical read-only ledgers may predate the optional reader-facing notes.
+            if lead and db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='qualification_notes'"
+            ).fetchone():
+                note = db.execute(
+                    "SELECT outcome,next_step FROM qualification_notes WHERE trial=? AND time=?",
+                    (lead["id"], lead["time"]),
+                ).fetchone()
+            return prose_report(rows[0] if rows else None, lead, note, active, latest, end)
         lines = []
         for t in rows:
             s = json.loads(t["stats"])
@@ -660,10 +683,8 @@ def report(home, cutoff=None, *, prose=False):
                 f"{s['gain_pp']:+.2f} percentage points on {s['pairs']} paired deals "
                 f"({s['actual_interventions']} with a changed command), {t['verdict']}."
             )
-        if leads:
-            lines.append(
-                f"Qualification queue: {len(leads)} independently replicated exact-setup leads in progress or awaiting qualification or release. See the leads command for each study or disposition."
-            )
+        for lead in leads:
+            lines.append(f"Trial {lead['id']}. {QUALIFICATION[lead['status']][0]}")
         if active:
             lines.append(
                 f"Latest open {active['stage']} bank against {active['release'][:8]}: {active['pairs']}/{active['goal']} paired deals."
@@ -674,8 +695,12 @@ def report(home, cutoff=None, *, prose=False):
         return "\n".join([*lines, *([pilot] if pilot else [])]) or "No paired bank had closed by this checkpoint."
 
 
-def record_qualification(db, trial, status, evidence):
+def record_qualification(db, trial, status, evidence, outcome=None, next_step=None):
     """Keep one resumable qualification per replicated lead across scheduled checkpoints."""
+    if (outcome is not None or next_step is not None) and not (
+        outcome and outcome.strip() and next_step and next_step.strip()
+    ):
+        raise ValueError("A report note needs both an outcome and a next step")
     if not evidence.strip():
         raise ValueError("A durable study, qualification report or release reference is required")
     with db:
@@ -686,16 +711,26 @@ def record_qualification(db, trial, status, evidence):
         if not lead:
             raise ValueError("Use an independently replicated lead ID")
         latest = db.execute(
-            "SELECT status,evidence FROM dispositions WHERE trial=? ORDER BY time DESC LIMIT 1",
+            "SELECT status,evidence,time FROM dispositions WHERE trial=? ORDER BY time DESC LIMIT 1",
             (trial,),
         ).fetchone()
-        if latest and tuple(latest) == (status, evidence):
-            return
-        if status == "qualifying" and latest:
+        same = latest and (latest["status"], latest["evidence"]) == (status, evidence)
+        if same:
+            if outcome is None:
+                return
+            previous = db.execute(
+                "SELECT outcome,next_step FROM qualification_notes WHERE trial=? AND time=?",
+                (trial, latest["time"]),
+            ).fetchone()
+            if previous and tuple(previous) == (outcome, next_step):
+                return
+        if status == "qualifying" and latest and not same:
             raise ValueError(f"Qualification already recorded. Resume or review {latest[1]}")
-        db.execute(
-            "INSERT INTO dispositions VALUES(?,?,?,?)", (trial, status, evidence, time.time())
-        )
+        recorded = time.time()
+        db.execute("INSERT INTO dispositions VALUES(?,?,?,?)", (trial, status, evidence, recorded))
+        if outcome is not None:
+            db.execute("INSERT INTO qualification_notes VALUES(?,?,?,?)",
+                       (trial, recorded, outcome, next_step))
 
 
 def main():
@@ -721,6 +756,8 @@ def main():
     note.add_argument(
         "--evidence", required=True, help="Durable qualification report, PR or deployment reference"
     )
+    note.add_argument("--outcome", help="One reader-facing sentence with the observed result")
+    note.add_argument("--next-step", help="The next concrete action or approval for this candidate")
     retest = sub.add_parser("request-retest")
     retest.add_argument("--trial", required=True, type=int)
     retest.add_argument("--reason", required=True)
@@ -747,7 +784,7 @@ def main():
         print(report(args.home, args.before, prose=args.prose))
     elif args.action == "record-qualification":
         with closing(connect(args.home)) as db:
-            record_qualification(db, args.trial, args.status, args.evidence)
+            record_qualification(db, args.trial, args.status, args.evidence, args.outcome, args.next_step)
     elif args.action == "leads":
         with closing(
             sqlite3.connect(db_path(args.home).resolve().as_uri() + "?mode=ro", uri=True)
