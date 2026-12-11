@@ -44,8 +44,9 @@ Production is a Render Docker service, PostgreSQL 18 and Firebase email/password
 | `AOR_DATA_DIR` / `AOR_WEB_DIR` | File backend: `.aor-data` / image assets: `/app/web` |
 | `AOR_HTTP_HOST` / `PORT`, `AOR_HTTP_PORT` | Image: `0.0.0.0` / Render port; explicit application port wins |
 
-Startup applies Flyway before traffic; `/api/health` checks SQL. The image runs UID 10001 with 256 MB
-heap/bounded direct memory and no writable application volume. Database URLs allow only `sslmode`/
+Startup applies Flyway before traffic; `/api/health` checks SQL and answers 503 within two seconds
+when the database is unreachable, inside Render's five-second health check limit. The image runs
+UID 10001 with 256 MB heap/bounded direct memory and no writable application volume. Database URLs allow only `sslmode`/
 `sslrootcert`; TLS defaults to hostname verification/JVM trust, with an optional provider CA file.
 
 ## Release and maintenance

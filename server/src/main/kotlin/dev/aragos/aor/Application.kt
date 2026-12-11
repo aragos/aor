@@ -122,6 +122,15 @@ fun Application.module(
                 delay(5000)
             }
         }
+    val databaseHealth =
+        HealthCheck(this) {
+            (gameService.store as? PostgresGameStore)?.database?.read { connection ->
+                connection.createStatement().use { statement ->
+                    statement.queryTimeout = 2
+                    statement.execute("SELECT 1")
+                }
+            }
+        }
     monitor.subscribe(ApplicationStopping) { planWorker.cancel() }
     monitor.subscribe(ApplicationStopped) {
         planWorker.cancel()
@@ -149,13 +158,13 @@ fun Application.module(
         feedbackRoutes(gameService, hosted, feedbackStore)
         agreementRoutes(gameService, hosted)
         get("/api/health") {
-            call.api {
-                withContext(Dispatchers.IO) {
-                    (gameService.store as? PostgresGameStore)?.database?.read { connection ->
-                        connection.createStatement().use { it.execute("SELECT 1") }
-                    }
-                }
+            if (databaseHealth.healthy()) {
                 call.respondJson(mapOf("status" to "ok"))
+            } else {
+                call.respondJson(
+                    mapOf("code" to "STORAGE_UNAVAILABLE"),
+                    HttpStatusCode.ServiceUnavailable,
+                )
             }
         }
         post("/api/games") {
