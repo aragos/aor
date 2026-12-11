@@ -43,6 +43,34 @@ count when available. Name the remaining check or decision and who needs to act.
 paths and operational logs in the evidence reference. Each update takes effect at its recording
 time. Use `report --prose` to preview the reader’s summary and `report` for detailed trials.
 
+### Bid experiments and the discovery queue
+
+`after-tied-rival` uses threshold 1. When the highest-scoring rival is already in the tied
+sequence, it takes the first legal slot after that rival if Hard would precede them. The token
+bid, cash and pool stay fixed. `bid-past-rival` uses the threshold as the maximum additional
+dollars per bid. It targets a reachable market owned by the highest-scoring rival when that
+rival bid the same amount on the last two public reveals. It offers one more than that amount
+if the market is funded and the bid preserves stabilization cash. Both use only seat-visible
+information. Each exact setup runs its own independent comparison.
+
+The first changed bid also records both arms’ expansion order, whether the focal player could
+enter the same target market, the offered attack chance, captures and losses, and who owned the
+market when its commodities were played that turn. The target is fixed from the common pre-bid
+board. These replay observations explain how a bid worked after both games have finished.
+
+Before a new discovery opens, replay one archived control per seat where available plus one
+fixed diagnostic deal per seat. Prefer archived examples of the same rule family that changed
+a command. Record the first changed legal action in `proposal_screens` for that proposal,
+release and immutable runtime. A screen with no changes defers the proposal on that runtime.
+A successful screen earns the ordinary 240 fresh deals. Screening data never count toward a win
+estimate, replication or qualification. Existing open banks resume at their saved seeds.
+
+Set `automaticFollowUp` in the paired home's schedule to enable private, readiness-driven
+investigations using the existing checkpoint job. When the queue empties, the investigator
+uses the notebook to play counterfactuals and submit new executable proposals. Outstanding
+qualification or release work also triggers investigation. Follow-ups use the checkpoint lock
+and record an hourly receipt. The regular email schedule continues independently.
+
 ### Callisto for formal qualification
 
 Ordinary discovery and replication stay on the one-core local worker. An active formal study gets priority on Callisto. Each newly replicated policy needs a fresh qualification bundle. The market-bid bundle evaluates its frozen bold planner.

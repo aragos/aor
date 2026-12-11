@@ -36,7 +36,8 @@ DEFAULT_RULES = {
 }
 EXPANSION_CARD_RULE = "expansion-card-before-attack"
 AGREEMENT_RULE = "payout-return-floor"
-SUPPORTED_RULES = set(DEFAULT_RULES) | {EXPANSION_CARD_RULE, AGREEMENT_RULE}
+INITIATIVE_RULES = {"after-tied-rival", "bid-past-rival"}
+SUPPORTED_RULES = set(DEFAULT_RULES) | INITIATIVE_RULES | {EXPANSION_CARD_RULE, AGREEMENT_RULE}
 PERCENT_RULES = {"peaceful-market", EXPANSION_CARD_RULE}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
@@ -51,6 +52,10 @@ CREATE TABLE IF NOT EXISTS retests (
  proposal INTEGER NOT NULL REFERENCES proposals, release TEXT NOT NULL, runtime TEXT NOT NULL,
  prior_trial INTEGER NOT NULL REFERENCES trials, requested REAL NOT NULL, reason TEXT NOT NULL,
  evidence TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY(proposal,release,runtime));
+CREATE TABLE IF NOT EXISTS proposal_screens(
+ proposal INTEGER NOT NULL REFERENCES proposals, release TEXT NOT NULL, runtime TEXT NOT NULL,
+ completed REAL NOT NULL, changed INTEGER NOT NULL, replays TEXT NOT NULL,
+ PRIMARY KEY(proposal,release,runtime));
 CREATE TABLE IF NOT EXISTS protocols(trial INTEGER PRIMARY KEY REFERENCES trials, specification TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS intentions(trial INTEGER NOT NULL REFERENCES trials, idx INTEGER NOT NULL, seed INTEGER UNIQUE NOT NULL, PRIMARY KEY(trial,idx));
 CREATE TABLE IF NOT EXISTS pairs (
@@ -92,6 +97,8 @@ def validate_rule(rule):
     if not isinstance(family, str) or family not in SUPPORTED_RULES:
         raise ValueError("Unrecognized executable rule family")
     limits = {"threshold": (1, 100 if family in PERCENT_RULES else 300)}
+    if family == "after-tied-rival":
+        limits["threshold"] = (1, 1)
     if family != AGREEMENT_RULE:
         limits["epoch"] = (1, 3)
     if family == "peaceful-market":
@@ -158,7 +165,8 @@ def initial(db, supported, *, agreements=False):
                         )
 
 
-def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_cards=False, priorities=()):
+def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_cards=False, priorities=(),
+                 initiative=False, screen=None):
     rows = db.execute(
         """SELECT t.*,p.rule,p.setup FROM trials t JOIN proposals p ON p.id=t.proposal
         WHERE release=? AND closed IS NULL ORDER BY t.stage='replication' DESC, t.id""",
@@ -191,6 +199,9 @@ def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_ca
                 AND t.stage='discovery' AND t.verdict='advance')"""
             params.append(release)
         if stage == "discovery":
+            query += """ AND NOT EXISTS(SELECT 1 FROM proposal_screens s
+                WHERE s.proposal=p.id AND s.release=? AND s.runtime=? AND s.changed=0)"""
+            params.extend((release, fingerprint))
             # 1. Untested mechanism and exact setup, 2. untouched strength, 3. documented retest.
             # Trials on previous releases count toward novelty. Replications and open banks stay pinned.
             query += " AND (? OR json_extract(p.rule, '$.family') != ?)"
@@ -207,6 +218,8 @@ def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_ca
         else:
             query += " ORDER BY p.priority DESC,p.id"
         eligible = [p for p in db.execute(query, params) if p["setup"] in policies and (
+            stage == "replication" or initiative or json.loads(p["rule"])["family"] not in INITIATIVE_RULES
+        ) and (
             json.loads(p["rule"])["family"] != AGREEMENT_RULE or policies[p["setup"]].get("agreements")
         ) and (
             bool(policies[p["setup"]].get("contextualReview", False))
@@ -222,6 +235,8 @@ def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_ca
                 return existing
         proposal = next(iter(eligible), None)
         if proposal:
+            if stage == "discovery" and screen and not screen(proposal):
+                return None
             version = policies[proposal["setup"]]["version"]
             spec = wire(PROTOCOL)
             if stage == "replication":
@@ -402,6 +417,66 @@ def receipt_matches(receipt, request, bound):
     )
 
 
+def pair_command(pack, manifest):
+    return [
+        manifest["java"], "-Xms32m", "-Xmx384m", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
+        "-cp", str(pack / "classes") + os.pathsep + str(pack / "lib/*"),
+        "ResearchPair", str(pack / "assets"),
+    ]
+
+
+def screen_proposal(db, proposal, pack, manifest, bound):
+    """Look only for a changed command. Discovery and replication still get untouched seeds."""
+    key = (proposal["id"], manifest["release"], pack.name)
+    previous = db.execute(
+        "SELECT changed FROM proposal_screens WHERE proposal=? AND release=? AND runtime=?", key,
+    ).fetchone()
+    if previous:
+        return bool(previous[0])
+    setup = json.loads(proposal["setup"])
+    rule = json.loads(proposal["rule"])
+    count = setup["count"]
+    # Replay closed controls on this setup. Favor fixtures that exercised the same rule family.
+    # One small, seat-balanced bank also covers setups without any archived games.
+    source = db.execute(
+        """SELECT t.id,t.runtime FROM trials t JOIN proposals p ON p.id=t.proposal
+           WHERE t.closed IS NOT NULL AND p.setup=? AND t.stage='discovery'
+           ORDER BY (json_extract(p.rule,'$.family')=?) DESC, (t.runtime=?) DESC, t.id DESC LIMIT 1""",
+        (proposal["setup"], rule["family"], pack.name),
+    ).fetchone()
+    records = []
+    for seat in range(count):
+        if source:
+            fixture = db.execute(
+                """SELECT seed,json_extract(receipt,'$.controlDigest') digest FROM pairs
+                   WHERE trial=? AND idx % ?=? ORDER BY json_type(receipt,'$.first')='object' DESC,idx LIMIT 1""",
+                (source["id"], count, seat),
+            ).fetchone()
+            if fixture:
+                records.append((seat, fixture["seed"], fixture["digest"] if source["runtime"] == pack.name else None))
+        records.append((seat, (13 << 44) + count * 100 + seat, None))
+    replays = []
+    # Finish each batch before retaining evidence. A failed process never becomes a negative screen.
+    requests = [dict(game=dict(setup, seed=seed, seat=seat), version=bound["version"],
+                     market=bound["market"], rule=rule) for seat, seed, _ in records]
+    result = subprocess.run(pair_command(pack, manifest), input="".join(wire(r) + "\n" for r in requests),
+                            text=True, capture_output=True, check=True, timeout=45 * len(requests))
+    receipts = [json.loads(line) for line in result.stdout.splitlines()]
+    if len(receipts) != len(requests):
+        raise ValueError("Every prescreen replay needs a verified receipt")
+    for req, receipt, (_, seed, digest) in zip(requests, receipts, records):
+        if not receipt_matches(receipt, req, bound) or (digest and receipt["controlDigest"] != digest):
+            raise ValueError("Prescreen did not reproduce the registered controller and replay")
+        replay = dict(seed=seed, seat=req["game"]["seat"], first=receipt["first"])
+        if "marketAccess" in receipt:
+            replay["marketAccess"] = receipt["marketAccess"]
+        replays.append(replay)
+    changed = sum(r["first"] is not None for r in replays)
+    with db:
+        db.execute("INSERT INTO proposal_screens VALUES(?,?,?,?,?,?)", (*key, time.time(), changed, wire(replays)))
+    return bool(changed)
+
+
 def run_trial(db, trial, pack, manifest, budget, lanes, home, remote_lanes):
     setup = json.loads(trial["setup"])
     rule = json.loads(trial["rule"])
@@ -412,11 +487,7 @@ def run_trial(db, trial, pack, manifest, budget, lanes, home, remote_lanes):
         "game": dict(setup, seat=index % setup["count"], seed=reserve_seed(db, trial["id"], index)),
         "rule": rule, "version": trial["version"], "market": bound["market"],
     }) for index in todo]
-    command = [
-        manifest["java"], "-Xms32m", "-Xmx384m", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
-        "-cp", str(pack / "classes") + os.pathsep + str(pack / "lib/*"),
-        "ResearchPair", str(pack / "assets"),
-    ]
+    command = pair_command(pack, manifest)
     if jobs:
         config = {"remote_workers": 0}
         proof_file = home / "remote-runtimes" / pack.name / "parity.json"
@@ -491,11 +562,25 @@ def work(args):
                 if "classes/ReviewReplay.class" in active_manifest["files"]:
                     for site in policies.values():
                         site["contextualReview"] = True
+                screened_out = False
+
+                def screen(proposal):
+                    nonlocal screened_out
+                    screened_out = not screen_proposal(
+                        db, proposal, active_pack, active_manifest, policies[proposal["setup"]],
+                    )
+                    return not screened_out
+
                 trial = choose_trial(
                     db, release, active_pack.name, policies, model_review.active_pilot(args.home),
                     expansion_cards="classes/ResearchPair$ExpansionCardBeforeAttack.class" in active_manifest["files"],
                     priorities=schedule.get("priorityProposals", ()),
+                    initiative="classes/ResearchPair$MarketInitiative.class" in active_manifest["files"],
+                    screen=screen,
                 )
+                if screened_out:
+                    record_event(db, "screened-no-change", release)
+                    return True
                 if trial is None:
                     record_event(db, "awaiting-new-hypothesis", release)
                     return
@@ -518,6 +603,8 @@ def trial_strategy(trial):
         "cash-card-surplus": f"buying the extra card when paying for it and stabilization leaves at least ${threshold}",
         "card-cash-reserve": f"keeping ${threshold} in reserve after stabilization before buying a card",
         "commodity-pay-now": f"playing a commodity card when it pays at least ${threshold} more than any rival earns",
+        "after-tied-rival": "taking the slot immediately after the leading rival on a tied token bid",
+        "bid-past-rival": f"spending up to ${threshold} extra to move after a rival with a reachable market and a repeated public bid",
         AGREEMENT_RULE: f"declining commodity deals whose minimum return is below ${threshold}",
         EXPANSION_CARD_RULE: f"buying the first expansion card before an attack below {threshold}% in epochs one or two",
         "peaceful-market": f"taking a guaranteed market when an attack has less than a {threshold}% chance of success",
@@ -625,6 +712,24 @@ def prose_report(latest_trial, lead, note, active, latest, end):
     return "\n\n".join([f"Outcome\n{outcome}", f"Next step\n{steps}", *paragraphs])
 
 
+def market_access_result(db, trial):
+    if not trial or json.loads(trial["rule"])["family"] not in INITIATIVE_RULES:
+        return ""
+    result = db.execute("""
+        SELECT COUNT(*),SUM(json_extract(receipt,'$.marketAccess.control.available')),
+               SUM(json_extract(receipt,'$.marketAccess.candidate.available'))
+        FROM pairs WHERE trial=? AND json_type(receipt,'$.marketAccess.control.available') IN ('true','false')
+        AND json_type(receipt,'$.marketAccess.candidate.available') IN ('true','false')
+        AND json_extract(receipt,'$.marketAccess.control.market')=json_extract(receipt,'$.marketAccess.candidate.market')
+    """, (trial["id"],)).fetchone()
+    count, control, candidate = result
+    if not count:
+        return ""
+    return (f"After the first changed bid, the same target market was available at the focal player's "
+            f"first expansion decision in {candidate} of {count} observed deals with the new rule "
+            f"and {control} of {count} with released Hard.")
+
+
 def report(home, cutoff=None, *, prose=False):
     end = time.time() if cutoff is None else cutoff
     if not db_path(home).is_file():
@@ -659,8 +764,12 @@ def report(home, cutoff=None, *, prose=False):
         if active and latest and latest["detail"] != active["release"]:
             active = None
         if prose:
-            # Lead with the most recent qualification decision, including a rejection or release.
-            lead = leads[0] if leads else None
+            # Keep open decisions visible. A finished release leads its own reporting window,
+            # then newer experiments lead the next reports.
+            lead = next((item for item in leads if item["status"] not in {"released", "not-qualified"}
+                         or item["time"] >= end - 12 * 3600), None)
+            if not lead and leads and (not rows or rows[0]["closed"] <= leads[0]["time"]):
+                lead = leads[0]
             note = None
             # Historical read-only ledgers may predate the optional reader-facing notes.
             if lead and db.execute(
@@ -670,7 +779,13 @@ def report(home, cutoff=None, *, prose=False):
                     "SELECT outcome,next_step FROM qualification_notes WHERE trial=? AND time=?",
                     (lead["id"], lead["time"]),
                 ).fetchone()
-            return prose_report(rows[0] if rows else None, lead, note, active, latest, end)
+            newest = rows[0] if rows else None
+            summary = prose_report(newest, lead, note, active, latest, end)
+            if newest and newest["closed"] >= end - 12 * 3600:
+                access = market_access_result(db, newest)
+                if access:
+                    summary += "\n\n" + access
+            return summary
         lines = []
         for t in rows:
             s = json.loads(t["stats"])

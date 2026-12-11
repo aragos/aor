@@ -88,6 +88,10 @@ def instructions(database):
         "qualifying lead's existing ledger. Use Callisto's shared leased workers and the local fallback "
         "as documented for formal qualification. Promote a candidate only after independent formal qualification on the exact released rules, "
         "counts and variants, production parity, saved-game continuity, the project's normal PR/main CI and "
-        "Render release gates, using the existing authorized release route. Otherwise keep it queued. "
+        "Render release gates. The owner authorized pushing the qualified candidate branch to "
+        "github.com/aragos/aor, opening and merging its PR after required checks, and fast-forwarding "
+        "release to the verified exact main commit. Confirm Render live, API health and web entry "
+        "before recording released. Resume an existing PR and any pending deployment on retry. "
+        "Use the seat-play notebook and replay prescreen to replenish an exhausted discovery queue. "
         "This checkpoint and email sender retain the existing recipients and schedules."
     )

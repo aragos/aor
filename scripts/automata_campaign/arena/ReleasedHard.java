@@ -38,6 +38,32 @@ public final class ReleasedHard {
             default -> throw new IllegalArgumentException("Hard supports three through six seats.");
         };
     }
+    public static final String SURPLUS_VERSION = "aor-hard-2026-12-11-1";
+
+    /** The audit also runs against frozen distributions predating the card policy. */
+    public static boolean hasSurplusPolicy() {
+        return ReleasedHard.class.getResource("/dev/aragos/aor/CardSurplusQualification.class") != null;
+    }
+
+    public static boolean surplusScope(int count, dev.aragos.aor.RuleOptions rules) {
+        return count == 6 && rules.getMap() == dev.aragos.aor.MapRule.EUROPEAN
+            && rules.getInitialCard() == dev.aragos.aor.InitialCardRule.ANY
+            && !rules.getDrawThreeKeepTwo() && !rules.getDeckModification()
+            && !rules.getImmediateMasterArtDiscard();
+    }
+
+    /** Independent projection of trial 62's frozen response for differential checks. */
+    public static Map<String, String> surplusResponses(Decision work) {
+        var obs = work.observation();
+        var view = work.view();
+        var price = view.getCardPurchaseOffer();
+        if (obs.getDecision().equals("buy-card") && price != null
+                && obs.getCandidates().stream().anyMatch(c -> c.getCommand().equals("buy-card"))
+                && obs.getAvailableCash() - price.getCost() >= view.getStabilizationCost() + 30)
+            return Map.of("pass", "buy-card");
+        return Map.of();
+    }
+
     private final CheckpointPolicy policy;
     private final int count;
 

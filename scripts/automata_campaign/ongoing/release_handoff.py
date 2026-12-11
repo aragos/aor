@@ -44,7 +44,9 @@ Do not run shell commands, change resources, use cached results or promote a dep
             event = json.loads(line)
             item = event.get("item", {})
             if (event.get("type") == "item.completed" and item.get("type") == "mcp_tool_call"
-                    and item.get("tool", "").split(".")[-1] == "list_deploys"):
+                    and item.get("tool", "").split(".")[-1] in {
+                        "list_deploys", "render_list_deploys", "mcp__codex_apps__render_list_deploys"
+                    }):
                 if tool_confirms(item.get("result") or {}, evidence):
                     return evidence
         raise ValueError("The scheduled check could not corroborate the deploy in the Render tool receipt.")
@@ -163,6 +165,10 @@ def check(home):
         if verified_deploy(evidence, revision):
             build(home, repo, revision, config, evidence)
             stage_remote(home, revision, config)
+        else:
+            # A healthy previous deployment is expected while Render builds the new one.
+            # Check again on the next scheduled poll.
+            attempt.unlink()
 
 
 if __name__ == "__main__":

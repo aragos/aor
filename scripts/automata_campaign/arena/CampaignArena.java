@@ -25,6 +25,10 @@ public final class CampaignArena {
         header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1, true);
     }
 
+    GameState replayStart() {
+        return TextCodecKt.replay(header, List.of());
+    }
+
     public interface Controller {
         String choose(int seat, ReleasedHard.Decision decision, String baseline);
 
@@ -191,6 +195,12 @@ public final class CampaignArena {
                 var work = policy.decide(state, actor, choiceSeed);
                 decision = work.observation().getDecision();
                 String hard = work.command();
+                if (request.path("cardSurplus").asBoolean(false)) {
+                    if (!ReleasedHard.surplusScope(count, state.getRules())
+                            || state.getRebuiltMarkerBonus() != RebuiltMarkerBonus.EXCLUDE)
+                        throw new IllegalArgumentException("Card surplus requires the trial 62 setup");
+                    hard = ReleasedHard.surplusResponses(work).getOrDefault(hard, hard);
+                }
                 String chosen = hard;
                 if (decision.equals("buy-tokens")) {
                     if (capitalSetupDigest == null) capitalSetupDigest = history.prefix();

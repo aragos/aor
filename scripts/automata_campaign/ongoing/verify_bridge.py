@@ -52,7 +52,7 @@ p=Path(sys.argv[1])
 with store.connect(p) as db:
  instant=datetime.now(timezone.utc)+timedelta(days=1)
  for text in (reports.report(db,instant),email_digest.render(db,instant)):
-  assert 'paired strategy research' in text and 'paired deals' in text
+  assert text.startswith('Outcome') and 'Next step' in text
  assert 'qualification' in delivery.research_instructions(p)
  print('Existing chat and email renderers read the paired ledger. Existing scheduled checkpoint routes qualification leads.')
 """

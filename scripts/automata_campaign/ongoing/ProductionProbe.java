@@ -73,7 +73,7 @@ public final class ProductionProbe {
                                             .invoke(instance, state);
             var model = ReleasedHard.model(count);
             if (enabled != version.equals("aor-hard-2026-12-07-1")
-                    || (!enabled && !model.version().equals(version)))
+                    || (!enabled && !(ReleasedHard.hasSurplusPolicy() && ReleasedHard.surplusScope(count, opts) ? ReleasedHard.SURPLUS_VERSION : model.version()).equals(version)))
                 throw new IllegalStateException("This release requires a new current Hard adapter");
             System.out.println(
                     CampaignArena.JSON.writeValueAsString(

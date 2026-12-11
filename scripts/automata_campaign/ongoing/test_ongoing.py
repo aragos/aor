@@ -317,6 +317,34 @@ class ResearchLedgerTest(unittest.TestCase):
         self.assertIn("Formal testing is pending.", report)
         self.assertIn("earlier replication", report)
 
+    def test_newer_discovery_leads_reports_after_a_completed_release_window(self):
+        lead = self.closed_lead()
+        with patch.object(ongoing.time, "time", return_value=20):
+            ongoing.record_qualification(self.db, lead, "released", "live-deploy")
+        self.propose(41)
+        trial = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
+        stats = dict(gain_pp=-2, pairs=240, actual_interventions=120)
+        with self.db:
+            self.db.execute("UPDATE trials SET closed=60000,verdict='retire',stats=? WHERE id=?",
+                            (json.dumps(stats), trial["id"]))
+        report = ongoing.report(self.home, 60001, prose=True)
+        self.assertIn("lowered the first-place share by 2.00 percentage points", report)
+        self.assertNotIn("Released for the tested setup", report)
+
+    def test_market_access_comparison_uses_only_observed_matching_targets(self):
+        rule = {"family": "after-tied-rival", "threshold": 1}
+        ongoing.submit(self.db, rule, self.setup, "Compare the same market", set(self.policies))
+        trial = ongoing.choose_trial(self.db, "release", "runtime", self.policies, initiative=True)
+        early = {"market": "Angora", "available": False}
+        late = {"market": "Angora", "available": True}
+        receipts = [{}, {"marketAccess": {"control": early, "candidate": late}},
+                    {"marketAccess": {"control": early, "candidate": dict(late, market="Paris")}}]
+        with self.db:
+            self.db.executemany("INSERT INTO pairs VALUES(?,?,?,?,?)",
+                                [(trial["id"], i, i, 30, json.dumps(row)) for i, row in enumerate(receipts)])
+        comparison = ongoing.market_access_result(self.db, trial)
+        self.assertIn("1 of 1 observed deals with the new rule and 0 of 1", comparison)
+
     def test_repeated_qualification_note_is_idempotent(self):
         lead = self.closed_lead()
         for _ in range(2):
@@ -324,6 +352,38 @@ class ResearchLedgerTest(unittest.TestCase):
                                          "Ten pairs completed.", "Finish the independent deals.")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM dispositions").fetchone()[0], 1)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM qualification_notes").fetchone()[0], 1)
+
+    def test_prescreen_with_no_changed_command_opens_no_discovery(self):
+        self.propose()
+        pack = self.home / "runtime-one"
+        manifest = {"release": "release-one", "java": "java"}
+        bound = {"version": "hard", "market": False, "asset": "digest"}
+
+        def play(_command, *, input, **kwargs):
+            requests = [json.loads(line) for line in input.splitlines()]
+            receipts = [dict(r, asset="digest", first=None, control=0.0, candidate=0.0,
+                             controlDigest="same", candidateDigest="same") for r in requests]
+            return ongoing.subprocess.CompletedProcess([], 0, "\n".join(map(json.dumps, receipts)))
+
+        with patch.object(ongoing.subprocess, "run", side_effect=play) as arena:
+            for _ in range(2):
+                trial = ongoing.choose_trial(
+                    self.db, "release-one", pack.name, self.policies,
+                    screen=lambda p: ongoing.screen_proposal(self.db, p, pack, manifest, bound),
+                )
+                self.assertIsNone(trial)
+        self.assertEqual(arena.call_count, 1)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM intentions").fetchone()[0], 0)
+        screen = self.db.execute("SELECT changed,replays FROM proposal_screens").fetchone()
+        self.assertEqual(screen["changed"], 0)
+        self.assertEqual({r["seat"] for r in json.loads(screen["replays"])}, set(range(4)))
+
+    def test_initiative_rule_waits_for_a_capable_pack(self):
+        ongoing.submit(self.db, dict(family="after-tied-rival", threshold=1),
+                       self.setup, "Move after a tied rival", set(self.policies))
+        self.assertIsNone(ongoing.choose_trial(self.db, "release-one", "old", self.policies))
+        trial = ongoing.choose_trial(self.db, "release-one", "new", self.policies, initiative=True)
+        self.assertEqual(trial["runtime"], "new")
 
     def test_partial_bank_cannot_publish_outcomes(self):
         bank = self.discovery()

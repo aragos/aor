@@ -1,6 +1,15 @@
 import com.fasterxml.jackson.databind.JsonNode;
 
 import dev.aragos.aor.CardChoiceKind;
+import dev.aragos.aor.CardChoice;
+import dev.aragos.aor.CardCommand;
+import dev.aragos.aor.ContestedExpansionProspectView;
+import dev.aragos.aor.Entry;
+import dev.aragos.aor.GameState;
+import dev.aragos.aor.ProvinceId;
+import dev.aragos.aor.ProvincePieces;
+import dev.aragos.aor.Stage;
+import dev.aragos.aor.TextCodec;
 import dev.aragos.aor.EconomyTables;
 import dev.aragos.aor.ExpansionOfferView;
 import dev.aragos.aor.ExpansionAction;
@@ -46,6 +55,54 @@ public final class ResearchPair {
         }
     }
 
+    /** Both alternatives use the focal seat's legal offers and public information only. */
+    private static final class MarketInitiative {
+        static PlayerId rival(ReleasedHard.Decision work) {
+            var actor = work.observation().getPlayerId();
+            return work.view().getScores().stream()
+                    .filter(score -> !score.getPlayer().getValue().equals(actor) && score.getTotal() != null)
+                    .max(java.util.Comparator.comparingInt(score -> score.getTotal()))
+                    .map(dev.aragos.aor.ScoreView::getPlayer).orElse(null);
+        }
+
+        static String afterTiedRival(ReleasedHard.Decision work, String hard) {
+            if (!hard.startsWith("choose-turn-position ")) return hard;
+            var rival = rival(work);
+            if (rival == null) return hard;
+            int index = work.view().getProvisionalTieOrder().indexOf(rival);
+            if (index < 0) return hard;
+            int ordinary = Integer.parseInt(hard.substring("choose-turn-position ".length()));
+            String later = "choose-turn-position " + (index + 2);
+            return ordinary <= index + 1 && offered(work, later) ? later : hard;
+        }
+
+        static String bidPastRival(ReleasedHard.Decision work, String hard, int premium) {
+            if (!hard.startsWith("buy-tokens ")) return hard;
+            var view = work.view();
+            var rival = rival(work);
+            var past = view.getPastTokenPurchases();
+            if (rival == null || past.size() < 2 || view.getExpansionForecast() == null) return hard;
+            var last = past.getLast().get(rival);
+            if (last == null || last < 0 || !last.equals(past.get(past.size() - 2).get(rival))) return hard;
+            int normal = Integer.parseInt(hard.substring("buy-tokens ".length()));
+            int bid = last + 1;
+            if (normal < 0 || normal >= bid || bid - normal > premium) return hard;
+            String command = "buy-tokens " + bid;
+            if (!offered(work, command)) return hard;
+            var quote = view.getTokenPurchaseOffers().stream().filter(q -> q.getAmount() == bid)
+                    .findFirst().orElse(null);
+            if (quote == null || quote.getCashAfter() < view.getStabilizationCost()) return hard;
+            var targets = new java.util.HashSet<dev.aragos.aor.ProvinceId>();
+            for (var province : view.getBoard()) {
+                if (province.getMarker() != null && rival.equals(province.getMarker().getOwner()))
+                    targets.add(province.getId());
+            }
+            return view.getExpansionForecast().getContestedMarkets().stream().anyMatch(target ->
+                    targets.contains(target.getDestination()) && target.getRequiredTokens() <= quote.getPoolAfter())
+                    ? command : hard;
+        }
+    }
+
     private static boolean offered(ReleasedHard.Decision work, String command) {
         return work.observation().getCandidates().stream()
                 .anyMatch(option -> option.getCommand().equals(command));
@@ -57,6 +114,8 @@ public final class ResearchPair {
         var view = work.view();
         if (rule.has("epoch") && rule.get("epoch").intValue() != view.getCurrentEpoch()) return hard;
         return switch (rule.required("family").textValue()) {
+            case "after-tied-rival" -> MarketInitiative.afterTiedRival(work, hard);
+            case "bid-past-rival" -> MarketInitiative.bidPastRival(work, hard, threshold);
             case "payout-return-floor" -> hard;
             case "card-cash-reserve" -> {
                 if (!hard.equals("buy-card")
@@ -182,6 +241,85 @@ public final class ResearchPair {
         return null;
     }
 
+    /* Observe completed arms only. The tracked province is fixed from the common pre-bid board. */
+    private static Map<String, Object> marketTrace(GameState state, List<String> entries,
+            int turn, PlayerId focal, PlayerId rival) {
+        var trace = new LinkedHashMap<String, Object>();
+        var payouts = new java.util.ArrayList<Map<String, Object>>();
+        ProvinceId target = null;
+        java.util.Set<dev.aragos.aor.Commodity> goods = java.util.Set.of();
+        boolean selected = false;
+        int captures = 0;
+        int losses = 0;
+        for (String line : entries) {
+            var entry = TextCodec.INSTANCE.parse(line);
+            if (java.util.Objects.equals(state.getTurnNumber(), turn)) {
+                if (!selected && state.getStage() == Stage.TOKEN_PURCHASE) {
+                    var view = state.viewForDecision(focal);
+                    var forecast = view.getExpansionForecast();
+                    if (forecast != null) {
+                        selected = true;
+                        var preBid = state;
+                        target = forecast.getContestedMarkets().stream()
+                                .filter(p -> rival.getValue().equals(ownerName(preBid, p.getDestination())))
+                                .min(java.util.Comparator.comparingInt(ContestedExpansionProspectView::getRequiredTokens)
+                                        .thenComparing(p -> p.getDestination().getValue()))
+                                .map(ContestedExpansionProspectView::getDestination).orElse(null);
+                        if (target != null) {
+                            for (var province : view.getCatalog().getProvinces())
+                                if (target.equals(province.getId())) goods = java.util.Set.copyOf(province.getCommodities());
+                            trace.put("market", target.getValue());
+                        }
+                    }
+                }
+                if (state.getStage() == Stage.EXPANSION && !state.getTurnOrder().isEmpty())
+                    trace.putIfAbsent("order", state.getTurnOrder().stream().map(PlayerId::getValue).toList());
+                if (target != null && entry instanceof Entry.Action action) {
+                    if (state.getStage() == Stage.EXPANSION && focal.equals(action.getActor())
+                            && !trace.containsKey("available")) {
+                        var offers = state.viewForDecision(focal).getExpansionOffers();
+                        if (!offers.isEmpty()) {
+                            trace.put("order", state.getTurnOrder().stream().map(PlayerId::getValue).toList());
+                            var province = target;
+                            var offered = offers.stream().filter(o -> province.equals(o.getDestination())
+                                    && o.getBlockers().isEmpty() && o.getRequiredTokens() > 0).findFirst();
+                            trace.put("available", offered.isPresent());
+                            offered.ifPresent(o -> trace.put("attackChance", o.getCompetitionWinProbability()));
+                        }
+                    }
+                    if (action.getCommand() instanceof CardCommand.PlayCard card
+                            && card.getChoice() instanceof CardChoice.CommodityChoice choice
+                            && goods.contains(choice.getCommodity())) {
+                        payouts.add(Map.of("commodity", choice.getCommodity().name(),
+                                "owner", ownerName(state, target)));
+                    }
+                }
+                var after = state.step(entry);
+                if (target != null) {
+                    boolean beforeOwned = focal.getValue().equals(ownerName(state, target));
+                    boolean nowOwned = focal.getValue().equals(ownerName(after, target));
+                    if (!beforeOwned && nowOwned) captures++;
+                    if (beforeOwned && !nowOwned) losses++;
+                }
+                state = after;
+                if (!java.util.Objects.equals(state.getTurnNumber(), turn)) break;
+            } else {
+                state = state.step(entry);
+            }
+        }
+        if (target != null) {
+            trace.put("captures", captures);
+            trace.put("losses", losses);
+            trace.put("commodityPlays", payouts);
+        }
+        return trace;
+    }
+
+    private static String ownerName(GameState state, ProvinceId province) {
+        var pieces = state.getBoard().getPieces().get(province);
+        return pieces instanceof ProvincePieces.Marker marker ? marker.getOwner().getValue() : "unowned";
+    }
+
     static JsonNode parameters(JsonNode req) {
         var game = req.required("game").deepCopy();
         String expected = req.required("version").textValue();
@@ -191,6 +329,8 @@ public final class ResearchPair {
         if (MARKET_VERSION.equals(expected)) {
             if (req.required("market").booleanValue())
                 for (int i = 0; i < count; i++) adopters.add(i);
+        } else if (ReleasedHard.SURPLUS_VERSION.equals(expected)) {
+            params.put("cardSurplus", true);
         } else if (!ReleasedHard.model(count).version().equals(expected))
             throw new IllegalArgumentException(
                     "The registered released controller requires an updated arena");
@@ -205,12 +345,18 @@ public final class ResearchPair {
         int count = params.required("count").intValue();
         var control = arena.play(params);
         var rule = req.required("rule");
+        PlayerId[] initiativeRival = {null};
         var challenger =
                 arena.play(
                         params,
                         new CampaignArena.Controller() {
                             public String choose(int seat, ReleasedHard.Decision work, String hard) {
-                                return seat == focal ? ResearchPair.choose(rule, work, hard) : hard;
+                                if (seat != focal) return hard;
+                                String choice = ResearchPair.choose(rule, work, hard);
+                                if (!choice.equals(hard) && initiativeRival[0] == null
+                                        && (hard.startsWith("buy-tokens ") || hard.startsWith("choose-turn-position ")))
+                                    initiativeRival[0] = MarketInitiative.rival(work);
+                                return choice;
                             }
 
                             public AgreementRequest chooseAgreement(BotAgreementSeat work, AgreementRequest baseline) {
@@ -277,6 +423,16 @@ public final class ResearchPair {
         result.put("version", req.required("version"));
         result.put("asset", ReleasedHard.model(count).digest());
         result.put("first", first);
+        if (first != null && initiativeRival[0] != null) {
+            var actor = new PlayerId("p" + (focal + 1));
+            int turn = ((Number) first.get("turn")).intValue();
+            result.put("marketAccess", Map.of("turn", turn, "actor", actor.getValue(),
+                    "rival", initiativeRival[0].getValue(),
+                    "control", marketTrace(arena.replayStart(), (List<String>) control.get("replay"),
+                            turn, actor, initiativeRival[0]),
+                    "candidate", marketTrace(arena.replayStart(), (List<String>) challenger.get("replay"),
+                            turn, actor, initiativeRival[0])));
+        }
         result.put("control", control.get("winShare"));
         result.put("candidate", challenger.get("winShare"));
         result.put("incumbentBidOpportunities", control.get("bidOpportunities"));

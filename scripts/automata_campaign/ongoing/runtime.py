@@ -49,6 +49,11 @@ def route_examples(policies):
             )
         else:
             examples.append(scoped[0])
+        represented = {site["version"] for site in examples if site["setup"]["count"] == count}
+        for site in scoped:
+            if site["version"] not in represented:
+                examples.append(site)
+                represented.add(site["version"])
     return examples
 
 
@@ -75,6 +80,12 @@ def check_route_games(cli, pack, policies):
 
         try:
             for site in route_examples(policies):
+                if site["version"] == "aor-hard-2026-12-11-1":
+                    adopted_rule = {"family": "cash-card-surplus", "threshold": 30}
+                    receipt = play(site, adopted_rule, 279133014169373)
+                    if receipt["first"] or receipt["controlDigest"] != receipt["candidateDigest"]:
+                        raise ValueError("Reapplying the released six-seat card rule changed play")
+                    records.append(receipt)
                 for repeat in range(4):
                     seed = (14 << 44) + 71 * site["setup"]["count"] + repeat
                     receipt = play(site, {"family": "card-cash-reserve", "threshold": 25}, seed)

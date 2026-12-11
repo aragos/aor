@@ -23,7 +23,7 @@ PATCHES = {
     ),
     "reports.py": (
         "def report(db, at, live=False):",
-        "    from . import paired_bridge\n    paired = paired_bridge.digest(db, at, live)\n    if paired is not None:\n        return paired",
+        "    from . import paired_bridge\n    paired = paired_bridge.digest(db, at, live, prose=True)\n    if paired is not None:\n        return paired",
     ),
     "email_digest.py": (
         "def render(db, at):",
