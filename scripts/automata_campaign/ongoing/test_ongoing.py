@@ -331,6 +331,22 @@ class ResearchLedgerTest(unittest.TestCase):
         self.assertIn("lowered the first-place share by 2.00 percentage points", report)
         self.assertNotIn("Released for the tested setup", report)
 
+    def test_supply_window_includes_wait_already_underway_and_excludes_future_events(self):
+        with self.db:
+            self.db.executemany("INSERT INTO events VALUES(?,?,'release')",
+                                [(1, "awaiting-new-hypothesis"), (160, "running"),
+                                 (370, "awaiting-new-hypothesis"), (490, "running")])
+        result = ongoing.supply_report(self.db, 400, 300)
+        self.assertIn("5 observed minutes", result)
+        self.assertIn("1.5 minutes waiting for candidates (30%)", result)
+
+    def test_supply_window_begins_at_first_observed_worker_state(self):
+        with self.db:
+            self.db.execute("INSERT INTO events VALUES(200,'running','release')")
+        result = ongoing.supply_report(self.db, 320, 300)
+        self.assertIn("2 observed minutes", result)
+        self.assertIn("0.0 minutes waiting for candidates (0%)", result)
+
     def test_market_access_comparison_uses_only_observed_matching_targets(self):
         rule = {"family": "after-tied-rival", "threshold": 1}
         ongoing.submit(self.db, rule, self.setup, "Compare the same market", set(self.policies))
@@ -385,7 +401,47 @@ class ResearchLedgerTest(unittest.TestCase):
         trial = ongoing.choose_trial(self.db, "release-one", "new", self.policies, initiative=True)
         self.assertEqual(trial["runtime"], "new")
 
+    def reserve_source(self, gain=2):
+        source = self.discovery()
+        with self.db:
+            self.db.execute("UPDATE trials SET stage='replication',closed=2,stats=?,verdict='not-replicated' "
+                            "WHERE id=?", (json.dumps({"gain_pp": gain}), source["id"]))
+        for changes in ({"drawThree": True}, {"map": "european"}, {"drawThree": True, "initialCard": "no-crusades"}):
+            self.policies[ongoing.wire(dict(self.setup, **changes))] = {"version": "hard"}
+        return source
+
+    def test_reserve_transfers_only_one_decision_relevant_option_on_an_untried_setup(self):
+        source = self.reserve_source()
+        for _ in range(2):
+            ongoing.refill_reserve(self.db, self.home, "release-one", "runtime-one", self.policies)
+        rows = self.db.execute("SELECT * FROM proposals WHERE priority=-1").fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(json.loads(rows[0]["setup"]), dict(self.setup, drawThree=True))
+        self.assertEqual(rows[0]["rule"], source["rule"])
+        self.assertIn(f"independent retest {source['id']}", rows[0]["rationale"])
+
+    def test_negative_independent_retest_cannot_seed_the_reserve(self):
+        self.reserve_source(gain=-0.25)
+        added = ongoing.refill_reserve(self.db, self.home, "release-one", "runtime-one", self.policies)
+        self.assertEqual(added, 0)
+
+    def test_fresh_investigator_evidence_claims_a_waiting_identical_reserve_proposal(self):
+        self.reserve_source()
+        ongoing.refill_reserve(self.db, self.home, "release-one", "runtime-one", self.policies)
+        reserve = self.db.execute("SELECT * FROM proposals WHERE priority=-1").fetchone()
+        ongoing.submit(self.db, json.loads(reserve["rule"]), json.loads(reserve["setup"]), "New seat fork", self.policies)
+        row = self.db.execute("SELECT rationale,priority FROM proposals WHERE id=?", (reserve["id"],)).fetchone()
+        self.assertEqual(tuple(row), ("New seat fork", 1))
+
+    def test_authored_discovery_gets_the_next_bank_before_an_untried_reserve_setup(self):
+        self.reserve_source()
+        ongoing.refill_reserve(self.db, self.home, "release-one", "runtime-one", self.policies)
+        self.propose(threshold=40)
+        selected = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
+        self.assertEqual(json.loads(selected["rule"])["threshold"], 40)
+
     def test_prepare_queue_during_replication_keeps_only_verified_unstarted_candidates(self):
+        (self.home / "schedule.json").write_text('{"parallelDiscovery":true}')
         active = self.discovery()
         with self.db:
             self.db.execute("UPDATE trials SET stage='replication' WHERE id=?", (active["id"],))
@@ -416,6 +472,7 @@ class ResearchLedgerTest(unittest.TestCase):
             second = ongoing.prepare_queue(self.home)
         expected = self.db.execute("SELECT id FROM proposals WHERE json_extract(rule,'$.threshold')=41").fetchone()[0]
         self.assertEqual(first["ready"], [expected])
+        self.assertEqual((first["refillAt"], first["target"]), (12, 24))
         self.assertEqual(second, first)
         self.assertEqual(first["pending"], [])
         self.assertEqual(arena.call_count, 2)

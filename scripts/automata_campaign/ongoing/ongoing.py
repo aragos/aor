@@ -29,6 +29,8 @@ PROTOCOL = {
     "replication_confidence": 0.99,
 }
 DISCOVERY_QUEUE_TARGET = 6
+PARALLEL_QUEUE_TARGET = 24
+RESERVE_SIZE = 8
 DEFAULT_RULES = {
     "card-cash-reserve": (25, 45),
     "cash-card-surplus": (30, 55),
@@ -118,7 +120,11 @@ def submit(db, rule, setup, rationale, supported, priority=1):
     identity = hashlib.sha256(wire([rule, setup]).encode()).hexdigest()
     with db:
         db.execute(
-            "INSERT OR IGNORE INTO proposals(identity,rule,setup,rationale,priority) VALUES(?,?,?,?,?)",
+            """INSERT INTO proposals(identity,rule,setup,rationale,priority) VALUES(?,?,?,?,?)
+               ON CONFLICT(identity) DO UPDATE SET rationale=excluded.rationale,priority=excluded.priority
+               WHERE proposals.priority<0 AND excluded.priority>0 AND NOT EXISTS(
+                   SELECT 1 FROM trials t WHERE t.proposal=proposals.id) AND NOT EXISTS(
+                   SELECT 1 FROM proposal_screens s WHERE s.proposal=proposals.id)""",
             (identity, wire(rule), wire(setup), rationale, priority),
         )
 
@@ -187,6 +193,7 @@ def eligible_proposals(db, release, fingerprint, policies, stage, pilot=None, *,
              NOT EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id)
              OR EXISTS(SELECT 1 FROM retests r WHERE r.proposal=p.id AND r.release=? AND r.runtime=?))
              ORDER BY
+               p.priority < 0,
                EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id),
                EXISTS(SELECT 1 FROM trials past JOIN proposals old ON old.id=past.proposal
                    WHERE old.setup=p.setup AND json_extract(old.rule,'$.family')=json_extract(p.rule,'$.family')),
@@ -542,6 +549,69 @@ def registered_policies(pack, manifest):
                           initiative="classes/ResearchPair$MarketInitiative.class" in files)
 
 
+RELATED_OPTIONS = {
+    "bid-past-rival": ("count", "map"), "after-tied-rival": ("count", "map"),
+    "peaceful-market": ("map", "count"), EXPANSION_CARD_RULE: ("map", "drawThree"),
+    "card-cash-reserve": ("drawThree", "initialCard"), "cash-card-surplus": ("drawThree", "initialCard"),
+    "commodity-pay-now": ("initialCard", "count"), AGREEMENT_RULE: ("count", "initialCard"),
+}
+OPTION_REASONS = {
+    "count": "The number of rivals changes competition for markets and exposure to payouts.",
+    "map": "The routes to contested markets change the opportunity cost of the expansion.",
+    "drawThree": "Choosing two opening cards changes the marginal value of another card.",
+    "initialCard": "The opening card restriction changes the mix of cash and commodity opportunities.",
+}
+
+
+def refill_reserve(db, home, release, fingerprint, policies, pilot=None, **capabilities):
+    """Bridge low supply from authored rules with a positive independent retest on a different setup."""
+    with (home / "discovery-reserve.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        # Other dispatchers may have made progress since the caller measured the deficit.
+        available = eligible_proposals(db, release, fingerprint, policies, "discovery", pilot, **capabilities)
+        if len(available) > RESERVE_SIZE // 2:
+            return 0
+        budget = RESERVE_SIZE - len(available)
+        sources = db.execute("""SELECT t.id,p.rule,p.setup FROM trials t JOIN proposals p ON p.id=t.proposal
+            WHERE t.release=? AND t.runtime=? AND t.stage='replication' AND t.closed IS NOT NULL
+            AND p.priority>0 AND json_extract(t.stats,'$.gain_pp')>0 AND NOT EXISTS(
+                SELECT 1 FROM dispositions d WHERE d.trial=t.id AND d.status='not-qualified')
+            ORDER BY t.closed DESC""", (release, fingerprint)).fetchall()
+        tried = {(r[0], r[1]) for r in db.execute("SELECT json_extract(rule,'$.family'),setup FROM proposals")}
+        setups = [(key, json.loads(key)) for key in sorted(policies)]
+        choices = {}
+        for source in sources:
+            rule, original = json.loads(source["rule"]), json.loads(source["setup"])
+            family = rule["family"]
+            for key, target in setups:
+                if (family, key) in tried or (family == AGREEMENT_RULE and not policies[key].get("agreements")):
+                    continue
+                changed = [option for option in original if original[option] != target[option]]
+                if len(changed) != 1 or changed[0] not in RELATED_OPTIONS[family]:
+                    continue
+                option = changed[0]
+                if option == "count" and abs(target[option] - original[option]) != 1:
+                    continue
+                reason = (f"Follow up independent retest {source['id']} by changing only {option} "
+                          f"from {original[option]} to {target[option]}. {OPTION_REASONS[option]}")
+                choices.setdefault(family, []).append((rule, target, reason))
+                tried.add((family, key))
+        # Round-robin the rule families before taking a second transfer from the same family.
+        added = 0
+        for index in range(max(map(len, choices.values()), default=0)):
+            for candidates in choices.values():
+                if index < len(candidates):
+                    rule, setup, reason = candidates[index]
+                    submit(db, rule, setup, reason, policies, priority=-1)
+                    added += 1
+                    if added >= budget:
+                        return added
+        return added
+
+
 def prepare_queue(home):
     """Prescreen waiting discoveries on the live runtime without opening or advancing a trial."""
     repo = Path((home / "repository").read_text().strip())
@@ -551,6 +621,7 @@ def prepare_queue(home):
     pack, manifest = runtime.manifest(home, release)
     policies, capabilities = registered_policies(pack, manifest)
     pilot = model_review.active_pilot(home)
+    target = PARALLEL_QUEUE_TARGET if worker_schedule(home).get("parallelDiscovery") else DISCOVERY_QUEUE_TARGET
     with closing(connect(home)) as db:
         import_queue(home, db, set(policies))
 
@@ -560,7 +631,10 @@ def prepare_queue(home):
                     [p for p in eligible if p["screen_changes"] is None])
 
         ready, pending = inventory()
-        needed = DISCOVERY_QUEUE_TARGET - len(ready)
+        if (target == PARALLEL_QUEUE_TARGET and len(ready) + len(pending) <= RESERVE_SIZE // 2
+                and refill_reserve(db, home, release, pack.name, policies, pilot, **capabilities)):
+            ready, pending = inventory()
+        needed = target - len(ready)
         for proposal in pending[:2 * DISCOVERY_QUEUE_TARGET]:
             if needed <= 0:
                 break
@@ -571,7 +645,7 @@ def prepare_queue(home):
         last_discovery = db.execute("SELECT COALESCE(MAX(id),0) FROM trials WHERE release=? AND stage='discovery'",
                                     (release,)).fetchone()[0]
         return dict(release=release, runtime=pack.name, ready=ready, pending=[p["id"] for p in pending],
-                    target=DISCOVERY_QUEUE_TARGET, refillAt=DISCOVERY_QUEUE_TARGET // 2,
+                    target=target, refillAt=target // 2,
                     lastDiscovery=last_discovery)
 
 
@@ -635,6 +709,10 @@ def work(args):
                     record_event(db, "screened-no-change", release)
                     return True
                 if trial is None:
+                    if schedule.get("parallelDiscovery") and refill_reserve(
+                            db, args.home, release, active_pack.name, policies,
+                            model_review.active_pilot(args.home), **capabilities):
+                        return True
                     record_event(db, "awaiting-new-hypothesis", release)
                     return
             if trial is None:
@@ -783,6 +861,44 @@ def market_access_result(db, trial):
             f"and {control} of {count} with released Hard.")
 
 
+def supply_report(db, end, window=3 * 3600):
+    """Measure candidate starvation from timestamped worker transitions, up to the report cutoff."""
+    start = end - window
+    prior = db.execute("SELECT state FROM events WHERE time<=? ORDER BY time DESC,rowid DESC LIMIT 1",
+                       (start,)).fetchone()
+    events = db.execute("SELECT time,state FROM events WHERE time>? AND time<=? ORDER BY time,rowid",
+                        (start, end))
+    if prior is None:
+        first = events.fetchone()
+        if first is None:
+            return ""
+        start, state = first
+    else:
+        state = prior[0]
+    cursor = start
+    waiting = 0
+    for at, following in events:
+        if state == "awaiting-new-hypothesis":
+            waiting += at - cursor
+        cursor, state = at, following
+    if state == "awaiting-new-hypothesis":
+        waiting += end - cursor
+    observed = end - start
+    if observed < 60:
+        return ""
+    discoveries = db.execute("SELECT COUNT(*) FROM trials WHERE stage='discovery' AND created>=? AND created<=?",
+                             (start, end)).fetchone()[0]
+    summary = (f"Workers started {discoveries} initial comparisons in {observed / 60:.0f} observed minutes "
+               f"and spent {waiting / 60:.1f} minutes waiting for candidates ({100 * waiting / observed:.0f}%).")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='proposal_screens'").fetchone():
+        direct, reserve = db.execute("""SELECT COUNT(CASE WHEN p.priority>0 THEN 1 END),
+            COUNT(CASE WHEN p.priority<0 THEN 1 END) FROM proposal_screens s
+            JOIN proposals p ON p.id=s.proposal WHERE s.changed>0 AND s.completed>=? AND s.completed<=?""",
+                                     (start, end)).fetchone()
+        summary += f" Replay screens admitted {direct} investigator or user proposals and {reserve} reserve candidates."
+    return summary
+
+
 def report(home, cutoff=None, *, prose=False):
     end = time.time() if cutoff is None else cutoff
     if not db_path(home).is_file():
@@ -838,6 +954,9 @@ def report(home, cutoff=None, *, prose=False):
                 access = market_access_result(db, newest)
                 if access:
                     summary += "\n\n" + access
+            supply = supply_report(db, end)
+            if supply:
+                summary += "\n\nCandidate supply\n" + supply
             return summary
         lines = []
         for t in rows:
