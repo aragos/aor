@@ -1,4 +1,5 @@
 """Contracts for the offline research ledger and private report delivery."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -6,11 +7,12 @@ from pathlib import Path
 import plistlib
 import sqlite3
 import tempfile
+from threading import Barrier
 import unittest
 from unittest.mock import Mock, patch
 
 from scripts.strategy_lab import (
-    campaign, checkpoints, delivery, email_digest, email_reports, reports, schedule, store,
+    campaign, checkpoints, delivery, email_digest, email_reports, investigators, reports, schedule, store,
 )
 
 
@@ -379,7 +381,9 @@ class StudyLedgerTest(unittest.TestCase):
         (path.parent / "paired-worker.json").write_text(json.dumps({"home": str(paired)}))
         study = sqlite3.connect(paired / "research.sqlite3")
         study.executescript("""
-            CREATE TABLE trials(id,verdict,closed);
+            CREATE TABLE trials(id,verdict,closed,stage,runtime,release,proposal,goal);
+            CREATE TABLE proposals(id,setup,rule);
+            CREATE TABLE pairs(trial,idx,receipt);
             CREATE TABLE dispositions(trial,status,time);
             CREATE TABLE events(state);
         """)
@@ -389,9 +393,10 @@ class StudyLedgerTest(unittest.TestCase):
         return path, paired / "research.sqlite3"
 
     def prepared_queue(self, ready=(), last=22):
-        return dict(runtime="pack", ready=list(ready), pending=[], target=6, refillAt=3, lastDiscovery=last)
+        return dict(release="release", runtime="pack", ready=list(ready), pending=[], target=6,
+                    refillAt=3, lastDiscovery=last)
 
-    def finish_checkpoint(self, db, path, row):
+    def finish_checkpoint(self, db, path, row, **kwargs):
         db.execute("UPDATE deliveries SET state='completed' WHERE thread=? AND slot=?",
                    (row["thread"], row["slot"]))
 
@@ -431,14 +436,93 @@ class StudyLedgerTest(unittest.TestCase):
 
     def test_qualification_follow_up_selects_the_outstanding_release(self):
         path, ledger = self.prepare_follow_up("running")
+        (ledger.parent / "schedule.json").write_text('{"automaticFollowUp":true,"parallelDiscovery":true}')
         with closing(sqlite3.connect(ledger)) as study, study:
             study.executescript("""
-                INSERT INTO trials VALUES(61,'qualification-lead',1),(62,'qualification-lead',2);
+                INSERT INTO trials(id,verdict,closed) VALUES(61,'qualification-lead',1),(62,'qualification-lead',2);
                 INSERT INTO dispositions VALUES(61,'qualified',3),(61,'released',4),(62,'qualified',5);
             """)
         with patch.object(checkpoints, "run") as run:
             checkpoints.follow_up(self.db, path, "original", datetime.fromisoformat(self.when))
         self.assertIn("Resume trial 62 (qualified)", run.call_args.args[2]["body"])
+
+    def enable_parallel(self):
+        path, ledger = self.prepare_follow_up("running")
+        (ledger.parent / "schedule.json").write_text('{"automaticFollowUp":true,"parallelDiscovery":true}')
+        return path
+
+    def test_distinct_strategies_run_concurrently_and_share_one_queue_snapshot(self):
+        path = self.enable_parallel()
+        overlap = Barrier(2)
+
+        def checkpoint(db, path, row, *, guidance):
+            overlap.wait(timeout=5)
+            self.assertIn("up to 4 distinct", row["body"])
+            self.assertIn("discovery only", guidance)
+            # A concurrent poll for this lane must leave its existing assignment alone.
+            investigators.investigate(path, row["thread"].split(":")[-1])
+            self.finish_checkpoint(db, path, row)
+
+        queue = dict(self.prepared_queue(), target=24, refillAt=12)
+        with patch.object(investigators.paired_bridge, "prepare_queue", return_value=queue) as prepare, \
+                patch.object(checkpoints, "run", side_effect=checkpoint) as work, ThreadPoolExecutor(2) as pool:
+            list(pool.map(lambda name: investigators.investigate(path, name), ("treasury", "markets")))
+            investigators.investigate(path, "treasury")
+        prepare.assert_called_once()
+        self.assertEqual(work.call_count, 2)
+        self.assertEqual(self.db.execute("SELECT COUNT(DISTINCT slot) FROM deliveries WHERE state='completed'")
+                         .fetchone()[0], 2)
+
+    def test_interrupted_investigation_resumes_its_receipt_after_worker_progress(self):
+        path = self.enable_parallel()
+        with patch.object(investigators, "queue_snapshot", side_effect=[
+            self.prepared_queue(last=40), self.prepared_queue(last=45)
+        ]), patch.object(checkpoints, "run", side_effect=[RuntimeError("interrupted"), None]) as run:
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                investigators.investigate(path, "commodities")
+            investigators.investigate(path, "commodities")
+        self.assertEqual(run.call_args_list[0].args[2]["slot"], run.call_args_list[1].args[2]["slot"])
+
+    def test_investigator_fixtures_use_closed_games_on_untested_setups_without_outcomes(self):
+        path, ledger = self.prepare_follow_up("running")
+        assignment = path.parent / "assignment"
+        assignment.mkdir()
+        with closing(sqlite3.connect(ledger)) as study, study:
+            study.executescript("""
+                INSERT INTO proposals VALUES(1,'setup-a','{"family":"peaceful-market"}'),
+                    (2,'setup-b','{"family":"commodity-pay-now"}');
+                INSERT INTO trials VALUES(1,'retire',1,'discovery','pack','release',1,1),
+                    (2,'retire',2,'discovery','pack','release',2,1),(3,NULL,NULL,'discovery','pack','release',1,1);
+            """)
+            receipt = dict(game={"seat": 0}, market=False, version="hard", rule={}, controlDigest="abc", candidate=1)
+            study.executemany("INSERT INTO pairs VALUES(?,0,?)", [(i, json.dumps(receipt)) for i in (1, 2, 3)])
+        investigators.replay_examples(ledger.parent, assignment, self.prepared_queue(), "commodities")
+        examples = json.loads((assignment / "fixtures.json").read_text())
+        self.assertEqual([row["sourceTrial"] for row in examples], [1])
+        self.assertEqual(examples[0]["untestedFamilies"], ["commodity-pay-now"])
+        self.assertNotIn("candidate", str(examples[0]))
+
+    def test_parallel_mode_leaves_discovery_to_its_own_jobs_and_pauses_when_stocked(self):
+        path = self.enable_parallel()
+        with patch.object(checkpoints, "run") as run, patch.object(investigators.paired_bridge, "prepare_queue",
+                return_value=self.prepared_queue(range(5))) as prepare:
+            checkpoints.follow_up(self.db, path, "original", datetime.fromisoformat(self.when))
+            prepare.assert_not_called()
+            investigators.investigate(path, "turn-order")
+            run.assert_not_called()
+
+    def test_investigator_jobs_have_independent_labels_and_explicit_strategy_assignments(self):
+        path = Path(self.db.execute("PRAGMA database_list").fetchone()["file"])
+        output = path.parent / "launch"
+        schedule.prepare(path, None, output, investigators_only=True)
+        jobs = [plistlib.loads(file.read_bytes()) for file in output.glob("*-investigate-*.plist")]
+        self.assertEqual({job["ProgramArguments"][-1] for job in jobs}, set(investigators.STRATEGIES))
+        self.assertEqual(len({job["Label"] for job in jobs}), len(investigators.STRATEGIES))
+        self.assertTrue(all(job["RunAtLoad"] and job["StartInterval"] == 60 for job in jobs))
+        self.assertTrue(all(job["ProcessType"] == "Standard" for job in jobs))
+        scanner = plistlib.loads((output / "dev.aragos.aor.agent-strategy-prescreen.plist").read_bytes())
+        self.assertEqual(scanner["StartInterval"], 30)
+        self.assertIn("prescreen", scanner["ProgramArguments"])
 
     def test_new_sessions_share_the_running_campaign_and_quiet_checkpoint(self):
         settings = self.prepare_email()

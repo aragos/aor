@@ -9,11 +9,11 @@ import shutil
 import sys
 from uuid import UUID
 
-from . import checkpoints, delivery, email_reports, store
+from . import checkpoints, delivery, email_reports, investigators, store
 from .referee import ROOT
 
 
-def prepare(db, thread, output, email_only=False):
+def prepare(db, thread, output, email_only=False, investigators_only=False):
     db = db.resolve()
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     paths = [str(Path(shutil.which(name) or name).parent) for name in ("codex", "node", "java")]
@@ -23,6 +23,10 @@ def prepare(db, thread, output, email_only=False):
              "reports": (["scripts.strategy_lab.schedule", "deliver", "--db", str(db), "--thread", thread], 300)}
     if email_only:
         tasks = {"email": (["scripts.strategy_lab.schedule", "deliver-email", "--db", str(db)], 300)}
+    elif investigators_only:
+        tasks = {"investigate-" + name: (["scripts.strategy_lab.schedule", "investigate", "--db",
+                                          str(db), "--strategy", name], 60) for name in investigators.STRATEGIES}
+        tasks["prescreen"] = (["scripts.strategy_lab.schedule", "prescreen", "--db", str(db)], 30)
     for name, (args, interval) in tasks.items():
         label = "dev.aragos.aor.agent-strategy-" + name
         for suffix in (".log", ".err.log"):
@@ -31,7 +35,8 @@ def prepare(db, thread, output, email_only=False):
             log.chmod(0o600)
         job = {"Label": label, "ProgramArguments": [sys.executable, "-m", *args],
                "WorkingDirectory": str(ROOT), "EnvironmentVariables": env,
-               "RunAtLoad": True, "StartInterval": interval, "ProcessType": "Background",
+               "RunAtLoad": True, "StartInterval": interval,
+               "ProcessType": "Standard" if investigators_only else "Background",
                "StandardOutPath": str(db.parent / (name + ".log")),
                "StandardErrorPath": str(db.parent / (name + ".err.log")), "Umask": 0o077}
         if name in ("reports", "email"):
@@ -42,15 +47,17 @@ def prepare(db, thread, output, email_only=False):
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("operation", choices=("prepare","deliver","configure-email","deliver-email","email-status"))
+    p.add_argument("operation", choices=("prepare","deliver","configure-email","deliver-email","email-status",
+                                         "prepare-investigators","investigate","prescreen"))
     p.add_argument("--db", required=True, type=Path)
     p.add_argument("--thread", type=UUID)
     p.add_argument("--to", dest="recipient")
     p.add_argument("--output", type=Path)
+    p.add_argument("--strategy", choices=investigators.STRATEGIES)
     args = p.parse_args()
     if args.operation in ("prepare", "deliver") and args.thread is None:
         p.error("Choose the original Codex reporting thread")
-    if args.operation in ("prepare", "configure-email"):
+    if args.operation in ("prepare", "configure-email", "prepare-investigators"):
         if args.output is None:
             p.error("Choose an output directory for the LaunchAgent files")
         if args.operation == "configure-email":
@@ -58,7 +65,14 @@ def main():
                 p.error("Choose a recipient with --to")
             with closing(store.connect(args.db)) as db:
                 email_reports.configure(db, args.recipient, datetime.now(timezone.utc))
-        prepare(args.db, str(args.thread), args.output, email_only=args.operation == "configure-email")
+        prepare(args.db, str(args.thread), args.output, email_only=args.operation == "configure-email",
+                investigators_only=args.operation == "prepare-investigators")
+    elif args.operation == "investigate":
+        if not args.strategy:
+            p.error("Choose the assigned strategy")
+        investigators.investigate(args.db, args.strategy)
+    elif args.operation == "prescreen":
+        investigators.prescreen(args.db)
     elif args.operation == "deliver-email":
         try:
             email_reports.check(args.db)

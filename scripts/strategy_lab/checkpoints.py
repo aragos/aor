@@ -40,7 +40,8 @@ def follow_up(db, path, thread, now):
         return
     home = Path(marker["home"])
     config = home / "schedule.json"
-    if not config.is_file() or not json.loads(config.read_text()).get("automaticFollowUp"):
+    schedule = json.loads(config.read_text()) if config.is_file() else {}
+    if not schedule.get("automaticFollowUp"):
         return
     with closing(sqlite3.connect((home / "research.sqlite3").as_uri() + "?mode=ro", uri=True)) as study:
         lead = study.execute("""
@@ -62,6 +63,8 @@ def follow_up(db, path, thread, now):
         if private_checkpoint(db, path, thread, "campaign-" + hour, body):
             return
 
+    if schedule.get("parallelDiscovery"):
+        return
     if not worker or worker[0] not in {"running", "screened-no-change", "awaiting-new-hypothesis"}:
         return
     queue = paired_bridge.prepare_queue(marker)
@@ -85,17 +88,17 @@ def follow_up(db, path, thread, now):
         paired_bridge.prepare_queue(marker)
 
 
-def private_checkpoint(db, path, thread, slot, body):
+def private_checkpoint(db, path, thread, slot, body, *, guidance=None):
     db.execute("""INSERT OR IGNORE INTO deliveries(thread,slot,body,client_id) VALUES(?,?,?,?)""",
                (thread, slot, body, slot))
     row = db.execute("SELECT * FROM deliveries WHERE thread=? AND slot=?", (thread, slot)).fetchone()
     if row["state"] == "completed":
         return False
-    run(db, path, row)
+    run(db, path, row, guidance=guidance)
     return True
 
 
-def run(db, path, row):
+def run(db, path, row, *, guidance=None):
     directory = path.parent / "checkpoints"
     directory.mkdir(exist_ok=True, mode=0o700)
     name = row["slot"] if row["slot"].startswith("campaign-") else row["slot"][:13] + "Z"
@@ -106,7 +109,7 @@ def run(db, path, row):
         project_git = subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                               cwd=ROOT, text=True).strip()
         prompt = ("Run the scheduled AoR strategy investigation checkpoint for " + row["slot"] + ". "
-                  + delivery.research_instructions(path) + " Read the local HANDOFF.md beside the database "
+                  + (guidance or delivery.research_instructions(path)) + " Read the local HANDOFF.md beside the database "
                   "if present. Check the notebook for work already completed for this window. Record new "
                   "evidence and follow-up instructions in the shared study. Give a concise private work "
                   "record as your last message. The email service handles all user notifications.\n\n"
