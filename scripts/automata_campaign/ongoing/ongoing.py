@@ -215,7 +215,7 @@ def eligible_proposals(db, release, fingerprint, policies, stage, pilot=None, *,
 
 
 def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_cards=False, priorities=(),
-                 initiative=False, screen=None):
+                 initiative=False, screen=None, prefer_screened=False):
     rows = db.execute(
         """SELECT t.*,p.rule,p.setup FROM trials t JOIN proposals p ON p.id=t.proposal
         WHERE release=? AND closed IS NULL ORDER BY t.stage='replication' DESC, t.id""",
@@ -243,7 +243,8 @@ def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_ca
         eligible = eligible_proposals(db, release, fingerprint, policies, stage, pilot,
                                       expansion_cards=expansion_cards, initiative=initiative)
         if stage == "discovery":
-            eligible.sort(key=lambda proposal: rank(proposal, proposal["id"]))
+            eligible.sort(key=lambda proposal: (rank(proposal, proposal["id"]),
+                                                prefer_screened and proposal["screen_changes"] is None))
             if existing is not None and (
                 not eligible or rank(existing, existing["proposal"]) <= rank(eligible[0], eligible[0]["id"])
             ):
@@ -703,7 +704,7 @@ def work(args):
                 trial = choose_trial(
                     db, release, active_pack.name, policies, model_review.active_pilot(args.home),
                     priorities=schedule.get("priorityProposals", ()),
-                    screen=screen, **capabilities,
+                    screen=screen, prefer_screened=schedule.get("parallelDiscovery", False), **capabilities,
                 )
                 if screened_out:
                     record_event(db, "screened-no-change", release)

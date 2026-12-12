@@ -440,6 +440,15 @@ class ResearchLedgerTest(unittest.TestCase):
         selected = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies)
         self.assertEqual(json.loads(selected["rule"])["threshold"], 40)
 
+    def test_parallel_worker_uses_a_screened_bank_while_the_investigators_screen_newer_work(self):
+        self.propose(threshold=30)
+        self.propose(threshold=40, priority=-1)
+        ready = self.db.execute("SELECT id FROM proposals WHERE priority=-1").fetchone()[0]
+        with self.db:
+            self.db.execute("INSERT INTO proposal_screens VALUES(?, 'release-one','runtime-one',1,2,'[]')", (ready,))
+        trial = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies, prefer_screened=True)
+        self.assertEqual(trial["proposal"], ready)
+
     def test_prepare_queue_during_replication_keeps_only_verified_unstarted_candidates(self):
         (self.home / "schedule.json").write_text('{"parallelDiscovery":true}')
         active = self.discovery()

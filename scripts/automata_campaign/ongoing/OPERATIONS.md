@@ -80,6 +80,7 @@ each investigates its own share of the deficit. Turn order, peaceful markets, ex
 treasury, commodities and agreements have separate work records and locks. Each assignment gets
 replay fixtures from closed games on setups with an untried rule family. Researchers submit
 as they find playable alternatives. The prescreen job imports and tests them every 30 seconds.
+Within the same scheduling priority, the worker claims a ready candidate while the next one is being screened.
 Inspect `prepare-queue` for current supply and the paired
 ledger's `awaiting-new-hypothesis` intervals to measure time the simulation spent waiting.
 The prose report summarizes those waits over the preceding three hours.
