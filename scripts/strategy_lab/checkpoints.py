@@ -50,30 +50,49 @@ def follow_up(db, path, thread, now):
                 ('awaiting-qualification','qualifying','qualified')
             ORDER BY current='qualified' DESC,t.closed LIMIT 1""").fetchone()
         worker = study.execute("SELECT state FROM events ORDER BY rowid DESC LIMIT 1").fetchone()
-    needs_ideas = worker and worker[0] == "awaiting-new-hypothesis" and not any((home / "inbox").glob("*.json"))
-    if not lead and not needs_ideas:
-        return
-    # One investigative follow-up per UTC hour, serialized with regular research under the same lock.
     thread = "private-campaign-followup:" + thread
-    slot = now.strftime("campaign-%Y-%m-%dT%HZ")
-    body = []
+    hour = now.strftime("%Y-%m-%dT%HZ")
     if lead:
-        body.append(f"Resume trial {lead[0]} ({lead[1]}) from its latest evidence. Check existing "
-                    "qualification receipts, branch, PR, CI and deployed revision before acting. "
-                    "The owner authorized publishing qualified candidates to github.com/aragos/aor via "
-                    "a focused feature branch, PR, verified main and fast-forward release. Complete the "
-                    "independent qualification, browser parity, save continuity, exact-commit CI and live "
-                    "checks before recording released. Resolve recoverable failures and resume existing work.")
-    if needs_ideas:
-        body.append("Refill the idle discovery queue from the shared notebook. Play matched seat-level "
-                    "continuations of a real decision without Hard choosing the exploratory moves. Record "
-                    "the outcome and counterplay, then submit distinct executable proposals for prescreening. "
-                    "Prioritize bid-dependent market access and retention feedback from notebook 66.")
+        body = (f"Resume trial {lead[0]} ({lead[1]}) from its latest evidence. Check existing "
+                "qualification receipts, branch, PR, CI and deployed revision before acting. "
+                "The owner authorized publishing qualified candidates to github.com/aragos/aor via "
+                "a focused feature branch, PR, verified main and fast-forward release. Complete the "
+                "independent qualification, browser parity, save continuity, exact-commit CI and live "
+                "checks before recording released. Resolve recoverable failures and resume existing work.")
+        if private_checkpoint(db, path, thread, "campaign-" + hour, body):
+            return
+
+    if not worker or worker[0] not in {"running", "screened-no-change", "awaiting-new-hypothesis"}:
+        return
+    queue = paired_bridge.prepare_queue(marker)
+    if not queue["runtime"]:
+        return
+    ready = len(queue["ready"])
+    target = queue["target"]
+    if ready > queue["refillAt"] or ready + len(queue["pending"]) >= target:
+        return
+    # A consumed discovery can trigger another refill this hour. With no progress, retry hourly.
+    slot = f"campaign-refill-{hour}-{queue['runtime']}-{queue['lastDiscovery']}"
+    body = (f"There are {ready} prescreened discoveries waiting. Prepare a batch of "
+            f"{target - ready} additional distinct candidates for the active release during simulation. "
+            "Play matched seat-level continuations of a real decision using the seat's own information. "
+            "Record the outcome and counterplay in the notebook. Choose hypotheses with distinct reasons "
+            "to expect a different result, including bid-dependent access or retention when the play supports it. "
+            "Submit each as soon as it is ready and use prepare-queue to check it. Replace failed screens "
+            "where the evidence supports an alternative. Report the IDs that passed or started, and any "
+            "remaining shortfall. Keep open trials on their frozen seeds.")
+    if private_checkpoint(db, path, thread, slot, body):
+        paired_bridge.prepare_queue(marker)
+
+
+def private_checkpoint(db, path, thread, slot, body):
     db.execute("""INSERT OR IGNORE INTO deliveries(thread,slot,body,client_id) VALUES(?,?,?,?)""",
-               (thread, slot, " ".join(body), slot))
+               (thread, slot, body, slot))
     row = db.execute("SELECT * FROM deliveries WHERE thread=? AND slot=?", (thread, slot)).fetchone()
-    if row["state"] != "completed":
-        run(db, path, row)
+    if row["state"] == "completed":
+        return False
+    run(db, path, row)
+    return True
 
 
 def run(db, path, row):

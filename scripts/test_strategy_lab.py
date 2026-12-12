@@ -388,20 +388,46 @@ class StudyLedgerTest(unittest.TestCase):
         study.close()
         return path, paired / "research.sqlite3"
 
-    def test_idle_research_uses_a_private_hourly_receipt(self):
+    def prepared_queue(self, ready=(), last=22):
+        return dict(runtime="pack", ready=list(ready), pending=[], target=6, refillAt=3, lastDiscovery=last)
+
+    def finish_checkpoint(self, db, path, row):
+        db.execute("UPDATE deliveries SET state='completed' WHERE thread=? AND slot=?",
+                   (row["thread"], row["slot"]))
+
+    def test_idle_refill_without_progress_deduplicates_while_the_queue_remains_low(self):
         path, _ = self.prepare_follow_up("awaiting-new-hypothesis")
         at = datetime.fromisoformat(self.when)
-
-        def completed(db, path, row):
-            self.assertIn("Refill the idle discovery queue", row["body"])
-            self.assertNotEqual(row["thread"], "original")
-            db.execute("UPDATE deliveries SET state='completed' WHERE thread=? AND slot=?",
-                       (row["thread"], row["slot"]))
-
-        with patch.object(checkpoints, "run", side_effect=completed) as run:
+        with patch.object(checkpoints.paired_bridge, "prepare_queue", return_value=self.prepared_queue()), \
+                patch.object(checkpoints, "run", side_effect=self.finish_checkpoint) as run:
             for _ in range(2):
                 checkpoints.follow_up(self.db, path, "original", at)
             run.assert_called_once()
+
+    def test_running_comparison_triggers_a_batch_before_discovery_goes_idle(self):
+        path, _ = self.prepare_follow_up("running")
+        with patch.object(checkpoints.paired_bridge, "prepare_queue", return_value=self.prepared_queue([1, 2])), \
+                patch.object(checkpoints, "run") as run:
+            checkpoints.follow_up(self.db, path, "original", datetime.fromisoformat(self.when))
+        row = run.call_args.args[2]
+        self.assertIn("4 additional distinct candidates", row["body"])
+        self.assertNotEqual(row["thread"], "original")
+
+    def test_consumed_discoveries_allow_another_refill_in_the_same_hour(self):
+        path, _ = self.prepare_follow_up("running")
+        snapshots = [self.prepared_queue(last=i) for i in (22, 22, 25, 25)]
+        with patch.object(checkpoints.paired_bridge, "prepare_queue", side_effect=snapshots), \
+                patch.object(checkpoints, "run", side_effect=self.finish_checkpoint) as run:
+            for _ in range(2):
+                checkpoints.follow_up(self.db, path, "original", datetime.fromisoformat(self.when))
+        self.assertEqual(run.call_count, 2)
+
+    def test_well_stocked_queue_runs_without_an_investigator(self):
+        path, _ = self.prepare_follow_up("running")
+        with patch.object(checkpoints.paired_bridge, "prepare_queue", return_value=self.prepared_queue(range(4))), \
+                patch.object(checkpoints, "run") as run:
+            checkpoints.follow_up(self.db, path, "original", datetime.fromisoformat(self.when))
+        run.assert_not_called()
 
     def test_qualification_follow_up_selects_the_outstanding_release(self):
         path, ledger = self.prepare_follow_up("running")
