@@ -385,6 +385,67 @@ class ResearchLedgerTest(unittest.TestCase):
         trial = ongoing.choose_trial(self.db, "release-one", "new", self.policies, initiative=True)
         self.assertEqual(trial["runtime"], "new")
 
+    def test_prepare_queue_during_replication_keeps_only_verified_unstarted_candidates(self):
+        active = self.discovery()
+        with self.db:
+            self.db.execute("UPDATE trials SET stage='replication' WHERE id=?", (active["id"],))
+        for threshold in (41, 42):
+            self.propose(threshold)
+        pack = self.home / "runtimes/release-one/runtime-one"
+        pack.mkdir(parents=True)
+        (pack.parent / "active").write_text(pack.name)
+        (self.home / "repository").write_text(str(self.home))
+        site = dict(version="released-for-this-setting", market=False, asset="abc")
+        (pack / "setups.json").write_text(json.dumps({ongoing.wire(self.setup): site}))
+        manifest = dict(release="release-one", java="java", files={})
+
+        def play(command, *, input, **kwargs):
+            requests = [json.loads(line) for line in input.splitlines()]
+            receipts = []
+            for req in requests:
+                changed = req["rule"]["threshold"] == 41
+                first = {"ordinary": "buy-card", "candidate": "pass"} if changed else None
+                receipts.append(dict(req, asset="abc", first=first, control=0, candidate=0,
+                                     controlDigest="original", candidateDigest="changed" if changed else "original"))
+            return ongoing.subprocess.CompletedProcess(command, 0, "\n".join(map(json.dumps, receipts)))
+
+        with patch.object(ongoing.runtime, "current_release", return_value="release-one"), \
+                patch.object(ongoing.runtime, "manifest", return_value=(pack, manifest)), \
+                patch.object(ongoing.subprocess, "run", side_effect=play) as arena:
+            first = ongoing.prepare_queue(self.home)
+            second = ongoing.prepare_queue(self.home)
+        expected = self.db.execute("SELECT id FROM proposals WHERE json_extract(rule,'$.threshold')=41").fetchone()[0]
+        self.assertEqual(first["ready"], [expected])
+        self.assertEqual(second, first)
+        self.assertEqual(first["pending"], [])
+        self.assertEqual(arena.call_count, 2)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM trials").fetchone()[0], 1)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM intentions").fetchone()[0], 0)
+
+    def test_concurrent_prescreens_publish_one_result_for_worker_and_investigator(self):
+        self.propose()
+        pack = self.home / "pack"
+        manifest = dict(release="release-one", java="java")
+        site = dict(version="hard", market=False, asset="abc")
+        overlap = Barrier(2)
+
+        def play(command, *, input, **kwargs):
+            overlap.wait(timeout=10)
+            receipts = [dict(json.loads(line), asset="abc", first={"ordinary": "buy-card", "candidate": "pass"},
+                             control=0, candidate=0, controlDigest="a", candidateDigest="b")
+                        for line in input.splitlines()]
+            return ongoing.subprocess.CompletedProcess(command, 0, "\n".join(map(json.dumps, receipts)))
+
+        def screen():
+            with closing(ongoing.connect(self.home)) as db:
+                proposal = db.execute("SELECT * FROM proposals").fetchone()
+                return ongoing.screen_proposal(db, proposal, pack, manifest, site)
+
+        with patch.object(ongoing.subprocess, "run", side_effect=play), ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(screen) for _ in range(2)]
+            self.assertEqual([result.result() for result in futures], [True, True])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM proposal_screens").fetchone()[0], 1)
+
     def test_partial_bank_cannot_publish_outcomes(self):
         bank = self.discovery()
         with self.assertRaisesRegex(ValueError, "Full fixed paired bank"):

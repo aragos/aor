@@ -28,6 +28,7 @@ PROTOCOL = {
     "replication_changes": 40,
     "replication_confidence": 0.99,
 }
+DISCOVERY_QUEUE_TARGET = 6
 DEFAULT_RULES = {
     "card-cash-reserve": (25, 45),
     "cash-card-surplus": (30, 55),
@@ -165,6 +166,47 @@ def initial(db, supported, *, agreements=False):
                         )
 
 
+def eligible_proposals(db, release, fingerprint, policies, stage, pilot=None, *, expansion_cards=False,
+                       initiative=False):
+    """Return unstarted proposals admitted for this release and stage."""
+    query = """SELECT p.*,s.changed AS screen_changes FROM proposals p
+        LEFT JOIN proposal_screens s ON s.proposal=p.id AND s.release=? AND s.runtime=?
+        WHERE NOT EXISTS(SELECT 1 FROM trials t WHERE t.proposal=p.id AND t.release=? AND t.stage=?)"""
+    params = [release, fingerprint, release, stage]
+    if stage == "replication":
+        query += """ AND EXISTS(SELECT 1 FROM trials t WHERE t.proposal=p.id AND t.release=?
+            AND t.stage='discovery' AND t.verdict='advance')"""
+        params.append(release)
+    if stage == "discovery":
+        query += " AND (s.changed IS NULL OR s.changed>0)"
+        # 1. Untested mechanism and exact setup, 2. untouched strength, 3. documented retest.
+        # Trials on previous releases count toward novelty. Replications and open banks stay pinned.
+        query += " AND (? OR json_extract(p.rule, '$.family') != ?)"
+        params.extend((expansion_cards, EXPANSION_CARD_RULE))
+        query += """ AND (
+             NOT EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id)
+             OR EXISTS(SELECT 1 FROM retests r WHERE r.proposal=p.id AND r.release=? AND r.runtime=?))
+             ORDER BY
+               EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id),
+               EXISTS(SELECT 1 FROM trials past JOIN proposals old ON old.id=past.proposal
+                   WHERE old.setup=p.setup AND json_extract(old.rule,'$.family')=json_extract(p.rule,'$.family')),
+               p.priority DESC,p.id"""
+        params.extend((release, fingerprint))
+    else:
+        query += " ORDER BY p.priority DESC,p.id"
+    eligible = [p for p in db.execute(query, params) if p["setup"] in policies and (
+        stage == "replication" or initiative or json.loads(p["rule"])["family"] not in INITIATIVE_RULES
+    ) and (
+        json.loads(p["rule"])["family"] != AGREEMENT_RULE or policies[p["setup"]].get("agreements")
+    ) and (
+        bool(policies[p["setup"]].get("contextualReview", False))
+        or set(json.loads(p["rule"])) == {"family", "threshold"}
+    )]
+    if stage == "discovery" and pilot:
+        eligible = model_review.order_pilot(db, eligible, pilot)
+    return eligible
+
+
 def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_cards=False, priorities=(),
                  initiative=False, screen=None):
     rows = db.execute(
@@ -191,42 +233,8 @@ def choose_trial(db, release, fingerprint, policies, pilot=None, *, expansion_ca
         return opened[0]
     existing = min(opened, key=lambda row: rank(row, row["proposal"]), default=None)
     for stage in ("replication", "discovery"):
-        query = """SELECT p.* FROM proposals p WHERE NOT EXISTS(SELECT 1 FROM trials t WHERE
-            t.proposal=p.id AND t.release=? AND t.stage=?)"""
-        params = [release, stage]
-        if stage == "replication":
-            query += """ AND EXISTS(SELECT 1 FROM trials t WHERE t.proposal=p.id AND t.release=?
-                AND t.stage='discovery' AND t.verdict='advance')"""
-            params.append(release)
-        if stage == "discovery":
-            query += """ AND NOT EXISTS(SELECT 1 FROM proposal_screens s
-                WHERE s.proposal=p.id AND s.release=? AND s.runtime=? AND s.changed=0)"""
-            params.extend((release, fingerprint))
-            # 1. Untested mechanism and exact setup, 2. untouched strength, 3. documented retest.
-            # Trials on previous releases count toward novelty. Replications and open banks stay pinned.
-            query += " AND (? OR json_extract(p.rule, '$.family') != ?)"
-            params.extend((expansion_cards, EXPANSION_CARD_RULE))
-            query += """ AND (
-                 NOT EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id)
-                 OR EXISTS(SELECT 1 FROM retests r WHERE r.proposal=p.id AND r.release=? AND r.runtime=?))
-                 ORDER BY
-                   EXISTS(SELECT 1 FROM trials past WHERE past.proposal=p.id),
-                   EXISTS(SELECT 1 FROM trials past JOIN proposals old ON old.id=past.proposal
-                       WHERE old.setup=p.setup AND json_extract(old.rule,'$.family')=json_extract(p.rule,'$.family')),
-                   p.priority DESC,p.id"""
-            params.extend((release, fingerprint))
-        else:
-            query += " ORDER BY p.priority DESC,p.id"
-        eligible = [p for p in db.execute(query, params) if p["setup"] in policies and (
-            stage == "replication" or initiative or json.loads(p["rule"])["family"] not in INITIATIVE_RULES
-        ) and (
-            json.loads(p["rule"])["family"] != AGREEMENT_RULE or policies[p["setup"]].get("agreements")
-        ) and (
-            bool(policies[p["setup"]].get("contextualReview", False))
-            or set(json.loads(p["rule"])) == {"family", "threshold"}
-        )]
-        if stage == "discovery" and pilot:
-            eligible = model_review.order_pilot(db, eligible, pilot)
+        eligible = eligible_proposals(db, release, fingerprint, policies, stage, pilot,
+                                      expansion_cards=expansion_cards, initiative=initiative)
         if stage == "discovery":
             eligible.sort(key=lambda proposal: rank(proposal, proposal["id"]))
             if existing is not None and (
@@ -322,16 +330,19 @@ def record_event(db, state, detail):
 def import_queue(home, db, supported):
     inbox = home / "inbox"
     inbox.mkdir(exist_ok=True)
-    for path in sorted(inbox.glob("*.json"))[:50]:
-        try:
-            data = json.loads(path.read_text())
-            priority = model_review.inbox_priority(home, path, data)
-            submit(db, data["rule"], data["setup"], data["rationale"], supported, priority)
-        except (KeyError, TypeError, ValueError) as exc:
-            path.with_suffix(".error").write_text(str(exc) + "\n")
-            path.replace(path.with_suffix(".rejected"))
-        else:
-            path.replace(path.with_suffix(".accepted"))
+    # The investigator and simulation worker can both receive proposals between batches.
+    with (inbox / ".import.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for path in sorted(inbox.glob("*.json"))[:50]:
+            try:
+                data = json.loads(path.read_text())
+                priority = model_review.inbox_priority(home, path, data)
+                submit(db, data["rule"], data["setup"], data["rationale"], supported, priority)
+            except (KeyError, TypeError, ValueError) as exc:
+                path.with_suffix(".error").write_text(str(exc) + "\n")
+                path.replace(path.with_suffix(".rejected"))
+            else:
+                path.replace(path.with_suffix(".accepted"))
 
 
 def request_retest(db, home, release, fingerprint, policies, trial_id, reason, evidence):
@@ -473,8 +484,12 @@ def screen_proposal(db, proposal, pack, manifest, bound):
         replays.append(replay)
     changed = sum(r["first"] is not None for r in replays)
     with db:
-        db.execute("INSERT INTO proposal_screens VALUES(?,?,?,?,?,?)", (*key, time.time(), changed, wire(replays)))
-    return bool(changed)
+        db.execute("INSERT INTO proposal_screens VALUES(?,?,?,?,?,?) "
+                   "ON CONFLICT(proposal,release,runtime) DO NOTHING",
+                   (*key, time.time(), changed, wire(replays)))
+        recorded = db.execute("SELECT changed FROM proposal_screens WHERE proposal=? AND release=? AND runtime=?",
+                              key).fetchone()
+    return bool(recorded[0])
 
 
 def run_trial(db, trial, pack, manifest, budget, lanes, home, remote_lanes):
@@ -517,6 +532,49 @@ def run_trial(db, trial, pack, manifest, budget, lanes, home, remote_lanes):
         close_trial(db, trial)
 
 
+def registered_policies(pack, manifest):
+    policies = json.loads((pack / "setups.json").read_text())
+    files = manifest["files"]
+    if "classes/ReviewReplay.class" in files:
+        for site in policies.values():
+            site["contextualReview"] = True
+    return policies, dict(expansion_cards="classes/ResearchPair$ExpansionCardBeforeAttack.class" in files,
+                          initiative="classes/ResearchPair$MarketInitiative.class" in files)
+
+
+def prepare_queue(home):
+    """Prescreen waiting discoveries on the live runtime without opening or advancing a trial."""
+    repo = Path((home / "repository").read_text().strip())
+    release = runtime.current_release(repo)
+    if not (home / "runtimes" / release / "active").is_file():
+        return dict(release=release, runtime=None, ready=[], pending=[])
+    pack, manifest = runtime.manifest(home, release)
+    policies, capabilities = registered_policies(pack, manifest)
+    pilot = model_review.active_pilot(home)
+    with closing(connect(home)) as db:
+        import_queue(home, db, set(policies))
+
+        def inventory():
+            eligible = eligible_proposals(db, release, pack.name, policies, "discovery", pilot, **capabilities)
+            return ([p["id"] for p in eligible if p["screen_changes"]],
+                    [p for p in eligible if p["screen_changes"] is None])
+
+        ready, pending = inventory()
+        needed = DISCOVERY_QUEUE_TARGET - len(ready)
+        for proposal in pending[:2 * DISCOVERY_QUEUE_TARGET]:
+            if needed <= 0:
+                break
+            if screen_proposal(db, proposal, pack, manifest, policies[proposal["setup"]]):
+                needed -= 1
+        # The simulation worker may have claimed a prepared discovery while the replays ran.
+        ready, pending = inventory()
+        last_discovery = db.execute("SELECT COALESCE(MAX(id),0) FROM trials WHERE release=? AND stage='discovery'",
+                                    (release,)).fetchone()[0]
+        return dict(release=release, runtime=pack.name, ready=ready, pending=[p["id"] for p in pending],
+                    target=DISCOVERY_QUEUE_TARGET, refillAt=DISCOVERY_QUEUE_TARGET // 2,
+                    lastDiscovery=last_discovery)
+
+
 def worker_schedule(home):
     path = home / "schedule.json"
     return json.loads(path.read_text()) if path.is_file() else {}
@@ -556,12 +614,9 @@ def work(args):
                     record_event(db, "awaiting-current-runtime", release)
                     return
                 active_pack, active_manifest = runtime.manifest(args.home, release)
-                policies = json.loads((active_pack / "setups.json").read_text())
+                policies, capabilities = registered_policies(active_pack, active_manifest)
                 initial(db, set(policies), agreements=any(site.get("agreements") for site in policies.values()))
                 import_queue(args.home, db, set(policies))
-                if "classes/ReviewReplay.class" in active_manifest["files"]:
-                    for site in policies.values():
-                        site["contextualReview"] = True
                 screened_out = False
 
                 def screen(proposal):
@@ -573,10 +628,8 @@ def work(args):
 
                 trial = choose_trial(
                     db, release, active_pack.name, policies, model_review.active_pilot(args.home),
-                    expansion_cards="classes/ResearchPair$ExpansionCardBeforeAttack.class" in active_manifest["files"],
                     priorities=schedule.get("priorityProposals", ()),
-                    initiative="classes/ResearchPair$MarketInitiative.class" in active_manifest["files"],
-                    screen=screen,
+                    screen=screen, **capabilities,
                 )
                 if screened_out:
                     record_event(db, "screened-no-change", release)
@@ -863,6 +916,7 @@ def main():
     query.add_argument("--before", type=float)
     query.add_argument("--prose", action="store_true")
     sub.add_parser("leads")
+    sub.add_parser("prepare-queue", help="Import waiting proposals and prescreen the next discoveries")
     note = sub.add_parser("record-qualification")
     note.add_argument("--trial", required=True, type=int)
     note.add_argument(
@@ -895,6 +949,8 @@ def main():
         )
         (args.home / "repository").write_text(str(args.repo.resolve()) + "\n")
         print(f"Registered immutable {release} offline runtime at {args.home}")
+    elif args.action == "prepare-queue":
+        print(wire(prepare_queue(args.home)))
     elif args.action == "report":
         print(report(args.home, args.before, prose=args.prose))
     elif args.action == "record-qualification":

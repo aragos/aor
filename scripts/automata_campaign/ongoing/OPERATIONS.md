@@ -65,11 +65,16 @@ release and immutable runtime. A screen with no changes defers the proposal on t
 A successful screen earns the ordinary 240 fresh deals. Screening data never count toward a win
 estimate, replication or qualification. Existing open banks resume at their saved seeds.
 
-Set `automaticFollowUp` in the paired home's schedule to enable private, readiness-driven
-investigations using the existing checkpoint job. When the queue empties, the investigator
-uses the notebook to play counterfactuals and submit new executable proposals. Outstanding
-qualification or release work also triggers investigation. Follow-ups use the checkpoint lock
-and record an hourly receipt. The regular email schedule continues independently.
+With `automaticFollowUp` enabled, the five-minute checkpoint runs `prepare-queue` during
+discovery and replication. This imports proposals and screens them on the current release.
+The target is six eligible, unstarted discoveries with a witnessed change. At three or fewer,
+the private investigator plays matched continuations and submits candidates to refill the queue.
+The worker can claim a passing candidate as soon as its next discovery opens. To prepare the batch
+manually, run `python3 -B ongoing.py --home "$study_dir" prepare-queue` and read the ready IDs.
+
+The checkpoint lock serializes investigators. A newly started discovery permits another refill
+in the same hour. If no discovery starts, the same refill can run again in the next UTC hour.
+Outstanding qualification and release work has priority. The regular email schedule runs separately.
 
 ### Callisto for formal qualification
 
