@@ -58,13 +58,13 @@ def replay_examples(home, assignment, queue, strategy):
 
 
 def queue_snapshot(marker, directory):
-    # Simultaneous timer ticks share a single verified release lookup and replay pass.
-    cache = directory / "queue.json"
-    with (directory / "queue.lock").open("a") as lock:
+    # Dispatchers share a short lookup. The prescreen job may be replaying a long game.
+    cache = directory / "inventory.json"
+    with (directory / "inventory.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if cache.exists() and 0 <= time.time() - cache.stat().st_mtime < 20:
             return json.loads(cache.read_text())
-        queue = paired_bridge.prepare_queue(marker)
+        queue = paired_bridge.prepare_queue(marker, inventory_only=True)
         pending = cache.with_suffix(".tmp")
         pending.write_text(json.dumps(queue))
         pending.replace(cache)
@@ -88,8 +88,8 @@ def parallel_home(path):
 def prescreen(path):
     state = parallel_home(path)
     if state:
-        marker, _, directory = state
-        queue_snapshot(marker, directory)
+        marker, _, _ = state
+        paired_bridge.prepare_queue(marker)
 
 
 def investigate(path, strategy):

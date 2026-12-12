@@ -14,9 +14,9 @@ def marker(database):
     return json.loads(path.read_text()) if path.exists() else None
 
 
-def prepare_queue(state):
+def prepare_queue(state, *, inventory_only=False):
     result = subprocess.check_output([sys.executable, "-B", state["script"], "--home", state["home"],
-                                      "prepare-queue"], text=True)
+                                      "prepare-queue", *(["--inventory-only"] if inventory_only else [])], text=True)
     return json.loads(result)
 
 

@@ -469,6 +469,7 @@ class StudyLedgerTest(unittest.TestCase):
             list(pool.map(lambda name: investigators.investigate(path, name), ("treasury", "markets")))
             investigators.investigate(path, "treasury")
         prepare.assert_called_once()
+        self.assertEqual(prepare.call_args.kwargs, {"inventory_only": True})
         self.assertEqual(work.call_count, 2)
         self.assertEqual(self.db.execute("SELECT COUNT(DISTINCT slot) FROM deliveries WHERE state='completed'")
                          .fetchone()[0], 2)
