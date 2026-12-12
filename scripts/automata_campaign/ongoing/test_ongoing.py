@@ -449,6 +449,22 @@ class ResearchLedgerTest(unittest.TestCase):
         trial = ongoing.choose_trial(self.db, "release-one", "runtime-one", self.policies, prefer_screened=True)
         self.assertEqual(trial["proposal"], ready)
 
+    def test_reading_inventory_returns_unverified_ids_without_importing_or_running_replays(self):
+        self.propose()
+        pack = self.home / "runtimes/release-one/runtime-one"
+        pack.mkdir(parents=True)
+        (pack.parent / "active").write_text(pack.name)
+        (self.home / "repository").write_text(str(self.home))
+        (pack / "setups.json").write_text(json.dumps(self.policies))
+        with patch.object(ongoing.runtime, "current_release", return_value="release-one"), \
+                patch.object(ongoing.runtime, "manifest", return_value=(pack, {"files": {}})), \
+                patch.object(ongoing, "screen_proposal") as screen, patch.object(ongoing, "import_queue") as receive:
+            snapshot = ongoing.prepare_queue(self.home, inventory_only=True)
+        self.assertEqual(snapshot["pending"], [1])
+        self.assertEqual(snapshot["ready"], [])
+        receive.assert_not_called()
+        screen.assert_not_called()
+
     def test_prepare_queue_during_replication_keeps_only_verified_unstarted_candidates(self):
         (self.home / "schedule.json").write_text('{"parallelDiscovery":true}')
         active = self.discovery()

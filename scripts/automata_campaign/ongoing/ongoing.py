@@ -613,34 +613,38 @@ def refill_reserve(db, home, release, fingerprint, policies, pilot=None, **capab
         return added
 
 
-def prepare_queue(home):
+def prepare_queue(home, *, inventory_only=False):
     """Prescreen waiting discoveries on the live runtime without opening or advancing a trial."""
     repo = Path((home / "repository").read_text().strip())
     release = runtime.current_release(repo)
-    if not (home / "runtimes" / release / "active").is_file():
+    if not (home / "runtimes" / release / "active").is_file() or (inventory_only and not db_path(home).is_file()):
         return dict(release=release, runtime=None, ready=[], pending=[])
     pack, manifest = runtime.manifest(home, release)
     policies, capabilities = registered_policies(pack, manifest)
     pilot = model_review.active_pilot(home)
     target = PARALLEL_QUEUE_TARGET if worker_schedule(home).get("parallelDiscovery") else DISCOVERY_QUEUE_TARGET
-    with closing(connect(home)) as db:
-        import_queue(home, db, set(policies))
+    connection = (sqlite3.connect(db_path(home).resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+                  if inventory_only else connect(home))
+    with closing(connection) as db:
+        db.row_factory = sqlite3.Row
 
         def inventory():
             eligible = eligible_proposals(db, release, pack.name, policies, "discovery", pilot, **capabilities)
             return ([p["id"] for p in eligible if p["screen_changes"]],
                     [p for p in eligible if p["screen_changes"] is None])
 
-        ready, pending = inventory()
-        if (target == PARALLEL_QUEUE_TARGET and len(ready) + len(pending) <= RESERVE_SIZE // 2
-                and refill_reserve(db, home, release, pack.name, policies, pilot, **capabilities)):
+        if not inventory_only:
+            import_queue(home, db, set(policies))
             ready, pending = inventory()
-        needed = target - len(ready)
-        for proposal in pending[:2 * DISCOVERY_QUEUE_TARGET]:
-            if needed <= 0:
-                break
-            if screen_proposal(db, proposal, pack, manifest, policies[proposal["setup"]]):
-                needed -= 1
+            if (target == PARALLEL_QUEUE_TARGET and len(ready) + len(pending) <= RESERVE_SIZE // 2
+                    and refill_reserve(db, home, release, pack.name, policies, pilot, **capabilities)):
+                ready, pending = inventory()
+            needed = target - len(ready)
+            for proposal in pending[:2 * DISCOVERY_QUEUE_TARGET]:
+                if needed <= 0:
+                    break
+                if screen_proposal(db, proposal, pack, manifest, policies[proposal["setup"]]):
+                    needed -= 1
         # The simulation worker may have claimed a prepared discovery while the replays ran.
         ready, pending = inventory()
         last_discovery = db.execute("SELECT COALESCE(MAX(id),0) FROM trials WHERE release=? AND stage='discovery'",
@@ -1036,7 +1040,8 @@ def main():
     query.add_argument("--before", type=float)
     query.add_argument("--prose", action="store_true")
     sub.add_parser("leads")
-    sub.add_parser("prepare-queue", help="Import waiting proposals and prescreen the next discoveries")
+    queue = sub.add_parser("prepare-queue", help="Import waiting proposals and prescreen the next discoveries")
+    queue.add_argument("--inventory-only", action="store_true", help="Read eligibility without importing or running games")
     note = sub.add_parser("record-qualification")
     note.add_argument("--trial", required=True, type=int)
     note.add_argument(
@@ -1070,7 +1075,7 @@ def main():
         (args.home / "repository").write_text(str(args.repo.resolve()) + "\n")
         print(f"Registered immutable {release} offline runtime at {args.home}")
     elif args.action == "prepare-queue":
-        print(wire(prepare_queue(args.home)))
+        print(wire(prepare_queue(args.home, inventory_only=args.inventory_only)))
     elif args.action == "report":
         print(report(args.home, args.before, prose=args.prose))
     elif args.action == "record-qualification":
