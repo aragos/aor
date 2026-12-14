@@ -113,16 +113,21 @@ if (process.argv[1]?.endsWith('/mobileTable.browser.mjs')) {
         await page.send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
         await page.send('Page.navigate', {url: process.env.MAP_WEB_URL + game.links[0].path});
         await page.wait(`document.querySelector('.withdraw-bid') && document.querySelector('.sheet-toggle')?.checkVisibility()`,
-            'Live pending bid has Undo beside the action toggle');
+            'Live pending bid has Undo and the action toggle');
         for (const label of ['Hide actions', 'Show actions']) {
             const layout = await page.evaluate(`(() => {
                 const toggle = document.querySelector('.sheet-toggle');
                 const hit = toggle.getBoundingClientRect();
-                const undo = document.querySelector('.undo-action').getBoundingClientRect();
+                const undo = document.querySelector('.undo-controls').getBoundingClientRect();
+                const toolbar = document.querySelector('.decision-toolbar').getBoundingClientRect();
                 return {width: hit.width, height: hit.height, label: toggle.getAttribute('aria-label'),
-                    separate: hit.left >= undo.right || hit.bottom <= undo.top};
+                    separate: hit.bottom <= undo.top, rightGap: toolbar.right - undo.right};
             })()`);
-            assert.deepEqual(layout, {width: 44, height: 44, label, separate: true});
+            assert.deepEqual(layout, {width: 44, height: 44, label, separate: true, rightGap: 0});
+            if (process.env.AOR_BROWSER_ARTIFACTS) {
+                await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS,
+                    `aor-mobile-undo-${label === 'Hide actions' ? 'expanded' : 'collapsed'}.png`));
+            }
             await page.evaluate(`document.querySelector('.sheet-toggle').click()`);
         }
     }

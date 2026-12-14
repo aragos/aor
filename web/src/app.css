@@ -974,9 +974,10 @@ button.action-pane-toggle { position: relative; align-self: center; flex: 0 0 32
         border-block-start: 1px solid var(--panel-edge-line);
     }
     .workspace-side:has(.sheet-toggle:is(:hover, :focus-visible)) { border-block-start-color: var(--link); }
-    .workspace-side .decision-toolbar { padding-inline-end: 36px; }
     button.panel-edge-toggle { width: 44px; height: 44px; }
-    .sheet-toggle { inset-block-start: -19px; inset-inline-end: 0; }
+    /* Keep the face on the divider and the touch target above the toolbar. */
+    .sheet-toggle { inset-block-end: calc(100% - .5rem); inset-inline-end: 0; }
+    .sheet-toggle[data-edge="top"] .panel-edge-face { inset-block: auto .5rem; }
 
     .table-hand[data-empty="false"] { min-height: 45px; padding-inline-end: calc(.45rem + 44px); }
     .table-hand:not(.hand-expanded) .hand-card { min-height: 44px; }
