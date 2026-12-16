@@ -195,7 +195,11 @@ export interface GameStatisticsPoint {
 }
 export type PayoutSize = 'LOW' | 'MEDIUM' | 'HIGH';
 export type AgreementResponse = 'JOIN' | 'DECLINE' | 'WITHDRAW' | 'COUNTER' | 'ACCEPT';
-export interface PayoutScale {mediumFrom: number; highFrom: number}
+export interface PayoutScale {
+    mediumFrom: number; highFrom: number;
+    /** Older offers recorded only thresholds. An absent band in a ranges map had no payout. */
+    ranges?: Partial<Record<PayoutSize, {min: number; max: number}>> | null;
+}
 export interface AgreementOfferView {
     id: string; revision: number; turn: number; windowId: string; proposer: string; kind: 'PAYOUT' | 'ATTACK';
     target: string; size: PayoutSize | null; returnSize: PayoutSize | null; scale: PayoutScale | null; allies: number;

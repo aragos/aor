@@ -96,14 +96,7 @@ object AgreementPolicy {
         val order = work.table.remainingPlayers
         if (work.seat !in order || partner !in order) return null
         val card = bestMatch(work, offer) ?: return null
-        val minimum =
-            when (incoming) {
-                PayoutSize.LOW -> 1
-                PayoutSize.MEDIUM -> scale.mediumFrom
-                PayoutSize.HIGH -> scale.highFrom
-            }
-        // Equal thresholds can leave an advertised band empty for this offer.
-        if (scale.sizeOf(minimum) != incoming) return null
+        val minimum = scale.minimum(incoming) ?: return null
         val credit =
             if (order.indexOf(work.seat) < order.indexOf(partner)) minimum * 0.5
             else minimum.toDouble()
@@ -185,8 +178,10 @@ object AgreementPolicy {
         val proposing = seat == offer.proposer
         val amount = payouts[if (proposing) offer.target else offer.proposer] ?: 0
         val size = if (proposing) offer.size else offer.returnSize
-        // Before quoting a return, and for legacy signed favors, any positive payout qualifies.
-        return if (size == null) amount > 0 else offer.scale?.sizeOf(amount) == size
+        // Legacy signed favors promised any positive return. A new counter needs a quoted band.
+        if (size == null && offer.agreed) return amount > 0
+        val quoted = offer.scale?.sizeOf(amount) ?: return false
+        return size == null || quoted == size
     }
 
     private fun agreedFrom(offer: TableAgreementOffer<*>, seat: PlayerId): Int? {

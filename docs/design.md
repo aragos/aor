@@ -159,9 +159,11 @@ and reminders cease. Final Card Play has its own timing.
 
 The size of a payout is relative to the current table. Compare the positive payouts that each
 commodity would give each seat, with one observation per seat and commodity. Split the ranked
-amounts into thirds, assigning equal amounts together at their midpoint rank. Freeze the scale
-on the offer. The same dollar amount can be high early in a game and medium later. If the
-board offers no positive payout, use the printed base commodity values for the initial scale.
+amounts into thirds, assigning equal amounts together at their midpoint rank. Each band runs
+from its lowest to its highest observed payout, inclusive. A single amount stands alone and
+a band with no positive payouts shows no range. New proposals use the current public table.
+Both sides of an offer keep its original ranges even when payouts change. Older offers saved
+with thresholds alone retain their original dollar boundaries and open-ended high band.
 
 During each Play Cards window a player can offer one payout to **each** eligible opponent
 and separately propose one coordinated attack per distinct target. Replying to an offer uses

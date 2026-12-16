@@ -44,8 +44,9 @@ class AgreementStorageTest {
         source.create(countered)
         val old = json.readTree(source.document(offered.id))
         val oldAgreements = old.field("agreements")
-        val response =
-            oldAgreements.field("offers").single().field("responses").single() as ObjectNode
+        val oldOffer = oldAgreements.field("offers").single()
+        (oldOffer.field("scale") as ObjectNode).remove("ranges")
+        val response = oldOffer.field("responses").single() as ObjectNode
         response.put("operation", "JOIN")
         response.remove("size")
         val receipt = oldAgreements.field("receipts").field(partner.value).single() as ObjectNode
@@ -59,6 +60,8 @@ class AgreementStorageTest {
         assertThat(view.agreed).isTrue()
         assertThat(view.signatories).containsExactly(proposer, partner)
         assertThat(view.returnSize).isNull()
+        assertThat(view.scale?.ranges).isNull()
+        assertThat(view.scale?.sizeOf(1000)).isEqualTo(PayoutSize.HIGH)
         assertThat(view.responses.single().operation).isEqualTo(AgreementOperation.JOIN)
         assertThat(continued.revision).isGreaterThan(offered.revision)
     }

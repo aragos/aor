@@ -152,3 +152,15 @@ test('a bot declines a coalition that no longer has enough eligible volunteers',
     const impossible = {...coalition, allies: 2, pendingResponders: []};
     assert.deepEqual(negotiate(position([impossible])), {operation: 'DECLINE', offerId: '1'});
 });
+
+test('a bot declines an empty high band even when its legacy threshold is positive', () => {
+    const frozen = {mediumFrom: 5, highFrom: 6, ranges: {MEDIUM: {min: 5, max: 5}}};
+    assert.deepEqual(negotiate(position([{...payout, scale: frozen}])), {operation: 'DECLINE', offerId: '1'});
+});
+
+test('a bot skips a newly profitable card outside the frozen return range', () => {
+    const frozen = {...scale, ranges: {MEDIUM: {min: 5, max: 5}, HIGH: {min: 16, max: 20}}};
+    const outside = card('play hand-8 commodity wool', {p1: 8, p2: 18});
+    const work = position([{...accepted, scale: frozen}], {cards: [outside, reciprocal], playing: true});
+    assert.equal(promisedPlay(work), reciprocal.command);
+});
