@@ -10,10 +10,18 @@ import {t} from './messages';
 export type WriteAgreement = (operation: AgreementRequest) => Promise<boolean>;
 
 function payoutRange(size: PayoutSize, scale: PayoutScale) {
+    if (scale.ranges) {
+        const range = scale.ranges[size];
+        return range ? formatRange(range.min, range.max) : t('agreements.emptyBand');
+    }
+    // Preserve the original terms for offers saved with thresholds alone.
     if (size === 'HIGH') return t('agreements.atLeast', {amount: scale.highFrom});
     const min = size === 'LOW' ? 1 : scale.mediumFrom;
     const max = (size === 'LOW' ? scale.mediumFrom : scale.highFrom) - 1;
-    if (max < min) return t('agreements.emptyBand');
+    return max < min ? t('agreements.emptyBand') : formatRange(min, max);
+}
+
+function formatRange(min: number, max: number) {
     return max === min ? t('agreements.amount', {amount: min}) : t('agreements.range', {min, max});
 }
 

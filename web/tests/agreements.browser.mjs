@@ -154,6 +154,11 @@ try {
     await click(actor, '#tab-agreements');
     await click(actor, '.agreement-new-offer');
     await select(actor, 'Recipient', last.id);
+    // Paris pays $1 and the other three capitals tie at $5, leaving the high band empty.
+    const openingBands = ['Low · $1', 'Medium · $5', 'High · no payout in band'];
+    assert.deepEqual(await actor.evaluate(`[...document.querySelectorAll('.agreement-composer select:last-of-type option')]
+        .filter(option => ['LOW', 'MEDIUM', 'HIGH'].includes(option.value)).map(option => option.textContent)`),
+        openingBands);
     await select(actor, 'Payout size', 'HIGH');
     await actor.viewportScreenshot(join(artifacts, 'agreements-compose-desktop.png'));
     const payoutId = await submitProposal(actor, 'PAYOUT', last.id);
@@ -220,6 +225,8 @@ try {
     await openMarkedTab(volunteer);
     await volunteer.wait(visible(payoutRow), 'public payout shown on phone');
     assert.match(await volunteer.evaluate(`${exists(payoutRow)}.textContent`), /high/i);
+    assert.deepEqual(await volunteer.evaluate(`[...${exists(payoutRow + ' select')}.options].map(option => option.textContent)`),
+        openingBands, 'Return choices use the frozen offer ranges');
     await select(volunteer, 'Return payout', 'LOW', payoutRow);
     const trades = await volunteer.evaluate(`[...document.querySelectorAll('.agreement-offer')].slice(0, 2).map(card => {
         const title = document.getElementById(card.getAttribute('aria-labelledby'));
@@ -281,8 +288,8 @@ try {
     await click(actor, '#tab-agreements');
     await actor.wait(`${exists(payoutRow + ' header strong')}?.textContent === 'Counteroffer'`, 'sender reviews both bands');
     const terms = await actor.evaluate(`${exists(payoutRow)}.innerText`);
-    assert.match(terms, /high/i);
-    assert.match(terms, /medium/i);
+    assert(terms.includes(openingBands[2]));
+    assert(terms.includes(openingBands[1]));
     await actor.evaluate(`${exists(payoutRow)}.scrollIntoView({block:'center'})`);
     await actor.viewportScreenshot(join(artifacts, 'agreements-review-counter-desktop.png'));
     await accessibleButton(actor, payoutRow, 'Accept trade');

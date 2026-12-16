@@ -15,14 +15,58 @@ class AgreementsTest {
     fun midrankKeepsTiedQuotesInOneBand() {
         val scale = PayoutScale.from(listOf(0, 2, 2, 2, 2, 12, 18, 30, 40, 50))
 
-        assertThat(scale).isEqualTo(PayoutScale(mediumFrom = 12, highFrom = 30))
+        assertThat(scale.ranges)
+            .containsExactly(
+                PayoutSize.LOW,
+                PayoutRange(2, 2),
+                PayoutSize.MEDIUM,
+                PayoutRange(12, 18),
+                PayoutSize.HIGH,
+                PayoutRange(30, 50),
+            )
     }
 
     @Test
     fun aUniformTableTreatsItsOnlyPositiveQuoteAsMedium() {
         val scale = PayoutScale.from(listOf(0, 12, 12))
 
+        assertThat(scale.ranges).containsExactly(PayoutSize.MEDIUM, PayoutRange(12, 12))
         assertThat(scale.sizeOf(12)).isEqualTo(PayoutSize.MEDIUM)
+        assertThat(scale.minimum(PayoutSize.LOW)).isNull()
+        assertThat(scale.minimum(PayoutSize.HIGH)).isNull()
+    }
+
+    @Test
+    fun aTableWithoutPositiveQuotesHasNoPayoutEndpoints() {
+        val scale = PayoutScale.from(listOf(0, 0))
+
+        assertThat(scale.ranges).isEmpty()
+    }
+
+    @Test
+    fun frozenBandsExcludeGapsAndAmountsOutsideTheOriginalQuotes() {
+        val scale = PayoutScale.from(listOf(18, 4, 5, 12, 30, 50))
+
+        assertThat(scale.minimum(PayoutSize.LOW)).isEqualTo(4)
+        assertThat(scale.sizeOf(3)).isNull()
+        assertThat(scale.sizeOf(5)).isEqualTo(PayoutSize.LOW)
+        assertThat(scale.sizeOf(6)).isNull()
+        assertThat(scale.sizeOf(12)).isEqualTo(PayoutSize.MEDIUM)
+        assertThat(scale.sizeOf(30)).isEqualTo(PayoutSize.HIGH)
+        assertThat(scale.sizeOf(51)).isNull()
+    }
+
+    @Test
+    fun publicCapitalHoldingsSetTheOpeningOfferRangeForEveryViewer() {
+        val initial = cardPlay()
+
+        val posted = Agreements.apply(initial, first, payout(initial))
+
+        // Venice and Genoa produce Cloth and Barcelona produces Wine, all paying five.
+        assertThat(Agreements.view(posted, null).offers.single().scale?.ranges)
+            .containsExactly(PayoutSize.MEDIUM, PayoutRange(5, 5))
+        assertThat(Agreements.view(posted, second).scale)
+            .isEqualTo(Agreements.view(posted, null).scale)
     }
 
     @Test

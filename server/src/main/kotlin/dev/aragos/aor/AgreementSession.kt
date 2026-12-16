@@ -139,7 +139,7 @@ constructor(
         if (previous?.agreed != true && offer.view(null, emptyList()).agreed) {
             count("AGREED_${offer.kind.name}")
         }
-        // Include frozen dollar thresholds and both sides' terms. UUIDs use the local write order;
+        // Include frozen dollar ranges and both sides' terms. UUIDs use the local write order;
         // all other fields are bounded identifiers, enums or numbers and cannot contain spaces.
         val fields =
             listOf(
@@ -152,9 +152,13 @@ constructor(
                 request.target,
                 request.size,
                 request.allies,
-                offer.scale?.mediumFrom,
-                offer.scale?.highFrom,
+                offer.scale?.ranges?.let(::rangeDigestField),
             )
         digest.update(fields.joinToString(" ", postfix = "\n").toByteArray(Charsets.UTF_8))
     }
+
+    private fun rangeDigestField(ranges: Map<PayoutSize, PayoutRange>): String =
+        PayoutSize.entries.joinToString(",") { size ->
+            ranges[size]?.let { "${it.min}-${it.max}" } ?: "-"
+        }
 }

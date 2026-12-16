@@ -8,6 +8,7 @@ import dev.aragos.aor.AgreementKind
 import dev.aragos.aor.AgreementOperation
 import dev.aragos.aor.AgreementResponse
 import dev.aragos.aor.BotPlayedCard
+import dev.aragos.aor.PayoutRange
 import dev.aragos.aor.PayoutScale
 import dev.aragos.aor.PayoutSize
 import dev.aragos.aor.PlayerId
@@ -115,6 +116,23 @@ private fun playerAmounts(raw: dynamic): Map<PlayerId, Int> =
         PlayerId(it) to (raw[it] as Number).toInt()
     }
 
-private fun payoutScale(raw: dynamic): PayoutScale? =
-    if (raw == null) null
-    else PayoutScale((raw.mediumFrom as Number).toInt(), (raw.highFrom as Number).toInt())
+private fun payoutScale(raw: dynamic): PayoutScale? {
+    if (raw == null) return null
+    val ranges = raw.ranges
+    return PayoutScale(
+        mediumFrom = (raw.mediumFrom as Number).toInt(),
+        highFrom = (raw.highFrom as Number).toInt(),
+        ranges =
+            if (ranges == null) null
+            else {
+                (js("Object.keys(ranges)") as Array<String>).associate { size ->
+                    val range = ranges[size]
+                    PayoutSize.valueOf(size) to
+                        PayoutRange(
+                            min = (range.min as Number).toInt(),
+                            max = (range.max as Number).toInt(),
+                        )
+                }
+            },
+    )
+}

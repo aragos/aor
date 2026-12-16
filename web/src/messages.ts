@@ -67,7 +67,7 @@ export const en: Record<string, string> = {
     'agreements.atLeast': '${amount}+',
     'agreements.amount': '${amount}',
     'agreements.range': '${min}–${max}',
-    'agreements.emptyBand': 'no current payout in this band',
+    'agreements.emptyBand': 'no payout in band',
     'agreements.payoutTerms': '{proposer} offers {target} a {payout}.',
     'agreements.returnTerms': 'In return, {target} offers {proposer} a {payout}.',
     'agreements.payoutBand': '{band} payout ({range})',

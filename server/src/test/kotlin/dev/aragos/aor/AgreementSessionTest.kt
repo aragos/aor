@@ -1,6 +1,7 @@
 package dev.aragos.aor
 
 import com.google.common.truth.Truth.assertThat
+import java.util.UUID
 import kotlin.test.Test
 
 class AgreementSessionTest {
@@ -60,6 +61,48 @@ class AgreementSessionTest {
         session.prepare(game, step = 9)
 
         assertThat(session.counts).isEqualTo(counts)
+    }
+
+    @Test
+    fun consumingAShortageUpdatesNewOffersButKeepsTheOriginalQuote() {
+        val initial =
+            table()
+                .copy(adjustments = mapOf(Commodity.STONE to listOf(CommodityAdjustment.SHORTAGE)))
+        val request =
+            AgreementRequest(
+                operationId = UUID.randomUUID(),
+                expectedRevision = 9,
+                operation = AgreementOperation.PROPOSE_PAYOUT,
+                target = second,
+                size = PayoutSize.HIGH,
+            )
+        val posted =
+            Agreements.update(
+                AgreementState(),
+                first,
+                request,
+                Agreements.window(initial, edit = 0),
+            )
+
+        val played = initial.step(TextCodec.parse("p1: play first-stone commodity stone"))
+        val current = Agreements.window(played, edit = 0)
+        val view = Agreements.view(posted, second, current, revision = 10)
+
+        // Stone falls from four to one dollar. Wool still pays two.
+        assertThat(view.offers.single().scale?.ranges)
+            .containsExactly(
+                PayoutSize.LOW,
+                PayoutRange(2, 2),
+                PayoutSize.HIGH,
+                PayoutRange(4, 4),
+            )
+        assertThat(view.scale?.ranges)
+            .containsExactly(
+                PayoutSize.LOW,
+                PayoutRange(1, 1),
+                PayoutSize.HIGH,
+                PayoutRange(2, 2),
+            )
     }
 
     private fun table(): GameState {

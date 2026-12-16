@@ -34,6 +34,7 @@ internal object AgreementDocuments {
                     PayoutScale(
                         mediumFrom = scale.field("mediumFrom").integer(),
                         highFrom = scale.field("highFrom").integer(),
+                        ranges = scale.optionalField("ranges")?.let(::readRanges),
                     )
                 },
             responses =
@@ -47,6 +48,14 @@ internal object AgreementDocuments {
                     )
                 },
         )
+
+    private fun readRanges(node: JsonNode): Map<PayoutSize, PayoutRange> {
+        require(node.isObject) { "Payout ranges must be keyed by size." }
+        return node.properties().associate { (size, range) ->
+            PayoutSize.valueOf(size) to
+                PayoutRange(min = range.field("min").integer(), max = range.field("max").integer())
+        }
+    }
 
     private fun readRequest(node: JsonNode): AgreementRequest =
         AgreementRequest(

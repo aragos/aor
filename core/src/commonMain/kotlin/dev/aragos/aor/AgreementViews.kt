@@ -22,17 +22,54 @@ enum class AgreementOperation {
     PREFERENCE,
 }
 
-/** Dollar thresholds inclusive of the lower endpoint, frozen when a payout offer is posted. */
-data class PayoutScale(val mediumFrom: Int, val highFrom: Int) {
+/** Inclusive dollar endpoints observed for one nonempty band. */
+data class PayoutRange(val min: Int, val max: Int) {
+    init {
+        require(min > 0 && max >= min) { "Payout endpoints must be positive and ordered." }
+    }
+}
+
+/**
+ * Frozen when a payout offer is posted. Missing bands in [ranges] had no positive quotes. A null
+ * map preserves the open-ended thresholds of offers saved before ranges were recorded.
+ */
+data class PayoutScale(
+    val mediumFrom: Int,
+    val highFrom: Int,
+    val ranges: Map<PayoutSize, PayoutRange>? = null,
+) {
     init {
         require(mediumFrom > 0 && highFrom >= mediumFrom) {
             "Payout thresholds must be positive and ordered."
         }
+        ranges?.forEach { (size, range) ->
+            require(band(range.min) == size && band(range.max) == size) {
+                "Payout endpoints must lie within the $size band."
+            }
+        }
     }
 
-    fun sizeOf(amount: Int): PayoutSize? =
+    fun sizeOf(amount: Int): PayoutSize? {
+        if (amount <= 0) return null
+        val size = band(amount)
+        if (ranges == null) return size
+        val range = ranges[size] ?: return null
+        return size.takeIf { amount in range.min..range.max }
+    }
+
+    fun minimum(size: PayoutSize): Int? {
+        if (ranges != null) return ranges[size]?.min
+        val minimum =
+            when (size) {
+                PayoutSize.LOW -> 1
+                PayoutSize.MEDIUM -> mediumFrom
+                PayoutSize.HIGH -> highFrom
+            }
+        return minimum.takeIf { band(it) == size }
+    }
+
+    private fun band(amount: Int): PayoutSize =
         when {
-            amount <= 0 -> null
             amount >= highFrom -> PayoutSize.HIGH
             amount >= mediumFrom -> PayoutSize.MEDIUM
             else -> PayoutSize.LOW
@@ -43,13 +80,10 @@ data class PayoutScale(val mediumFrom: Int, val highFrom: Int) {
          * Rank tied amounts by the midpoint of their occurrences in the table's positive quotes.
          */
         fun from(amounts: List<Int>): PayoutScale {
-            val positive =
-                amounts
-                    .filter { it > 0 }
-                    .ifEmpty {
-                        CommodityData.definitions.map(CommodityDefinition::baseValue)
-                    }
-                    .sorted()
+            val quotes = amounts.filter { it > 0 }.sorted()
+            val positive = quotes.ifEmpty {
+                CommodityData.definitions.map(CommodityDefinition::baseValue).sorted()
+            }
             fun cutoff(third: Int): Int {
                 var first = 0
                 while (first < positive.size) {
@@ -63,7 +97,12 @@ data class PayoutScale(val mediumFrom: Int, val highFrom: Int) {
                 }
                 return positive.last() + 1
             }
-            return PayoutScale(mediumFrom = cutoff(1), highFrom = cutoff(2))
+            val thresholds = PayoutScale(mediumFrom = cutoff(1), highFrom = cutoff(2))
+            val ranges =
+                quotes.groupBy(thresholds::band).mapValues { (_, values) ->
+                    PayoutRange(min = values.first(), max = values.last())
+                }
+            return thresholds.copy(ranges = ranges)
         }
     }
 }
