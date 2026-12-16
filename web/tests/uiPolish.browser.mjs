@@ -89,7 +89,8 @@ async function checkMapToolbar(page, web) {
     const playerHeight = () => page.evaluate(`document.querySelector('.player-overview').getBoundingClientRect().height`);
     const fullPlayers = await playerHeight();
     await page.evaluate(`${playerToggle}.click()`);
-    assert((await playerHeight()) < fullPlayers, 'The upper player strip gives height back to the map');
+    const compactPlayers = await playerHeight();
+    assert(compactPlayers < fullPlayers, 'The upper player strip gives height back to the map');
     assert.equal(await page.evaluate(`document.querySelectorAll('.player-overview[data-compact=true] .player-summary').length`), 3);
     assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Minimizing players preserves the bid draft');
     await page.evaluate(`${playerToggle}.click()`);
@@ -113,6 +114,7 @@ async function checkMapToolbar(page, web) {
     await page.evaluate(`document.activeElement.click()`);
     assert((await mapWidth()) > compactWidth + 200, 'Expanded desktop map uses the action column width');
     assert.equal(await actionsVisible(), false, 'Expanded map hides the action pane');
+    assert.equal(await playerHeight(), fullPlayers, 'Hiding actions preserves the full player strip height');
     const edgePositions = await page.evaluate(`(() => {
         const players = ${playerToggle}.getBoundingClientRect();
         const actions = ${paneToggle}.getBoundingClientRect();
@@ -130,6 +132,9 @@ async function checkMapToolbar(page, web) {
     assert.equal(await page.evaluate(`document.activeElement.getAttribute('aria-label')`), 'Expand action pane');
     assert.equal(await page.evaluate(`${paneToggle}.getAttribute('aria-expanded')`), 'false');
     await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'expanded-map.png'));
+    await page.evaluate(`${playerToggle}.click()`);
+    assert.equal(await playerHeight(), compactPlayers, 'The compact player strip also keeps its height');
+    await page.evaluate(`${playerToggle}.click()`);
     await page.evaluate(`document.querySelector('#tab-markets').click()`);
     assert.equal(await actionsVisible(), true, 'Other workspaces show actions');
     await page.evaluate(`document.querySelector('#tab-map').click()`);
