@@ -65,12 +65,13 @@ async function checkMapToolbar(page, web) {
                 const phaseStart = phase.getBoundingClientRect().left;
                 const previousEnd = phases[index].getBoundingClientRect().right;
                 const chevron = getComputedStyle(phase, '::before');
-                const size = parseFloat(chevron.width);
+                const size = parseFloat(chevron.width) + parseFloat(chevron.borderRightWidth);
                 const center = phaseStart + phase.clientLeft + parseFloat(chevron.left) + size / 2;
                 const radius = size / Math.sqrt(2);
-                return center - radius > previousEnd && center + radius < phaseStart;
+                const clearance = Math.min(center - radius - previousEnd, phaseStart - center - radius);
+                return clearance >= 4;
             });
-        })()`), true, 'Phase chevrons fit entirely between visible phases');
+        })()`), true, 'Phase chevrons leave at least 4px on both sides');
         await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `map-toolbar-${width}.png`));
     }
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false});

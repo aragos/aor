@@ -67,21 +67,22 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .bot-activity-shortcut { margin: 0 1rem .5rem; }
 .bot-phase-pause { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; flex: none; }
 .header-stage { display: flex; align-items: center; gap: .75rem; flex: 1; min-width: 0; }
-.phase-timeline { --phase-gap: .6rem; display: flex; align-items: center; gap: var(--phase-gap); flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: .78rem; container: phase-timeline / inline-size; overflow: clip; }
-.phase-timeline li { display: none; align-items: center; padding: .22rem .4rem; color: var(--muted); white-space: nowrap; }
+.phase-timeline { --phase-gap: 1.4rem; display: flex; align-items: center; gap: var(--phase-gap); flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: .78rem; container: phase-timeline / inline-size; overflow: clip; }
+.phase-timeline li { display: none; align-items: center; color: var(--muted); white-space: nowrap; }
 .phase-timeline li + li { position: relative; }
 .phase-timeline li + li::before {
     --chevron-size: .25rem;
     content: '';
     position: absolute;
-    inset-inline-start: calc((var(--phase-gap) + var(--chevron-size)) / -2);
+    /* Center the two visible strokes of the rotated square in the gap. */
+    inset-inline-start: calc(var(--phase-gap) / -2 - var(--chevron-size));
     width: var(--chevron-size);
     height: var(--chevron-size);
     border-block-start: 1px solid var(--resource-border);
     border-inline-end: 1px solid var(--resource-border);
     transform: rotate(45deg);
 }
-.phase-timeline li[aria-current] { display: inline-flex; color: var(--ink); background: var(--selected-fill); border: 1px solid var(--resource-border); border-radius: 5px; }
+.phase-timeline li[aria-current] { display: inline-flex; padding: .22rem .4rem; color: var(--ink); background: var(--selected-fill); border: 1px solid var(--resource-border); border-radius: 5px; }
 @media (min-width: 701px) { .game-brand { max-width: min(23rem, 36%); } }
 @container phase-timeline (min-width: 19rem) { .phase-timeline li[data-distance="1"] { display: inline-flex; } }
 @container phase-timeline (min-width: 29rem) { .phase-timeline li[data-distance="2"] { display: inline-flex; } }
