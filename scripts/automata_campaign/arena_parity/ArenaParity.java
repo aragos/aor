@@ -103,27 +103,45 @@ public final class ArenaParity {
         return new GameHeader(players,players.getFirst().getId(),GameKt.RULES_VERSION,GameKt.DATA_VERSION,1,1,1,true);
     }
 
+    private static BotDecisionWork packet(StoredGame shell, GameState state, PlayerId actor,
+                                          String version, int seed) {
+        var bot = new AutomatedPlayer(BotDifficulty.HARD,version,seed);
+        var projected = shell.copy(shell.getFileVersion(),shell.getId(),state.getHeader(),shell.getCredentials(),shell.getRevisions(),
+            shell.getName(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),shell.getAgreements(),shell.getMemberships(),
+            shell.getCreatedAt(),shell.getInitialStatus(),shell.getBaseRevision(),shell.getPreviousArchive(),Map.of(actor,bot),
+            new BotRunnerState(1,false,LEASE,Long.MAX_VALUE,List.of(),false,null,null));
+        projected.rememberValidatedState$dev_aragos_aor_server(state);
+        return BotAutomation.INSTANCE.work$dev_aragos_aor_server(projected,0L).getObservations().getFirst();
+    }
+
+    /** A routed trace must follow the live controller. Experimental traces can override its moves. */
+    private record RoutedMove(String version, String selected, String promised) {}
+
     /** Compare both the stored legacy identity and the release's creation/version routing. A stored
      * market controller is also exercised after effective setup changes to an unqualified cell. */
     private static String verifyHosted(StoredGame shell, GameState state, PlayerId actor, int policySeed,
-                                       int count, long seed) throws Exception {
+                                       int count, long seed, RoutedMove routed) throws Exception {
         var legacy = ReleasedHard.model(count).version();
         var active = gate == null ? legacy : (String)controllerVersion.invoke(gate,count,state.getRules());
         boolean enabled = gate != null && (boolean)includes.invoke(gate,state);
         boolean surplus = ReleasedHard.hasSurplusPolicy() && ReleasedHard.surplusScope(count, state.getRules()) && state.getRebuiltMarkerBonus() == RebuiltMarkerBonus.EXCLUDE;
         if (enabled != active.equals(MARKET_VERSION) || !enabled && !active.equals(surplus ? ReleasedHard.SURPLUS_VERSION : legacy))
             throw new IllegalStateException("Unknown or inconsistent creation and decision routing: " + active);
+        if (routed != null && !active.equals(routed.version()))
+            throw new IllegalStateException("Fixture expects " + routed.version() + " but server chose " + active);
         var versions = new LinkedHashSet<>(List.of(legacy,active));
         if (marketedCounts.contains(count)) versions.add(MARKET_VERSION);
         if (count == 6 && ReleasedHard.hasSurplusPolicy()) versions.add(ReleasedHard.SURPLUS_VERSION);
         for (String version : versions) {
-            var bot = new AutomatedPlayer(BotDifficulty.HARD,version,policySeed);
-            var projected = shell.copy(shell.getFileVersion(),shell.getId(),state.getHeader(),shell.getCredentials(),shell.getRevisions(),
-                shell.getName(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),shell.getAgreements(),shell.getMemberships(),
-                shell.getCreatedAt(),shell.getInitialStatus(),shell.getBaseRevision(),shell.getPreviousArchive(),Map.of(actor,bot),
-                new BotRunnerState(1,false,LEASE,Long.MAX_VALUE,List.of(),false,null,null));
-            projected.rememberValidatedState$dev_aragos_aor_server(state);
-            var hosted = BotAutomation.INSTANCE.work$dev_aragos_aor_server(projected,0L).getObservations().getFirst();
+            if (routed != null && !version.equals(active)) continue;
+            var hosted = packet(shell,state,actor,version,policySeed);
+            if (routed != null) {
+                // The server mixes in its decision ID. Align the fixture's effective seed with
+                // the arena so deterministic tie breaks see the same random input on both targets.
+                hosted = packet(shell,state,actor,version,policySeed ^ hosted.getDecisionId().hashCode());
+                if (hosted.getSeed() != policySeed)
+                    throw new IllegalStateException("Unable to reproduce the arena choice seed");
+            }
             var work = policies.get(count).decide(state,actor,hosted.getSeed());
             boolean useMarket = enabled && version.equals(MARKET_VERSION) && work.observation().getDecision().equals("buy-tokens");
             var expectedReplies = useMarket ? production(work) : surplus && version.equals(ReleasedHard.SURPLUS_VERSION)
@@ -135,6 +153,8 @@ public final class ArenaParity {
                 || !Objects.equals(hosted.getFinish(),work.finish())
                 || !Optional.ofNullable(hosted.getCommandResponses()).orElse(Map.of()).equals(expectedReplies))
                 throw new IllegalStateException("Hosted packet differs for " + version + " at " + count + "/" + seed);
+            if (routed != null && !routed.selected().equals(Objects.requireNonNullElse(routed.promised(), command)))
+                throw new IllegalStateException("Submitted move differs from " + active + " at " + seed + "/" + actor);
             emit(count,seed,hosted.getSeed(),work,hosted,checkBids(work),command,active);
         }
         return active;
@@ -174,7 +194,7 @@ public final class ArenaParity {
                 String active = "";
                 for (var actor : actors) {
                     int i=state.getPlayerIds().indexOf(actor);
-                    active=verifyHosted(game,state,actor,(int)(seed ^ seed>>>32) ^ (step*65537+i*8191),count,seed);
+                    active=verifyHosted(game,state,actor,(int)(seed ^ seed>>>32) ^ (step*65537+i*8191),count,seed,null);
                 }
                 input.put("activeVersion",active);
                 System.out.println(CampaignArena.JSON.writeValueAsString(Map.of("opening",input)));
@@ -218,6 +238,7 @@ public final class ArenaParity {
     }
 
     private static void replay(ObjectNode record) throws Exception {
+        String route = record.path("verifyRoute").textValue();
         int count = record.required("count").intValue();
         long seed = record.required("seed").longValue();
         var header = header(count);
@@ -249,8 +270,22 @@ public final class ArenaParity {
                 var research = policies.get(count).decide(state,actor,choiceSeed);
                 if (!research.command().equals(move.required("hard").asText()))
                     throw new IllegalStateException("Frozen-arena baseline differs on replay");
-                verifyHosted(shell,state,actor,choiceSeed,count,seed);
+                var routed = route == null ? null : new RoutedMove(route, move.required("selected").asText(), promised);
+                verifyHosted(shell,state,actor,choiceSeed,count,seed,routed);
                 checked++;
+            }
+            // Apply submitted actions only after all actors have seen the same pre-batch state.
+            if (route != null) {
+                for (var move : batch.required("moves")) {
+                    String line = entries.next().asText();
+                    var actor = players.get(move.required("seat").intValue()).getId();
+                    if (!(TextCodec.INSTANCE.parse(line) instanceof Entry.Action action)
+                            || !action.getActor().equals(actor)
+                            || !action.getCommand().toText().equals(move.required("selected").asText()))
+                        throw new IllegalStateException("Command log differs from selected action at step " + step);
+                    state = apply(state, line, agreements);
+                    digest.update((line+"\n").getBytes(StandardCharsets.UTF_8));
+                }
             }
         }
         while (entries.hasNext()) {

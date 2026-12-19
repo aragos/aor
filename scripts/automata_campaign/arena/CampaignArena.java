@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 
 /** Offline referee. Each input line produces exactly one terminal-game receipt. */
@@ -31,6 +32,26 @@ public final class CampaignArena {
         default AgreementRequest chooseAgreement(BotAgreementSeat work, AgreementRequest baseline) {
             return baseline;
         }
+    }
+
+    /** A null seed stops at the selected decision. Otherwise only subsequent chance is resampled. */
+    interface ForkController extends Controller {
+        boolean atOrigin();
+        Long futureSeed();
+    }
+
+    /** Only the focal actor can preview its own remaining purchase activity. */
+    interface PurchaseController extends Controller {
+        String purchase(ReleasedHard.Decision work, String baseline, int choiceSeed,
+                        Function<List<PlannedAction>, ActivityPlanPreview> preview);
+    }
+
+    /** A strategy match can use the same owner-only preview at all seats. */
+    interface StrategyController extends Controller {
+        String purchase(int seat, ReleasedHard.Decision work, String baseline,
+                        Set<String> publiclyDiscardedCards,
+                        Function<List<PlannedAction>, ActivityPlanPreview> preview);
+        boolean sampled();
     }
 
     /** Wire terms of one voluntary decision, excluding transport receipts and concurrency tokens. */
@@ -68,17 +89,21 @@ public final class CampaignArena {
     /** The history digest covers UTF-8 canonical actions and actual chance entries, LF-terminated. */
     private final class History {
         final boolean trace;
+        final StrategyDiagnostics diagnostics;
         final MessageDigest digest;
         final List<String> entries = new ArrayList<>();
         GameState state = TextCodecKt.replay(header, List.of());
 
-        History(boolean trace) throws Exception {
+        History(boolean trace, StrategyDiagnostics diagnostics) throws Exception {
             this.trace = trace;
+            this.diagnostics = diagnostics;
             this.digest = MessageDigest.getInstance("SHA-256");
         }
 
         void apply(Entry entry) {
-            state = state.step(entry);
+            var transition = state.transition(entry);
+            if (diagnostics != null) diagnostics.observe(state, entry, transition);
+            state = transition.getState();
             String text = entry.toText();
             digest.update(text.getBytes(StandardCharsets.UTF_8));
             digest.update((byte) '\n');
@@ -152,7 +177,9 @@ public final class CampaignArena {
             plans[i] = new FourPlayerPlan("bold", true, false);
         }
         var random = new Random(seed);
-        var history = new History(trace);
+        var diagnostics = controller instanceof StrategyController
+            ? new StrategyDiagnostics(players.get(focal).getId()) : null;
+        var history = new History(trace, diagnostics);
         var discussion = new Discussion(trace, controller);
         for (var option : options.configurationCommands())
             history.apply(TextCodec.INSTANCE.parseAction(option.toText(), history.state, header.getCreatorId()));
@@ -163,6 +190,8 @@ public final class CampaignArena {
 
         String initialDealDigest = history.prefix();
         String capitalSetupDigest = null;
+        String originDigest = null;
+        Map<String, Object> samplePrefix = null;
         List<String> firstTurnOrder = List.of();
         int[] bidOpportunities = new int[count];
         int[] changedBids = new int[count];
@@ -205,7 +234,23 @@ public final class CampaignArena {
                 }
                 String promised = discussion.session.promisedPlay(actor);
                 if (promised != null) chosen = promised;
-                else if (controller != null) chosen = controller.choose(seat, work, chosen);
+                else if (seat == focal && decision.equals("purchase-advances")
+                        && controller instanceof PurchaseController buyer) {
+                    chosen = buyer.purchase(work, chosen, choiceSeed,
+                        prefix -> ActivityPlanning.INSTANCE.preview(state, actor, prefix));
+                } else if (decision.equals("purchase-advances") && controller instanceof StrategyController match) {
+                    chosen = match.purchase(seat, work, chosen, Set.copyOf(state.getPubliclyDiscardedCards()),
+                        prefix -> ActivityPlanning.INSTANCE.preview(state, actor, prefix));
+                    if (seat == focal) diagnostics.purchase(work.view(), hard, chosen);
+                } else if (controller != null) chosen = controller.choose(seat, work, chosen);
+                if (originDigest == null && controller instanceof ForkController fork && fork.atOrigin()) {
+                    if (actors.size() != 1 || seat != focal || !decision.equals("purchase-advances"))
+                        throw new IllegalStateException("A fork requires a single focal purchase.");
+                    // The referee owns hidden chance and prefix evidence. Neither enters the policy.
+                    originDigest = history.prefix() + "/" + discussion.session.getDiscussionDigest();
+                    if (fork.futureSeed() == null) return Map.of("originDigest", originDigest);
+                    random.setSeed(fork.futureSeed());
+                }
                 if (promised == null && !chosen.equals(hard)) {
                     if (decision.equals("buy-tokens")) changedBids[seat]++;
                     if (firstChange == null) firstChange = Map.of("step", step, "seat", seat, "decision", decision,
@@ -217,10 +262,19 @@ public final class CampaignArena {
                     throw new IllegalStateException("Policy returned a noncanonical command: " + chosen);
                 actions.add(action);
                 if (trace) {
-                    var move = new LinkedHashMap<String,Object>(Map.of("seat",seat,"hard",hard,"selected",chosen));
+                    var move = new LinkedHashMap<String,Object>(
+                        Map.of("seat", seat, "hard", work.command(), "selected", chosen));
                     if (promised != null) move.put("promised", promised);
                     moves.add(move);
                 }
+            }
+            if (samplePrefix == null && controller instanceof StrategyController match && match.sampled()) {
+                // Check even sealed siblings after all answers are fixed. Never pass them to an actor.
+                var subject = players.get(focal).getId();
+                var others = actions.stream().filter(a -> !a.getActor().equals(subject))
+                    .map(Entry.Action::toText).toList();
+                samplePrefix = Map.of("history", history.prefix(),
+                    "discussion", discussion.session.getDiscussionDigest(), "others", others);
             }
             if (trace) {
                 var batch = new LinkedHashMap<String,Object>();
@@ -248,6 +302,8 @@ public final class CampaignArena {
         var opponent = scores.stream().filter(s -> !s.getPlayer().equals(players.get(focal).getId()))
             .map(ScoreView::getTotal).filter(Objects::nonNull).max(Integer::compareTo);
         var result = new LinkedHashMap<String,Object>();
+        if (originDigest != null) result.put("originDigest", originDigest);
+        if (samplePrefix != null) result.put("samplePrefix", samplePrefix);
         result.put("seed", seed);
         result.put("seat", focal);
         result.put("map", map.getCommandValue());
@@ -268,10 +324,12 @@ public final class CampaignArena {
         result.put("adopters", adopters);
         result.put("stage", history.state.getStage().name());
         result.put("trace", trace);
+        if (trace) result.put("cardSurplus", request.path("cardSurplus").asBoolean(false));
         result.put("firstChange", firstChange);
         result.put("policyVersion", ReleasedHard.model(count).version());
         result.put("winShare", winners.contains(focal) ? 1.0 / winners.size() : 0.0);
         result.put("score", score);
+        if (diagnostics != null) result.put("diagnostics", diagnostics.receipt(score));
         result.put("scores", scores.stream().map(ScoreView::getTotal).toList());
         result.put("winners", winners);
         result.put("margin", score != null && opponent.isPresent() ? score - opponent.get() : null);
