@@ -23,7 +23,9 @@ import './app.css';
 const HostedApp = lazy(() => import('./HostedApp'));
 
 function ErrorMessage({code}: {code: string}) { return <p className="error" role="alert">{t(`error.${code}`)}</p>; }
-function isAccessFailure(code: string) { return ['UNAUTHORIZED', 'GAME_MEMBERSHIP_REQUIRED', 'EMAIL_NOT_VERIFIED', 'GAME_NOT_FOUND'].includes(code); }
+function isAccessFailure(code: string) {
+    return ['UNAUTHORIZED', 'GAME_MEMBERSHIP_REQUIRED', 'REGISTRATION_REQUIRED', 'EMAIL_NOT_VERIFIED', 'GAME_NOT_FOUND'].includes(code);
+}
 
 function CreateGame({automataVersion}: {automataVersion?: string}) {
     const [name, setName] = useState('');
@@ -90,6 +92,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
     useEffect(() => () => {botRefresh.current?.abort(); ++sequence.current;}, [path, token]);
 
     function clearAuthorizedSnapshot(code: string) {
+        ++sequence.current;
         etag.current = undefined;
         acceptedSnapshot.current = undefined;
         setTurnFavicon('waiting');
@@ -154,7 +157,8 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
 
     async function mutate(endpoint: string, operation: Record<string, unknown>): Promise<Snapshot | null> {
         if (!snapshot || snapshot.viewerId === null || busyRef.current) return null;
-        busyRef.current = true; ++sequence.current;
+        busyRef.current = true;
+        const current = ++sequence.current;
         etag.current = undefined;
         const operationId = crypto.randomUUID();
         uncertainOperation.current = null;
@@ -166,16 +170,18 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
             const accepted = await send(snapshot.revision).catch(async failure => {
                 if (endpoint !== 'plans' || errorCode(failure) !== 'STALE_REVISION') throw failure;
                 const {snapshot: latest} = await requestSnapshot(path, token);
-                if (!latest || latest.status !== snapshot.status || latest.viewerId !== snapshot.viewerId ||
+                if (current !== sequence.current || !latest || latest.status !== snapshot.status || latest.viewerId !== snapshot.viewerId ||
                     latest.game.turnNumber !== snapshot.game.turnNumber || latest.game.stage !== snapshot.game.stage) throw failure;
                 acceptSnapshot(latest);
                 // The original owner version and preview token still guard the same plan and consequences.
                 return send(latest.revision);
             });
+            if (current !== sequence.current) return null;
             acceptSnapshot(accepted);
             activityAt.current = Date.now();
             setConnectionError(''); return accepted;
         } catch (failure) {
+            if (current !== sequence.current) return null;
             const code = errorCode(failure);
             if (isAccessFailure(code)) clearAuthorizedSnapshot(code);
             setActionError(failure instanceof ApiError ? failure : new ApiError(code));
@@ -183,7 +189,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
             if (endpoint === 'agreements' && !isAccessFailure(code) || ['STALE_REVISION', 'STALE_SUBMISSION', 'STALE_PLAN', 'STALE_PLAN_PREVIEW', 'OUTCOME_UNKNOWN'].includes(code)) {
                 try {
                     const refreshed = await requestSnapshot(path, token);
-                    if (refreshed.snapshot) acceptSnapshot(refreshed.snapshot);
+                    if (current === sequence.current && refreshed.snapshot) acceptSnapshot(refreshed.snapshot);
                 } catch (refreshFailure) {
                     const refreshCode = errorCode(refreshFailure);
                     if (isAccessFailure(refreshCode)) clearAuthorizedSnapshot(refreshCode);
@@ -194,15 +200,20 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
         } finally { busyRef.current = false; setBusy(false); }
     }
 
-    if (!snapshot) return <main className="landing panel"><h1><AppLogo/></h1>{connectionError ? <ErrorMessage code={connectionError}/> : <p>{t('game.loading')}</p>}
-        <a href="/play">{t('game.new')}</a></main>;
-    return <MapSelectionProvider><GameTable writeAgreement={operation => mutate('agreements', operation).then(Boolean)} sendFeedback={async (submission, signal) => {
-        try {await sendPlayerFeedback(path, token, submission, signal);}
+    async function seatRequest<T>(signal: AbortSignal, operation: Promise<T>): Promise<T> {
+        try {return await operation;}
         catch (failure) {
             if (!signal.aborted && isAccessFailure(errorCode(failure))) clearAuthorizedSnapshot(errorCode(failure));
             throw failure;
         }
-    }} botAutomation={automation} writeAbandonment={(operation, requestId) => mutate('abandonment', {operation, requestId}).then(Boolean)} loadRewindTargets={(revision, before) => request(`${path}/rewind-targets?expectedRevision=${revision}${before == null ? '' : `&before=${before}`}`, token)} snapshot={snapshot} busy={busy}
+    }
+
+    if (!snapshot) return <main className="landing panel"><h1><AppLogo/></h1>{connectionError ? <ErrorMessage code={connectionError}/> : <p>{t('game.loading')}</p>}
+        <a href="/play">{t('game.new')}</a></main>;
+    return <MapSelectionProvider><GameTable writeAgreement={operation => mutate('agreements', operation).then(Boolean)}
+        sendFeedback={(submission, signal) => seatRequest(signal, sendPlayerFeedback(path, token, submission, signal))}
+        requestNotes={(signal, update) => seatRequest(signal, request(`${path}/notes`, token, update, signal))}
+        botAutomation={automation} writeAbandonment={(operation, requestId) => mutate('abandonment', {operation, requestId}).then(Boolean)} loadRewindTargets={(revision, before) => request(`${path}/rewind-targets?expectedRevision=${revision}${before == null ? '' : `&before=${before}`}`, token)} snapshot={snapshot} busy={busy}
         writePlan={(operation, actions, previewToken, expectedVersion = snapshot.planning?.version ?? null) => mutate('plans', {operation, actions, previewToken, expectedVersion})}
         quotePlan={actions => request<PlanningQuote>(`${path}/plans/preview`, token, {expectedRevision: snapshot.revision, actions}, undefined, {readOnly: true})}
         submit={command => mutate('commands', {command, expectedSubmissionVersion: snapshot.submissionVersion ?? null}).then(Boolean)} editHistory={(fromEntry, lines) => mutate('history', {fromEntry, lines}).then(Boolean)} connectionError={connectionError} actionError={actionError}

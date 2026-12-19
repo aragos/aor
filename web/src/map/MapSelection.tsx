@@ -11,7 +11,7 @@ interface Picker {
 }
 
 type Inspection = {kind: 'card' | 'history-card' | 'advance' | 'province' | 'commodity'; id: string} | {kind: 'closed'} | null;
-export type Workspace = 'map' | 'markets' | 'advances' | 'activity' | 'players' | 'agreements';
+export type Workspace = 'map' | 'markets' | 'advances' | 'activity' | 'notes' | 'players' | 'agreements';
 
 const MapSelection = createContext<{
     workspace: Workspace;

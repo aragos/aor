@@ -43,6 +43,7 @@ window.fetch = async (input, init) => {
     if (path === '/api/reference' || !path.startsWith('/api/')) return nativeFetch(input, init);
     if (path === '/api/config') return new Response(JSON.stringify({authMode: 'local', firebase: null, pollIntervalMs: 1000}));
     if (!path.startsWith('/api/games/')) throw new Error(`Unexpected harness request: ${path}`);
+    if (path.endsWith('/notes') && init?.method === 'GET') return Response.json({text: '', version: 0});
     window.uiRequests++;
     if (path.endsWith('/quote-token-purchase')) {
         const body = JSON.parse(String(init?.body));

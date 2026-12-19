@@ -92,6 +92,10 @@ Parallel opening returns are recorded in new game headers. Existing games replay
 opening deal. A rollback after starting a parallel opening requires a reader that understands the
 new header flag and deal sequence.
 
+Before players save [private notes](design.md#private-notes), drain older game writers.
+Older versions discard the notes field when rewriting game metadata. Rollbacks must preserve
+that field, including its per-seat versions.
+
 ## Import file storage
 
 Stop the format-7 file server, privately copy its complete directory, configure SQL secrets and run:

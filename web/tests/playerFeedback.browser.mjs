@@ -72,6 +72,22 @@ try {
     assert.deepEqual(Object.keys(requests[0]).sort(), ['imagePng', 'message', 'operationId', 'revision']);
 
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
+    await click('#tab-notes');
+    await page.wait("document.querySelector('#player-notes')?.checkVisibility()", 'notes visible');
+    await page.fill('#player-notes', 'Private strategy');
+    await page.evaluate("document.querySelector('#player-notes').style.backgroundColor = 'rgb(222, 103, 255)'");
+    await click('.feedback-entry');
+    await page.click('Select screen area');
+    await page.wait(`document.querySelector('${captureSelector}')`, 'notes workspace capture');
+    assert.equal(await page.evaluate(`(() => {
+        const canvas = document.querySelector('${captureSelector}');
+        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        return pixels.some((v, i) => i % 4 === 0 && v === 222 && pixels[i+1] === 103 && pixels[i+2] === 255);
+    })()`), false, 'Private editor excluded from feedback capture');
+    await click('.feedback-crop-toolbar .secondary');
+    await click('.feedback-footer .secondary');
+    assert.equal(await page.evaluate("document.querySelector('#player-notes').value"), 'Private strategy');
+
     await click('#tab-advances');
     const scroll = await page.evaluate(`(() => {
         const panel = document.querySelector('#workspace-advances');

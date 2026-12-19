@@ -9,7 +9,7 @@ export async function checkMainView(page) {
         await page.wait(`document.querySelector('.game-table').getBoundingClientRect().right <= innerWidth`, 'Table reflows');
         await page.wait(`document.querySelector('.workspace-tabs').getAttribute('aria-orientation') === '${mobile ? 'vertical' : 'horizontal'}'`, 'Workspace navigation reflows');
         assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.workspace-tabs button')].map(button => button.getAttribute('aria-label'))`),
-            ['Map', 'Commodities', 'Advances', 'Activity', ...(mobile ? ['Players'] : [])]);
+            ['Map', 'Commodities', 'Advances', 'Activity', 'Notes', ...(mobile ? ['Players'] : [])]);
         assert.equal(await page.evaluate(`document.querySelector('.workspace-tabs').getAttribute('aria-orientation')`), mobile ? 'vertical' : 'horizontal');
         assert.equal(await page.evaluate(`(() => {
             const tabs=[...document.querySelectorAll('.workspace-tabs button')];
@@ -49,7 +49,14 @@ export async function checkMainView(page) {
         if (process.env.AOR_BROWSER_ARTIFACTS) await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `aor-main-view-${width}.png`));
         await page.evaluate(`document.querySelector('.tool-close').click(); document.querySelector('#tab-map').click()`);
     }
-    await page.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
+    for (const width of [701, 860, 1024, 1280]) {
+        await page.send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
+        await page.wait("!document.querySelector('#tab-players')", 'horizontal workspaces');
+        assert(await page.evaluate(`document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => {
+            const tabs = document.querySelector('.workspace-tabs');
+            resolve(tabs.scrollWidth <= tabs.clientWidth + 1);
+        })))`), `Workspace tabs fit alongside map controls at ${width}px`);
+    }
     await page.evaluate(`document.querySelector('#tab-map').focus()`);
     await page.send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39});
     await page.send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39});

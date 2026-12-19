@@ -85,7 +85,7 @@ jobs:
         run: >-
           npm run test:browser --workspace web -- home.browser.mjs map.browser.mjs
           history.browser.mjs bots.browser.mjs agreements.browser.mjs botAgreement.browser.mjs
-          gameResults.browser.mjs themeContrast.browser.mjs playerFeedback.browser.mjs
+          gameResults.browser.mjs themeContrast.browser.mjs playerFeedback.browser.mjs playerNotes.browser.mjs
         env:
           CHROME_BIN: /usr/bin/google-chrome
           AOR_BROWSER_TIMEOUT_MS: '600000'

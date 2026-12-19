@@ -207,6 +207,19 @@ internal object GameDocuments {
                     )
                 },
             agreements = root["agreements"]?.let(AgreementDocuments::read) ?: AgreementState(),
+            notes =
+                root["notes"]
+                    ?.let { notes ->
+                        require(notes.isObject) { "Notes must be keyed by player identifier." }
+                        notes.properties().associate { (player, value) ->
+                            PlayerId(player) to
+                                PlayerNotes(
+                                    text = value.field("text").string(),
+                                    version = value.field("version").integer(),
+                                )
+                        }
+                    }
+                    .orEmpty(),
             submissionReceipts =
                 root["submissionReceipts"]
                     ?.properties()
@@ -326,6 +339,9 @@ internal object GameDocuments {
             "Automated seats require durable browser runner state."
         }
         val humanPlayers = players - game.bots.keys
+        require(humanPlayers.containsAll(game.notes.keys)) {
+            "Only human players can own private notes."
+        }
         if (game.memberships.isEmpty()) {
             require(game.credentials.keys == humanPlayers) {
                 "Local games require one credential per human player."

@@ -237,5 +237,5 @@ private fun ApplicationCall.pageLimit(): Int =
         it.toIntOrNull() ?: throw ServiceFailure(400, "INVALID_REQUEST")
     } ?: 50
 
-private fun ApplicationCall.gameId(): String =
+internal fun ApplicationCall.gameId(): String =
     checkNotNull(parameters["id"]) { "The route requires a game ID." }

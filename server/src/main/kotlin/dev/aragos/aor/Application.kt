@@ -84,7 +84,8 @@ fun Application.module(
                 call.request.path().startsWith("/api/games/") &&
                     call.request.path().endsWith("/feedback") -> MAX_FEEDBACK_BODY.toLong()
                 call.request.path().endsWith("/history") -> 524288L
-                call.request.path().contains("/plans") -> 65536L
+                call.request.path().contains("/plans") || call.request.path().endsWith("/notes") ->
+                    65536L
                 else -> 16384L
             }
         }
@@ -251,6 +252,31 @@ fun Application.module(
                 } else {
                     call.respondJson(result.snapshot)
                 }
+            }
+        }
+        get("/api/games/{id}/notes") {
+            call.api {
+                call.respondJson(
+                    withContext(Dispatchers.IO) {
+                        gameService.getNotes(call.gameId(), call.gameAccess(hosted))
+                    }
+                )
+            }
+        }
+        post("/api/games/{id}/notes") {
+            call.api {
+                val body = call.body(65536)
+                body.fieldsOnly("expectedVersion", "text")
+                call.respondJson(
+                    withContext(Dispatchers.IO) {
+                        gameService.writeNotes(
+                            call.gameId(),
+                            call.gameAccess(hosted),
+                            expectedVersion = body.field("expectedVersion").integer(),
+                            text = body.field("text").string(),
+                        )
+                    }
+                )
             }
         }
         post("/api/games/{id}/abandonment") {
