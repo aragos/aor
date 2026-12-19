@@ -9,6 +9,7 @@
     padding: .7rem 1.2rem; border-radius: 6px; background: var(--selected); color: var(--surface);
 }
 dialog.feedback-dialog { padding: 0; width: min(32rem, calc(100% - 2rem)); }
+.feedback-dialog.selecting, .feedback-dialog.selecting::backdrop { visibility: hidden; }
 .feedback-dialog form { display: flex; flex-direction: column; max-height: calc(100dvh - 2.2rem); }
 .feedback-body { padding: 1.5rem; overflow: auto; min-height: 0; }
 .feedback-body h2 { margin: 0 0 .25rem; }

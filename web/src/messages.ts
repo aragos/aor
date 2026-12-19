@@ -31,7 +31,6 @@ export const en: Record<string, string> = {
     'feedback.select': 'Select screen area',
     'feedback.reselect': 'Reselect area',
     'feedback.remove': 'Remove image',
-    'feedback.preparing': 'Preparing screen image…',
     'feedback.region': 'Screen area to include',
     'feedback.drag': 'Drag across the part of the table to include.',
     'feedback.keys': 'Arrow keys move the selection. Shift and arrow keys resize it.',
