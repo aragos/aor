@@ -247,12 +247,12 @@ keeps expansion bonus draws and analogous next-phase draws or rolls out of Activ
 policy version and player count. New three-player Hard seats use the qualified Genoa opening.
 New four-player Hard seats use the qualified paid Patronage guard and combined attack targeting.
 Five-player tables use the leader-timing checkpoint and six-player tables use the December 1
-expansion checkpoint. New games receive the December 7 controller in 52 four-player and 35
+expansion checkpoint. New games use the December 7 bid rule in 52 four-player and 35
 six-player [qualified setups](../server/src/main/resources/automata/market-bids-2026-12-07.json).
-It uses the same model as its count-specific predecessor and can adjust a sealed token bid to
+It can adjust a sealed token bid to
 fund a more valuable set of expansion markets. The route checks
 the seat count, map, opening draw, deck modification, initial-card filter and Master Art discard
-timing. Other new games record their previous controller. The server checks the effective setup
+timing. The server checks the effective setup
 again at each token purchase so history edits to a December 7 game use the appropriate bid.
 Saved seats retain their recorded controller and receive initiative and finish quotes. Each worker
 downloads one model per applicable version and player count. HTTP caching reuses each immutable
@@ -261,6 +261,34 @@ Startup, setup, human-only games and read-only visits do not initialize the work
 models. Replays use recorded commands and outcomes. Keep older policy files available while
 saved games reference them. [Training](contributing.md#opponent-training) runs independently of
 production storage.
+
+The December 19 controller adds the frozen [purchase evaluator](../ai/src/commonMain/kotlin/dev/aragos/aor/ai/QualifiedPurchasePolicy.kt)
+in [39 three-player and 44 four-player setups](../server/src/main/resources/automata/advance-purchases-2026-12-19.json).
+It preserves existing opening, Patronage, attack and applicable market-bid behavior. The server
+uses the acting seat's current offers and projections to map the worker's choice to a legal
+alternative with a positive predicted gain. Patronage commands and ties keep Hard's choice.
+After a history edit the server checks the effective setup again before applying an adjustment.
+Other setups keep their existing route. Research runs with a frozen earlier opponent still
+measure that opponent. Verify equivalence or compare afresh before adopting a later candidate.
+
+### Optional playtesting
+
+Only the sole human in an eligible new game can opt in. Every automated seat in that game
+gets the same version. The first assignment is random. Subsequent independent hosted enrollments
+alternate from the account's latest participating game, including unfinished games. Local links
+have no cross-game account. After a completed or abandoned game, the creator can rate difficulty
+and optionally comment, or skip. Either action reveals the assignment and enables one explicitly
+requested, opposite-version rematch with fresh randomness and credentials. Retries open that
+same successor. The creator must still have permission to start games.
+
+The interface hides the assignment during play. This is a courtesy blind comparison because
+the creator controls the browser that runs the bots and can inspect their inputs. Enrollment,
+aggregate client-reported decision time and the revision-bound response live outside replay.
+Responses stay out of player views, logs and feedback attachments. Withdrawal clears current
+study metadata without changing the game's controller or history. Historical backups may retain
+earlier records. [Admin results](deployment.md#game-operations-and-programmatic-access) link
+rematches and distinguish abandonment, edited histories and skipped responses. Keep private
+reports and identifiers out of training and off research hosts.
 
 ## Lifecycle and activity
 

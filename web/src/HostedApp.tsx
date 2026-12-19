@@ -8,6 +8,7 @@ import type {Auth, User} from 'firebase/auth';
 import {errorCode, request, setAuthentication} from './api';
 import type {Account, ApplicationConfig, CreatedGame, GamePage, GameSummary, Session} from './api';
 import {FeedbackInbox, FeedbackInboxLink} from './FeedbackInbox';
+import {PlaytestOptIn, playtestSelection} from './PlaytestOptIn';
 import {AutomatedOpponents} from './AutomatedOpponents';
 import {ChoiceButtons} from './DecisionControls';
 import {defaultVariants, migrateVariants, validVariants, Variants} from './Variants';
@@ -39,6 +40,7 @@ const errors: Record<string, string> = {
     HANDLE_UNAVAILABLE: t('hosted.that-handle-is-already-registered'),
     INVALID_ACCOUNT: t('hosted.use-a-324-character-handle'),
     GAME_CREATION_FORBIDDEN: t('hosted.an-administrator-needs-to-approve'),
+    PLAYTEST_UNAVAILABLE: t('error.PLAYTEST_UNAVAILABLE'),
     UNREGISTERED_PLAYER: t('hosted.one-of-these-players-is'),
     STALE_REVISION: t('hosted.the-game-changed-refresh-the'),
     HISTORY_RANDOMNESS_CHANGED: t('hosted.the-replacement-must-preserve-all'),
@@ -210,10 +212,14 @@ function RegisteredGameForm({me, automataVersion}: {me: Account; automataVersion
         setPlayers(current => current.some(chosen => chosen.id === player.id) ? current : [...current, player]);
         setQuery('');
     }
-    async function create(event: FormEvent) {
+    async function create(event: FormEvent<HTMLFormElement>) {
         event.preventDefault(); setBusy(true); setError('');
         try {
-            const result = await request<CreatedGame>('/api/games', undefined, {name: name.trim(), players: players.map(player => player.id), bots: Array.from({length: botCount}, () => ({})), pauseAfterPhase: botCount > 0 && pauseAfterPhase, options: variants, undoPolicy});
+            const result = await request<CreatedGame>('/api/games', undefined, {
+                name: name.trim(), players: players.map(player => player.id),
+                bots: Array.from({length: botCount}, () => ({})), pauseAfterPhase: botCount > 0 && pauseAfterPhase,
+                options: variants, undoPolicy, ...playtestSelection(event.currentTarget),
+            });
             window.location.assign(`/games/${result.gameId}`);
         } catch (failure) {setError(message(failure)); setBusy(false);}
     }
@@ -235,6 +241,7 @@ function RegisteredGameForm({me, automataVersion}: {me: Account; automataVersion
             <Variants value={variants} onChange={setVariants} disabled={busy}/>
             <p>{t('history.policy')} <HelpLink topic="history" label="Undo policies"/></p><ChoiceButtons label={t('history.policy')} value={undoPolicy} onChange={setUndoPolicy} disabled={busy} choices={['regular-turn', 'competitive', 'friendly-turn', 'linear-game'].map(value => ({value, label: t(`undoPolicy.${value}`)}))}/>
             {undoPolicy === 'linear-game' && <p className="small">{t('history.linearDescription')}</p>}</details>
+            <PlaytestOptIn humans={players.length} bots={botCount} options={variants} disabled={busy}/>
             <Problem value={error}/><button disabled={busy || seatCount < 3}>{busy ? t('hosted.creating') : t('hosted.create-game')}</button>
         </form>}
     </details>;

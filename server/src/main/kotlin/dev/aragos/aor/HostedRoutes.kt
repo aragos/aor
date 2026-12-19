@@ -139,6 +139,19 @@ internal fun Route.hostedRoutes(hosted: HostedServices) {
             )
         }
     }
+    get("/api/admin/playtests") {
+        call.api {
+            call.respondJson(
+                withContext(Dispatchers.IO) {
+                    hosted.requireAdmin(hosted.identity(call.token()))
+                    hosted.administration.playtests(
+                        call.request.queryParameters["after"],
+                        call.pageLimit(),
+                    )
+                }
+            )
+        }
+    }
     get("/api/admin/logs") {
         call.api {
             call.respondJson(

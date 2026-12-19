@@ -333,15 +333,18 @@ try {
     await page.wait(`document.querySelector('.bot-controls').textContent.includes('ended')`, 'terminal automation status');
     assert.equal(await page.evaluate(`document.querySelector('.bot-controls button') === null`), true, 'Closed games expose no automation mutation');
     for (const [count, version] of [
-        [3, 'aor-hard-2026-12-02-1'],
-        [4, 'aor-hard-2026-12-02-1'],
+        [3, 'aor-hard-2026-12-19-1'],
+        [4, 'aor-hard-2026-12-19-1'],
         [5, 'aor-hard-2026-11-30-1'],
         [6, 'aor-hard-2026-12-01-1'],
     ]) {
         await openBotRoom(count, version);
         if (count === 4) await verifyOpeningTokenPurchases(false);
     }
-    await openBotRoom(4, 'aor-hard-2026-12-07-1', {map: 'european'});
+    await openBotRoom(3, 'aor-hard-2026-12-02-1', {map: 'european'});
+    await openBotRoom(4, 'aor-hard-2026-12-07-1', {map: 'european', 'deck-modification': 'enabled'});
+    await verifyOpeningTokenPurchases(true);
+    await openBotRoom(4, 'aor-hard-2026-12-19-1', {map: 'european'});
     await verifyOpeningTokenPurchases(true);
     console.log('Local automated opponents passed: fixed-Hard creation, versioned worker decisions, private bids, draft preservation, single-tab lease/takeover, setup and token flow, pending-worker rewind, explicit resume, phone layout and final abandonment.');
 } finally {

@@ -156,6 +156,7 @@ fun Application.module(
         }
         if (hosted != null) hostedRoutes(hosted)
         botRoutes(gameService, hosted)
+        playtestRoutes(gameService, hosted)
         feedbackRoutes(gameService, hosted, feedbackStore)
         agreementRoutes(gameService, hosted)
         get("/api/health") {
@@ -178,6 +179,7 @@ fun Application.module(
                     "undoPolicy",
                     "name",
                     "pauseAfterPhase",
+                    "playtest",
                 )
                 val bots = body.automatedPlayers()
                 val pauseAfterPhase = body["pauseAfterPhase"]?.boolean() ?: false
@@ -195,18 +197,8 @@ fun Application.module(
                         ?: UndoPolicy.REGULAR_TURN
                 if (undoPolicy == UndoPolicy.FRIENDLY_GAME)
                     throw ServiceFailure(400, "INVALID_UNDO_POLICY")
-                val options = body["options"]
-                val rules =
-                    if (options == null) {
-                        RuleOptions()
-                    } else {
-                        if (!options.isObject) {
-                            throw ServiceFailure(400, "INVALID_REQUEST")
-                        }
-                        options.properties().fold(RuleOptions()) { configured, (key, value) ->
-                            RuleOptionCommand(key, value.string()).resolve(configured)
-                        }
-                    }
+                val rules = body.rules()
+                val playtest = body["playtest"]?.boolean() ?: false
                 val result =
                     withContext(Dispatchers.IO) {
                         val players = body.field("players").array().map(JsonNode::string)
@@ -218,6 +210,7 @@ fun Application.module(
                                 name,
                                 bots,
                                 pauseAfterPhase,
+                                playtest,
                             )
                         } else {
                             hosted.create(
@@ -228,6 +221,7 @@ fun Application.module(
                                 name,
                                 bots,
                                 pauseAfterPhase,
+                                playtest,
                             )
                         }
                     }
@@ -529,5 +523,13 @@ internal suspend fun ApplicationCall.api(block: suspend () -> Unit) {
         respondJson(mapOf("code" to "INVALID_REQUEST"), HttpStatusCode.BadRequest)
     } catch (_: IOException) {
         respondJson(mapOf("code" to "STORAGE_UNAVAILABLE"), HttpStatusCode.ServiceUnavailable)
+    }
+}
+
+internal fun JsonNode.rules(): RuleOptions {
+    val options = this["options"] ?: return RuleOptions()
+    if (!options.isObject) throw ServiceFailure(400, "INVALID_REQUEST")
+    return options.properties().fold(RuleOptions()) { configured, (key, value) ->
+        RuleOptionCommand(key, value.string()).resolve(configured)
     }
 }

@@ -333,7 +333,7 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .account-pending {justify-content:flex-end; padding:.6rem 1rem;}
 .game-header > .account-controls {margin-left:auto;}
 .account-form {display:grid; gap:1rem;}
-.account-form label, .create-registered label {display:grid; gap:.4rem;}
+.account-form label, .create-registered > form > label {display:grid; gap:.4rem;}
 .google-sign-in {display:block; padding:0; margin-inline:auto; border:0; border-radius:4px; background:#fff;}
 .google-sign-in img {display:block; max-width:100%; height:auto;}
 .google-sign-in:hover {background:#fff; box-shadow:0 1px 3px #0003;}
@@ -635,6 +635,9 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
 .final-scores-dialog { width: min(46rem, calc(100vw - 2rem)); }
 .final-scores-dialog .final-scores { border: 0; margin: 0; box-shadow: none; }
 .final-scores-dialog > .close-detail { top: .5rem; right: .5rem; }
+@media (max-width: 700px) {
+    .final-scores-dialog .final-scores { padding: 0 0 .75rem; }
+}
 .marker-reduction { background: var(--blocker-fill); border-inline-start: 3px solid var(--blocker-border); border-radius: 5px; padding: .65rem .75rem; margin-block: .25rem .65rem; }
 .marker-reduction-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; }
 .marker-reduction-heading label { margin: 0; }

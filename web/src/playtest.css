@@ -1,0 +1,55 @@
+.playtest-consent {
+    margin-block: .5rem;
+    padding: .25rem 1rem .8rem;
+    border-radius: 6px;
+    background: var(--preview-fill);
+}
+.playtest-consent label,
+.playtest-ratings label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 44px;
+    margin: 0;
+    font-size: 1rem;
+    cursor: pointer;
+}
+.playtest-consent input,
+.playtest-ratings input {
+    margin: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: var(--link);
+}
+.playtest-consent p { margin: 0; font-size: .95rem; }
+.playtest-options,
+.playtest-results { padding-top: .9rem; border-top: 1px solid var(--resource-border); }
+.playtest-options { margin-top: .75rem; }
+.playtest-results h3 { font-size: 1.25rem; }
+.playtest-results p,
+.playtest-withdraw p { margin: .35rem 0 .75rem; }
+.playtest-results fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.playtest-results legend { padding: 0; font-size: .9rem; font-weight: 600; }
+.playtest-ratings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    gap: .35rem;
+    margin-top: .5rem;
+}
+.playtest-ratings label {
+    justify-content: center;
+    padding: .4rem;
+    border: 1px solid var(--resource-border);
+    border-radius: 5px;
+    font-size: .95rem;
+    font-weight: 500;
+}
+.playtest-ratings label:has(:checked) { border-color: var(--selected); background: var(--selected-fill); }
+.playtest-results textarea { width: 100%; font-size: 1rem; resize: vertical; }
+.playtest-results button,
+.playtest-withdraw button { min-height: 44px; }
+.playtest-withdraw > summary { min-height: 44px; padding-block: .85rem; color: var(--link); }
+@media (max-width: 700px) {
+    .playtest-results textarea { font-size: 16px; }
+    .playtest-results .button-row button { flex-grow: 1; }
+}

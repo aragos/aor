@@ -36,6 +36,7 @@ Production is a Render Docker service, PostgreSQL 18 and Firebase email/password
 | `AOR_FEEDBACK_RESEND_API_KEY` | Server-side Resend sending key for feedback notifications |
 | `AOR_FEEDBACK_EMAIL_FROM` / `AOR_FEEDBACK_EMAIL_TO` | Verified sender address / administrator mailbox |
 | `AOR_PUBLIC_ORIGIN` | HTTPS origin for inbox links, defaults to `RENDER_EXTERNAL_URL` |
+| `AOR_PURCHASE_POLICY` | Defaults to `true`. Set `false` to stop new purchase assignments and enrollment while keeping saved controllers playable. |
 | `AOR_GAME_CREATION_POLICY` | `approved` (default) or `registered` |
 | `AOR_STORAGE` | Image: `postgres`; local: inferred from database URL, else `file` |
 | `AOR_DATABASE_URL` / `DATABASE_URL` | Secret PostgreSQL URL; first takes precedence |
@@ -122,6 +123,7 @@ log exports include authoritative secrets.
 | `GET /api/admin/games?status=all&limit=50&after=…` | Games/status/revision, UUID cursor |
 | `GET /api/admin/players` | Directory/effective creation permissions |
 | `POST /api/admin/players/{uid}/creation` | `{"allowed":true}` grants/revokes creation |
+| `GET /api/admin/playtests?limit=20&after=…` | Current opt-ins, outcomes, controller versions, timing totals and private surveys |
 | `GET /api/admin/logs?limit=20&after=…` | Effective logs, headers/audit; no credential hashes |
 | `GET /api/admin/games/{id}/log[?archive=<name>]` | Current log/archive list or preceding archive |
 | `POST /api/admin/games/{id}/log` | `expectedRevision`, complete `entries`, optional `dryRun:true` |
@@ -137,6 +139,14 @@ python3 scripts/game-admin.py --url https://play.example.com --token-file /tmp/a
 python3 scripts/game-admin.py --url https://play.example.com --token-file /tmp/aor.admin-token.json export --include-archives --output /tmp/aor-games.json
 ./gradlew :server:verifyGameLogs -PgameLogs=/tmp/aor-games.json
 ```
+
+For [automata playtests](design.md#optional-playtesting), use the same admin login with
+`playtests --output /tmp/aor-playtests.json`. Treat the export as private. It includes game
+IDs for separate authorized review, omits seat credentials and game logs, and never feeds
+the training workers. Times are milliseconds. Compare finished games separately from
+abandonments and report both. Worker times are browser measurements excluding network waits.
+Use the assignment switch above for rollback. Once new games exist, keep a server and client
+that understand the December 19 controller and optional study fields in version 7 saves.
 
 ## Player feedback
 

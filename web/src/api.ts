@@ -218,7 +218,10 @@ export type AgreementRequest =
     | {operation: Exclude<AgreementResponse, 'COUNTER'>; offerId: string}
     | {operation: 'PREFERENCE'; alwaysDecline: boolean};
 export type BotAgreementAction = Exclude<AgreementRequest, {operation: 'PREFERENCE'}>;
+export type PlaytestVersion = 'INCUMBENT' | 'IMPROVED';
 export interface Snapshot {
+    /** Only the participant sees enrollment. The version is revealed after responding or skipping. */
+    playtest?: {version?: PlaytestVersion | null} | null;
     agreements?: AgreementsView; agreementReceipts?: string[];
     statistics?: GameStatisticsPoint[];
     automation?: BotAutomation | null;
