@@ -10,6 +10,13 @@ if not Path(__file__).with_name("pool.py").is_file():
 from pool import engines
 
 
+class MissingReceipt(RuntimeError):
+    """The failed input is available to a coordinator for deterministic local diagnosis."""
+    def __init__(self, request):
+        super().__init__("Arena ended before a matched terminal receipt")
+        self.request = request
+
+
 class PairEngine:
     def __init__(self, command, validator):
         self.command = command
@@ -25,7 +32,7 @@ class PairEngine:
         await self.process.stdin.drain()
         line = await asyncio.wait_for(self.process.stdout.readline(), timeout=600)
         if not line:
-            raise RuntimeError("Arena ended before a matched terminal receipt")
+            raise MissingReceipt(request)
         receipt = json.loads(line)
         if not self.validator(receipt, request):
             raise ValueError("Paired arena identity, intervention or outcome mismatch")

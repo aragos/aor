@@ -18,11 +18,20 @@ public final class CampaignArena {
     private final int count;
 
     public CampaignArena(int count, Path assets) throws Exception {
-        this.count = count;
-        this.policy = new ReleasedHard(count, assets);
-        players = IntStream.rangeClosed(1, count)
+        this(standardHeader(count), assets);
+    }
+
+    private static GameHeader standardHeader(int count) {
+        var players = IntStream.rangeClosed(1, count)
             .mapToObj(i -> new Player(new PlayerId("p" + i), "Seat " + i)).toList();
-        header = new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1, true);
+        return new GameHeader(players, players.getFirst().getId(), GameKt.RULES_VERSION, GameKt.DATA_VERSION, 1, 1, 1, true);
+    }
+
+    CampaignArena(GameHeader header, Path assets) throws Exception {
+        this.header = header;
+        players = header.getPlayers();
+        count = players.size();
+        policy = new ReleasedHard(count, assets);
     }
 
     GameState replayStart() {
@@ -127,6 +136,11 @@ public final class CampaignArena {
     }
 
     public Map<String, Object> play(JsonNode request, Controller controller) throws Exception {
+        return play(request, controller, List.of());
+    }
+
+    /** A recorded prefix ends immediately before a decision. The referee simulates all later chance. */
+    Map<String, Object> play(JsonNode request, Controller controller, List<String> prefix) throws Exception {
         var seedNode = request.required("seed");
         var seatNode = request.required("seat");
         if (!seedNode.isIntegralNumber() || !seedNode.canConvertToLong() || !seatNode.isInt())
@@ -158,12 +172,17 @@ public final class CampaignArena {
         var random = new Random(seed);
         var history = new History(trace);
         var discussion = new Discussion(trace, controller);
-        for (var option : options.configurationCommands())
-            history.apply(TextCodec.INSTANCE.parseAction(option.toText(), history.state, header.getCreatorId()));
+        if (prefix.isEmpty()) {
+            for (var option : options.configurationCommands())
+                history.apply(TextCodec.INSTANCE.parseAction(option.toText(), history.state, header.getCreatorId()));
+            history.apply(TextCodec.INSTANCE.parseAction("start", history.state, header.getCreatorId()));
+            history.resolve(random);
+        } else {
+            for (var line : prefix) history.apply(TextCodec.INSTANCE.parse(line));
+            history.resolve(random);
+        }
         if (!history.state.getRules().equals(options) || history.state.getRebuiltMarkerBonus() != RebuiltMarkerBonus.EXCLUDE)
             throw new IllegalStateException("Effective setup differs from request");
-        history.apply(TextCodec.INSTANCE.parseAction("start", history.state, header.getCreatorId()));
-        history.resolve(random);
 
         String initialDealDigest = history.prefix();
         String capitalSetupDigest = null;
