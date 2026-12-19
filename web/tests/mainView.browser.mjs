@@ -52,10 +52,10 @@ export async function checkMainView(page) {
     for (const width of [701, 860, 1024, 1280]) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
         await page.wait("!document.querySelector('#tab-players')", 'horizontal workspaces');
-        assert(await page.evaluate(`(() => {
+        assert(await page.evaluate(`document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => {
             const tabs = document.querySelector('.workspace-tabs');
-            return tabs.scrollWidth <= tabs.clientWidth + 1;
-        })()`), `Workspace tabs fit alongside map controls at ${width}px`);
+            resolve(tabs.scrollWidth <= tabs.clientWidth + 1);
+        })))`), `Workspace tabs fit alongside map controls at ${width}px`);
     }
     await page.evaluate(`document.querySelector('#tab-map').focus()`);
     await page.send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39});

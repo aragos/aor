@@ -683,6 +683,7 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
     .player-notes { gap: .6rem; }
     .player-notes textarea { min-height: 4.5rem; font-size: 16px; padding: .7rem; }
     .notes-actions { padding-inline-end: 36px; }
+    .notes-actions > [role="status"] { flex: 1 0 5rem; }
     .notes-actions button { padding-inline: .5rem; }
     .notes-conflict button { flex: 1; align-self: stretch; }
     .workspace-side { height: auto; max-height: 55dvh; }
@@ -1068,14 +1069,23 @@ button.action-pane-toggle { position: relative; align-self: center; flex: 0 0 32
     display: block; grid-column: 2 / -1; position: static; margin: 0; font-size: .75rem; line-height: 1.2; white-space: nowrap;
 }
 @media (min-width: 701px) {
+    /* The zoom controls and pane toggle share the bar. Size labels against the remaining space. */
+    .workspace-tabs { container: workspace-tabs / inline-size; }
     @container workspace-bar (max-width: 58rem) {
         .workspace-tabs { gap: .5rem; padding-inline: .6rem; overflow-x: auto; }
         .workspace-tabs:has(#tab-agreements) ~ .map-controls { display: none; }
     }
-    @container workspace-bar (max-width: 39rem) {
-        .workspace-tabs { justify-content: space-between; }
-        .workspace-tabs button { min-width: 44px; }
-        .workspace-tabs button:not([data-agreement-attention]) > span { display: none; }
+    @container workspace-tabs (max-width: 43rem) {
+        .workspace-tabs button:not([data-agreement-attention]) { flex: 1; min-width: 44px; }
+        .workspace-tabs button > span { display: none; }
+        .workspace-tabs [data-agreement-attention] { grid-template-columns: auto auto; justify-content: center; }
+        .workspace-tabs [data-agreement-attention]::after { grid-column: 2; }
+        .workspace-tabs [data-agreement-attention] .table-icon { grid-row: 1; }
+        .workspace-tabs small.agreement-tab-status { grid-column: 1 / -1; white-space: normal; }
+    }
+    @container workspace-tabs (max-width: 54rem) {
+        .workspace-tabs:has(#tab-agreements) button:not([data-agreement-attention]) > span { display: none; }
+        .workspace-tabs:has(#tab-agreements) button:not([data-agreement-attention]) { flex: 1; min-width: 44px; }
     }
 }
 @media (max-width: 700px) {
