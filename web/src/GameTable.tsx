@@ -1,12 +1,11 @@
-import {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {useContext, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {ApiError, Snapshot, TokenPurchaseQuoteResponse} from './api';
 import {LabelMessage, PlayerLabel, PlayerLabels, ProvinceLabel} from './IdentityLabel';
 import {label, purchasePassLabel} from './labels';
 import {t} from './messages';
 import {DecisionActions, PlanningActions} from './DecisionActions';
 import {Controls} from './Controls';
-import {CommandDock} from './CommandDock';
-import {TableTools} from './TableTools';
+import {TableMenu} from './TableMenu';
 import {Activity, ActionResultNotice} from './Activity';
 import {TableIcon} from './TableIcon';
 import {PlayerFeedback} from './PlayerFeedback';
@@ -33,7 +32,7 @@ import {DiagnosticMessage} from './DiagnosticMessage';
 import {ActivityPlanner, useActivityPlanner} from './ActivityPlanner';
 import type {QuotePlan, WritePlan} from './ActivityPlanner';
 import {AppLogo} from './AppLogo';
-import {AccountControls} from './AccountControls';
+import {AccountContext, AccountControls} from './AccountControls';
 import {useActionResult} from './useActionResult';
 import {HelpLink, ReferenceCatalogContext, ReferenceGameContext} from './HelpLink';
 import {PersonalOptions, usePersonalOptions} from './PersonalOptions';
@@ -53,13 +52,14 @@ export type QuotePurchase = (amount: number) => Promise<PurchaseQuote>;
 const ACTIVITY_PIN_QUERY = '(min-width: 1400px)';
 const MOBILE_QUERY = '(max-width: 700px)';
 
-export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback, requestNotes, writePlaytest}: {
+export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback, requestNotes, writePlaytest}: {
     snapshot: Snapshot; busy: boolean; submit: (command: string) => Promise<boolean>;
     connectionError: string; actionError: ApiError | null; quotePurchase: QuotePurchase;
-    editHistory?: (fromEntry: number, lines: string[]) => Promise<boolean>;
     writePlan?: WritePlan; quotePlan?: QuotePlan; loadRewindTargets?: LoadRewindTargets; writeAbandonment?: WriteAbandonment;
     botAutomation?: BotControlState; writeAgreement?: WriteAgreement; sendFeedback?: SendPlayerFeedback; requestNotes?: RequestNotes; writePlaytest?: WritePlaytest;
 }) {
+    const account = useContext(AccountContext);
+    const user = account && 'handle' in account ? account : null;
     const personalOptions = usePersonalOptions(liveSnapshot, requestBusy, sendCommand);
     const planner = useActivityPlanner(liveSnapshot, writePlan, quotePlan);
     const snapshot = planner.effective;
@@ -248,30 +248,48 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             values={{province: <ProvinceLabel snapshot={snapshot} id={competitionProvince}/>}}/>
         : prompt ? label(prompt, 'table.prompt') : t('game.waiting');
     const decision = inactive ? t('hosted.gameStatus', {status: t(`gameStatus.${snapshot.status}`)}) : finished ? t('game.finalScores') : decisionTitle;
-    const tools = <TableTools revision={snapshot.revision} personal={<PersonalOptions options={personalOptions}>
-        {agreements?.alwaysDecline != null && writeAgreement && liveSnapshot.status === 'ACTIVE' && !finished &&
-            <div className="agreement-preference"><label className="check-label"><input type="checkbox"
-                checked={agreements.alwaysDecline} disabled={requestBusy} aria-describedby="agreement-preference-scope"
-                onChange={event => void writeAgreement({operation: 'PREFERENCE', alwaysDecline: event.target.checked})}/>
-                {t('options.declineAgreements')}</label>
-                <p id="agreement-preference-scope" className="small muted">{t('options.declineAgreementsScope')}</p></div>}
-    </PersonalOptions>}
-        configuration={<div className="table-configuration">
-            <dl className="detail-list">{snapshot.game.ruleOptions.map(option => <div key={option.key}>
-                <dt>{t(`option.${option.key}`)}</dt><dd>{t(`optionValue.${option.value}`)}</dd>
-            </div>)}</dl>
+    const undoPolicy = liveSnapshot.undo?.policy.toLowerCase().replace(/_/g, '-');
+    const personalMenu = <TableMenu id="personal" name={user ? `@${user.handle}` : me?.name}>
+        <PersonalOptions options={personalOptions}/>
+        {me && !snapshot.accountId && <details className="private-seat-link"><summary>{t('links.yourSeat').replace('{name}', me.name)}</summary>
+            <p>{t('links.keepPrivate')}</p><a className="button secondary" download="aor-private-seat.txt"
+                href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${me.name}\n${window.location.href}\n`)}`}>{t('links.save')}</a>
+        </details>}
+        {user && <button type="button" className="secondary sign-out" onClick={user.signOut}>{t('hosted.sign-out')}</button>}
+    </TableMenu>;
+    const gameMenu = <TableMenu id="configuration" name={liveSnapshot.name}>
+        <div className="table-configuration">
+            <dl className="detail-list">
+                {liveSnapshot.game.ruleOptions.map(option => <div key={option.key}>
+                    <dt>{t(`option.${option.key}`)}</dt><dd>{t(`optionValue.${option.value}`)}</dd>
+                </div>)}
+                {undoPolicy && <div>
+                    <dt>{t('history.policy')}</dt>
+                    <dd>{t(`undoPolicy.${undoPolicy}`)} <HelpLink topic={`undo-${undoPolicy}`} label={t('history.policy')}/></dd>
+                </div>}
+            </dl>
+            {agreements?.alwaysDecline != null && writeAgreement && liveSnapshot.status === 'ACTIVE' && !finished &&
+                <div className="agreement-preference">
+                    <label className="check-label">
+                        <input type="checkbox" checked={agreements.alwaysDecline} disabled={requestBusy}
+                            aria-describedby="agreement-preference-scope"
+                            onChange={event => void writeAgreement({operation: 'PREFERENCE', alwaysDecline: event.target.checked})}/>
+                        {t('options.declineAgreements')}
+                    </label>
+                    <p id="agreement-preference-scope" className="small muted">{t('options.declineAgreementsScope')}</p>
+                </div>}
             {writeAbandonment && <AbandonmentTools snapshot={liveSnapshot} busy={requestBusy} write={writeAbandonment}/>}
             {botAutomation && <BotControls snapshot={liveSnapshot} {...botAutomation}/>}
             {playtest && !showResults && <PlaytestOptions key={humanSeat} write={playtest}/>}
-        </div>}
-        commands={!spectator && <CommandDock snapshot={snapshot} busy={busy} submit={submit} editHistory={editHistory}/>}/>;
+        </div>
+    </TableMenu>;
     return <ReferenceCatalogContext.Provider value={snapshot.game.catalog}>
         <ReferenceGameContext.Provider value={{viewerId: liveSnapshot.viewerId,
             players: liveSnapshot.game.players.every(player => player.capital !== null) ? liveSnapshot.game.players : [], turnOrder: liveSnapshot.game.turnOrder,
             orderBoxes: liveSnapshot.game.orderBoxes, commodityCards: liveSnapshot.game.commodityCards,
             commodityPayouts: liveSnapshot.game.commodityPayouts,
             unplayedCards: liveSnapshot.game.unplayedCards,
-            cardInspections: liveSnapshot.game.cardInspections}}><main className={`game-shell game-table ${hasContext ? 'has-context' : ''} ${spectator ? 'spectator-table' : ''}`}>
+            cardInspections: liveSnapshot.game.cardInspections}}><main data-revision={liveSnapshot.revision} className={`game-shell game-table ${hasContext ? 'has-context' : ''} ${spectator ? 'spectator-table' : ''}`}>
         {expansionPass !== null && <CardInspectionDialog label={t('action.pass')} close={() => setExpansionPass(null)}>
             <h2>{t('action.pass')}</h2><p>{t('controls.confirmExpansionPass')}</p>
             {expansionPass !== snapshot.revision && <p className="blocker">{t('history.staleDraft')}</p>}
@@ -281,26 +299,29 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
         </CardInspectionDialog>}
         <div className="table-overview">
             <header className="game-header">
-                <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1><div className="game-heading"><strong className="game-name" title={snapshot.name}>{snapshot.name}</strong>
-                    <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p></div></div>
+                <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1>
+                    <div className="game-heading">
+                        {gameMenu}
+                        <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p>
+                    </div>
+                </div>
                 <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
                 {sendFeedback && humanSeat &&
                     <PlayerFeedback key={humanSeat} snapshot={liveSnapshot} send={sendFeedback}/>}
-                {me && !snapshot.accountId && <details className="private-seat-link"><summary>{t('links.yourSeat').replace('{name}', me.name)}</summary>
-                    <p>{t('links.keepPrivate')}</p><a className="button secondary" download="aor-private-seat.txt"
-                        href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${me.name}\n${window.location.href}\n`)}`}>{t('links.save')}</a>
-                </details>}
                 {showResults && <button type="button" className="secondary final-scores-toggle" onClick={() => setScoresOpen(true)}>
                     {t(finished ? 'game.finalScores' : 'playtest.title')}
                 </button>}
-                <AccountControls showGames={false}/>
+                {account && 'openSignIn' in account && <AccountControls/>}
+                {personalMenu}
             </header>
-            {liveSnapshot.status === 'ACTIVE' && !finished && showBotPause &&
-                workspace !== 'activity' && (!activityPinned || expandedMap) &&
-                <button type="button" className="secondary bot-activity-shortcut" aria-controls="workspace-activity"
-                    onClick={openActivity}>{t('bots.viewActivity')}</button>}
-            {inactive && <p className="ending-notice" role="status">{snapshot.status === 'ABANDONED' && snapshot.events.some(event => event.kind === 'ABANDONMENT_AGREE' && event.detail === 'UNANIMOUS') ? t('abandonment.ended') : t('hosted.inactive', {status: t(`gameStatus.${snapshot.status}`).toLowerCase()})}</p>}
-            {connectionError && <p className="error connection-error" role="alert">{t(`error.${connectionError}`)}</p>}
+            <div className="table-notices">
+                {liveSnapshot.status === 'ACTIVE' && !finished && showBotPause &&
+                    workspace !== 'activity' && (!activityPinned || expandedMap) &&
+                    <button type="button" className="secondary bot-activity-shortcut" aria-controls="workspace-activity"
+                        onClick={openActivity}>{t('bots.viewActivity')}</button>}
+                {inactive && <p className="ending-notice" role="status">{snapshot.status === 'ABANDONED' && snapshot.events.some(event => event.kind === 'ABANDONMENT_AGREE' && event.detail === 'UNANIMOUS') ? t('abandonment.ended') : t('hosted.inactive', {status: t(`gameStatus.${snapshot.status}`).toLowerCase()})}</p>}
+                {connectionError && <p className="error connection-error" role="alert">{t(`error.${connectionError}`)}</p>}
+            </div>
         </div>
         <div className="table-workspace" data-activity-pinned={activityPinned && !expandedMap} data-map-expanded={expandedMap}>
             <section id="workspace-players" className="players-workspace" hidden={mobile && workspace !== 'players'}
@@ -312,7 +333,6 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                         label={t(playersExpanded ? 'table.minimizePlayers' : 'table.expandPlayers')}
                         controls="player-overview" onToggle={() => setPlayersExpanded(current => !current)}/>}
                 </div>
-                {tools}
             </section>
             <div className="workspace-bar">
                 <nav className="workspace-tabs" role="tablist" aria-label={t('table.workspace')} aria-orientation={mobile ? 'vertical' : 'horizontal'}>

@@ -29,7 +29,7 @@ async function press(selector) {
 async function openNotes() {
     await press('#tab-notes');
     await page.wait("document.querySelector('.workspace-main #workspace-notes #player-notes')?.checkVisibility()", 'private editor');
-    assert.equal(await page.evaluate("document.querySelector('#tool-tab-notes')"), null, 'Notes has a single home');
+    assert.equal(await page.evaluate("document.querySelectorAll('[aria-controls=workspace-notes]').length"), 1, 'Notes has a single home');
     assert(await page.evaluate(`['#workspace-actions', '.table-hand'].every(selector => document.querySelector(selector).checkVisibility()) &&
         !document.querySelector('#workspace-map').checkVisibility()`), 'Notes replaces the map and keeps actions and hand visible');
 }
@@ -126,6 +126,11 @@ try {
     await page.fill('#player-notes', 'Discard after loss of access');
     assert(await page.evaluate(`document.querySelector('.notes-actions button').getBoundingClientRect().bottom <=
         document.querySelector('#workspace-notes').getBoundingClientRect().bottom`), 'Save fits above phone actions');
+    assert(await page.evaluate(`['.notes-actions button', '.bid-action', '#tool-configuration', '#tool-personal'].every(selector => {
+        const button = document.querySelector(selector);
+        const bounds = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+    })`), 'Save, Update bid and both header menus stay reachable together');
     await page.evaluate(`const send = window.fetch.bind(window);
         window.fetch = async (url, init) => String(url).endsWith('/notes')
             ? Response.json({code: 'REGISTRATION_REQUIRED'}, {status: 403}) : send(url, init); true`);

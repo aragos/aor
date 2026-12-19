@@ -11,7 +11,7 @@ const click = (page, selector) => page.evaluate(`(() => {
 
 async function visit(page, web, actor, revision) {
     await page.send('Page.navigate', {url: web + actor.path});
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() === 'Revision ${revision}'`,
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${revision}'`,
         'live purchase decision');
 }
 
@@ -112,7 +112,7 @@ async function checkRenaissance(page, web, game, actor, state) {
 
     // Restore the same live window to check the other Renaissance commitment independently.
     const restored = await game.send(actor, 'undo');
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() === 'Revision ${restored.revision}' && document.querySelector('.card-purchase-choices button')`,
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${restored.revision}' && document.querySelector('.card-purchase-choices button')`,
         'Renaissance window restored');
     await click(page, scheduled('pass'));
     await page.wait(`document.querySelector(${JSON.stringify(scheduled('pass'))})?.getAttribute('aria-pressed') === 'true'`,
@@ -122,7 +122,7 @@ async function checkRenaissance(page, web, game, actor, state) {
     await page.wait(`document.querySelector('.decision-panel [role="alert"]') && !document.querySelector('.renaissance-turn-pass').disabled`,
         'the rejected turn-long pass can be retried');
     await page.click('Pass for the rest of this turn');
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() !== 'Revision ${restored.revision}'`,
+    await page.wait(`Number(document.querySelector('.game-table')?.dataset.revision) > ${restored.revision}`,
         'the turn-long pass preserves and executes the scheduled card Pass');
     const passed = await game.snapshot(actor);
     assert(passed.history.includes(`${actor.id}: pass-renaissance`));
@@ -131,10 +131,10 @@ async function checkRenaissance(page, web, game, actor, state) {
         restored.history.filter(line => line === `${actor.id}: pass`).length + 1,
         'The turn-long pass resolves Renaissance and executes exactly the scheduled card Pass');
     await page.reload();
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() === 'Revision ${passed.revision}' && !document.querySelector('.renaissance-turn-pass')`,
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${passed.revision}' && !document.querySelector('.renaissance-turn-pass')`,
         'the resolved Renaissance offer stays closed after reload');
     const swapWindow = await game.send(actor, `undo ${restored.undo.entryCount}`);
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() === 'Revision ${swapWindow.revision}' && document.querySelector('.card-purchase-choices button')`,
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${swapWindow.revision}' && document.querySelector('.card-purchase-choices button')`,
         'independent swap window restored');
     await click(page, scheduled('buy-card'));
     await page.wait(`document.querySelector(${JSON.stringify(scheduled('buy-card'))})?.getAttribute('aria-pressed') === 'true'`, 'card Buy scheduled');
@@ -147,7 +147,7 @@ async function checkRenaissance(page, web, game, actor, state) {
     assert(Math.abs(widths[0] - widths[1]) <= 1, 'Both Renaissance commitments stay readable on a phone');
     const command = swapWindow.legalChoices.commands.find(command => command.startsWith('swap-order '));
     await click(page, '.selected-action-confirmation');
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() !== 'Revision ${swapWindow.revision}'`, 'swap commits with scheduled Buy intact');
+    await page.wait(`Number(document.querySelector('.game-table')?.dataset.revision) > ${swapWindow.revision}`, 'swap commits with scheduled Buy intact');
     let after = await game.snapshot(actor);
     assert(after.history.includes(`${actor.id}: ${command}`));
     assert.notDeepEqual(after.game.turnOrder, state.game.turnOrder);

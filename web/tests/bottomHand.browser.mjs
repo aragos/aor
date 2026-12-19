@@ -262,17 +262,19 @@ export async function checkBottomHand(page, web, baseline) {
         await click('.card-inspection-dialog .close-detail');
 
         assert.equal(await page.evaluate(`document.querySelector('.table-effects')`), null, 'Turn information has no bottom disclosure');
-        if (mobile) await click('#tab-players');
-        for (const selector of ['#tool-tab-configuration', '#tool-tab-commands']) {
-            await assertControlReachable(page, `${selector}`, `${viewport} auxiliary expander ${selector}`);
-            await click(`${selector}`);
-            await page.wait(`(document.querySelector('${selector}').getAttribute('aria-selected') === 'true')`, `${selector} opens`);
-            await assertBottomHandVisible(page, `${viewport} open ${selector}`);
+        const handBounds = () => page.evaluate(`document.querySelector('.table-hand').getBoundingClientRect().toJSON()`);
+        for (const selector of ['#tool-configuration', '#tool-personal']) {
+            await assertControlReachable(page, selector, `${viewport} menu trigger ${selector}`);
+            const before = await handBounds();
+            await click(selector);
+            await page.wait(`document.querySelector('${selector}[aria-expanded=true]')`, `${selector} opens`);
+            assert.deepEqual(await handBounds(), before, 'Opening a menu leaves the hand in place');
+            await capture(selector.slice(1));
+            await click('.tool-close');
+            await page.wait(`document.querySelector('${selector}[aria-expanded=false]')`, `${selector} closes`);
+            await assertBottomHandVisible(page, `${viewport} after closing ${selector}`);
         }
-        assert.equal(await page.evaluate(`document.querySelector('.command-private-hand, .command-dock [data-hand-card]')`), null, 'Commands do not repeat the private hand');
-        await capture('tools');
-        await click('.tool-close');
-        await page.wait(`!document.querySelector('.tool-bar [aria-selected=true]')`, 'Tools close');
+        assert.equal(await page.evaluate(`document.querySelector('.tool-panel [data-hand-card]')`), null, 'Menus do not repeat the private hand');
     }
 
     for (const [width,height,mobile] of [[1280,800,false],[390,844,true]]) {
@@ -326,14 +328,15 @@ export async function checkBottomHand(page, web, baseline) {
         await page.wait(`document.querySelector('.player-summary.is-viewer').open`, 'Viewer details open');
         await click('.player-summary:has(.player-detail:popover-open) > summary');
         await page.wait(`!document.querySelector('.player-detail:popover-open')`, 'Player detail closes before returning to tools');
-        await assertControlReachable(page, '#tool-tab-commands', `${width} expanded hand and Commands`);
-        await click('#tool-tab-commands');
-        await page.wait(`(document.querySelector('#tool-tab-commands').getAttribute('aria-selected') === 'true')`, 'Commands open after closing player details with the hand expanded');
+        await assertControlReachable(page, '#tool-configuration', `${width} expanded hand and game menu`);
+        await click('#tool-configuration');
+        await page.wait(`document.querySelector('.table-configuration').checkVisibility()`, 'Game menu opens after closing player details');
         await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         if (process.env.AOR_BROWSER_ARTIFACTS) await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `aor-bottom-hand-${width}-expanded-and-tools.png`));
-        await assertBottomHandVisible(page, `${width} expanded hand with Commands after player inspection`);
+        assert.equal(await page.evaluate(`document.querySelector('.hand-toggle').getAttribute('aria-expanded')`), 'true', 'Opening game options keeps the hand expanded');
         await click('.tool-close');
-        await page.wait(`!(document.querySelector('#tool-tab-commands').getAttribute('aria-selected') === 'true')`, 'Combined Commands closes');
+        await page.wait(`document.querySelector('#tool-configuration[aria-expanded=false]')`, 'Game menu closes');
+        await assertBottomHandVisible(page, `${width} expanded hand after closing game options`);
         await click('.hand-toggle');
     }
 

@@ -135,12 +135,17 @@ try {
     const preference = await visit(offline);
     pages.push(preference);
     const idleIcon = await preference.evaluate(iconHref);
-    await click(preference, '#tool-tab-personal');
-    const checkbox = `[...document.querySelectorAll('.personal-options label')]
-        .find(label => label.textContent.includes('Always decline agreement offers'))?.querySelector('input')`;
-    await preference.wait(`${checkbox}?.checkVisibility()`, 'personal agreement preference');
+    await click(preference, '#tool-personal');
+    await preference.wait(visible('#tool-panel-personal .personal-options'), 'Personal options open');
+    assert.doesNotMatch(await preference.evaluate(`${exists('#tool-panel-personal')}.textContent`),
+        /Always decline agreement offers/, 'Personal options omit the game-specific preference');
+    await click(preference, '#tool-configuration');
+    const checkbox = exists('#tool-panel-configuration .table-configuration .agreement-preference input[type=checkbox]');
+    await preference.wait(`${checkbox}?.checkVisibility()`, 'Agreement preference in Game options');
+    assert.equal(await preference.evaluate(`document.querySelectorAll('.agreement-preference').length`), 1);
+    assert.equal(await preference.evaluate(`${checkbox}.labels[0].textContent.trim()`), 'Always decline agreement offers');
     await preference.evaluate(`${checkbox}.click()`);
-    await preference.wait(`${checkbox}?.checked && !${checkbox}.disabled`, 'saved personal preference');
+    await preference.wait(`${checkbox}?.checked && !${checkbox}.disabled`, 'Saved agreement preference for this game');
     await close(pages.pop());
 
     const actor = await visit(first);
@@ -274,7 +279,7 @@ try {
 
     // The last actor still has the rest of their card round. The sponsor has already passed.
     await volunteer.send('Page.bringToFront');
-    await volunteer.wait(`document.querySelector('#tool-tab-commands small')?.textContent.endsWith(' ${played.revision}')`,
+    await volunteer.wait(`document.querySelector('.game-table')?.dataset.revision === '${played.revision}'`,
         'the final player sees the current card-play revision');
     if (!(await volunteer.evaluate(visible(payoutRow)))) await click(volunteer, '#tab-agreements');
     assert.equal(await volunteer.evaluate(`${exists(payoutRow + ' select')}.value`), 'LOW',

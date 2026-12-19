@@ -93,7 +93,11 @@ export async function checkSetupEvidence(page, web) {
         await page.reload();
         await page.wait(`document.querySelector('.pending-submission')?.textContent.includes('$9')`,'bid survives reload');
         assert.equal((await snapshot(other)).pendingBid,null,'Other seats cannot see the bid');
-        await page.evaluate(`document.querySelector('.private-seat-link').open=true`);
+        await page.evaluate(`document.querySelector('#tool-personal').click()`);
+        await page.wait(`document.querySelector('.private-seat-link summary').checkVisibility()`, 'Private link in the seat menu');
+        await page.evaluate(`document.querySelector('.private-seat-link summary').click()`);
+        await page.wait(`document.querySelector('.private-seat-link a').checkVisibility()`, 'Save private link');
+        assert.equal(await page.evaluate(`document.querySelector('.sign-out')`), null, 'Local seats have no account to sign out');
         const saved=await page.evaluate(`decodeURIComponent(document.querySelector('.private-seat-link a').getAttribute('href').split(',')[1])`);
         assert(saved.includes(creator.token)); assert(!saved.includes(other.token));
         await checkAccessibleNames(page); await checkContrast(page,'private-bid');
