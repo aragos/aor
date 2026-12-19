@@ -35,6 +35,8 @@ def check(path, original_thread):
 
 def follow_up(db, path, thread, now):
     """Use the existing private checkpoint runner when discovery or release work needs an owner."""
+    if paired_bridge.refill(path, db, thread, now, private_checkpoint):
+        return
     marker = paired_bridge.marker(path)
     if not marker:
         return
