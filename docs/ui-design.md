@@ -45,8 +45,8 @@ Paths are relative to [web/src](../web/src/).
   highlights provinces without replacing drafts. Track popups follow public updates/retain positions;
   shared commodity cards switch within one payout popup. Projected live warnings explain voided cards
   and legal no-target plays that consume a card without effect.
-- Keep zoom/Fit/help beside workspace tabs, hiding them when space is insufficient; keyboard/gestures
-  remain. The desktop expand control gives the map and hand the full width and hides the action pane
+- Float zoom and help inside the map when space allows. Keep keyboard and gesture controls
+  available. The desktop expand control gives the map and hand the full width and hides the action pane
   until the map is minimized or another workspace opens. Preserve action drafts through the toggle.
   No parallel map panel. Public remaining-card lookup lists introduced cards not publicly played or
   discarded (including hidden hands/losses); recurring cards reset next shuffle, squares stay excluded.
@@ -89,12 +89,12 @@ neighboring chrome away from the hit area before increasing the panel’s reserv
 | Panel | Moving edge and retained context |
 | --- | --- |
 | Desktop players | Bottom edge, at the right corner. Minimize to capital/handle and turn or submission status. Keep individual player details available. |
-| Desktop map | Right edge. Expand the map and hand to full width, temporarily hiding actions and the Activity pin. Restore the split and its draft. Zoom and Fit stay to the left. |
+| Desktop map | Right edge. Expand the map and hand to full width, temporarily hiding actions and the Activity pin. Restore the split and its draft. |
 | Hand | Top edge. Start with details on desktop and titles on phones. Keep card selection in both modes, and scroll the title row when necessary. On phones, the floating face and hit area sit inside the right end of the tray. |
 | Phone actions | Top edge. Keep the title and Undo available when minimized. Polling and workspace changes preserve the choice, and new decisions or selections reopen it. |
 
 Keep workspace and tool navigation on their tabs, Activity placement on its pin, dismissal on Close,
-magnification on map zoom/Fit, and feedback in its dialog. Use the panel edge pattern for layout changes that preserve the
+magnification on the map, and feedback in its dialog. Use the panel edge pattern for layout changes that preserve the
 panel’s identity, drafts, and selection. Verify neighboring hit targets in both states.
 
 ## Draft and result lifetimes

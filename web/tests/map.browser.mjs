@@ -219,7 +219,7 @@ await page.send('Page.navigate', {url: web + actor.path});
     await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Mediterranean inspection zoom');
     await page.screenshot(join(artifacts,'aor-mediterranean-seas.png'),1440);
     await checkSeaTexture(page);
-    await page.click('Fit map');
+    await page.fitMap();
     await page.screenshot(join(artifacts,'aor-connected-seas-phone.png'),390,844,true);
     await checkSeaTexture(page);
     await page.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
@@ -260,7 +260,7 @@ await page.send('Page.navigate', {url: web + actor.path});
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-400,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Edinburgh Biscay frontage zoom');
             await page.screenshot(join(artifacts,'aor-edinburgh-biscay.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'belgrade') {
             const adriaticNameFits=await page.evaluate(`(() => {const sea=document.querySelector('[data-sea="ADRIATIC_SEA"]');const path=sea.querySelector('.sea-shape');const text=sea.querySelector('.sea-name');const bounds=text.getBBox();const matrix=path.getScreenCTM().inverse().multiply(text.getScreenCTM());return [0,.5,1].every(dx=>[0,.5,1].every(dy=>path.isPointInFill(new DOMPoint(bounds.x+bounds.width*dx,bounds.y+bounds.height*dy).matrixTransform(matrix))));})()`);
@@ -276,7 +276,7 @@ await page.send('Page.navigate', {url: web + actor.path});
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-500,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Belgrade coastal access zoom');
             await page.screenshot(join(artifacts,'aor-belgrade-coast.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'paris' || province === 'chester' || province === 'durazzo') {
             assert.equal(await page.evaluate(`document.querySelectorAll('[data-connected-sea]').length`), 0, province+' has no direct sea access');
@@ -286,21 +286,21 @@ await page.send('Page.navigate', {url: web + actor.path});
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-500,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Durazzo coast without sea access zoom');
             await page.screenshot(join(artifacts,'aor-durazzo-coast.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'smyrna') {
             const point=await page.evaluate(`(() => {const svg=document.querySelector('.world-map');svg.scrollIntoView({block:'center',behavior:'instant'});const point=new DOMPoint(2210,1490).matrixTransform(svg.getScreenCTM());return {x:point.x,y:point.y};})()`);
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-400,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Smyrna sea access zoom');
             await page.screenshot(join(artifacts,'aor-smyrna-seas.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'chester') {
             const point=await page.evaluate(`(() => {const svg=document.querySelector('.world-map');svg.scrollIntoView({block:'center',behavior:'instant'});const point=new DOMPoint(580,460).matrixTransform(svg.getScreenCTM());return {x:point.x,y:point.y};})()`);
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-500,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Irish Sea coast zoom');
             await page.screenshot(join(artifacts,'aor-irish-sea-coasts.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'malmo' || province === 'lubeck') {
             const support = province === 'malmo' ? 'malmo stockholm' : 'copenhagen lubeck';
@@ -318,14 +318,14 @@ await page.send('Page.navigate', {url: web + actor.path});
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-600,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Denmark ownership zoom');
             await page.screenshot(join(artifacts,'aor-denmark-ownership.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'kongsberg') {
             const point=await page.evaluate(`(() => {document.querySelector('.world-map').scrollIntoView({block:'center',behavior:'instant'});const rect=document.querySelector('[data-map-province="kongsberg"]').getBoundingClientRect();return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};})()`);
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-400,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Scandinavian land border zoom');
             await page.screenshot(join(artifacts,'aor-scandinavian-land-border.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
         if (province === 'visby') {
             // Expansion eligibility also draws an outline; only white means a neighbor.
@@ -338,7 +338,7 @@ await page.send('Page.navigate', {url: web + actor.path});
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-450,modifiers:2});
             await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2])<${fitWidth}-.01`, 'Baltic inspection zoom');
             await page.screenshot(join(artifacts,'aor-baltic-connections.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
             await page.screenshot(join(artifacts,'aor-baltic-phone.png'),390,844,true);
             await page.send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
         }
@@ -458,7 +458,7 @@ await page.send('Page.navigate', {url: web + actor.path});
     assert.equal(await page.evaluate(`document.querySelector('.map-toolbar input[type=search]')`), null, 'Map search menu removed');
     await page.evaluate(`document.querySelector('[aria-label="Zoom in"]').click()`);
     const zoomed = await page.evaluate(`document.querySelector('.world-map').getAttribute('viewBox')`);
-    await page.click('Fit map');
+    await page.fitMap();
     assert.notEqual(await page.evaluate(`document.querySelector('.world-map').getAttribute('viewBox')`), zoomed);
     await checkMapGestures(page);
     await page.screenshot(join(artifacts, 'aor-map-fit.png'), 1440);
@@ -608,7 +608,7 @@ await page.send('Page.navigate', {url: web + actor.path});
             const point=await page.evaluate(`(() => {const piece=document.querySelector('[data-province-label="copenhagen"] [data-piece-kind]');const rect=piece.getBoundingClientRect();return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};})()`);
             await page.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:-550,modifiers:2});
             await page.screenshot(join(artifacts,'aor-crowded-zoom.png'),1440);
-            await page.click('Fit map');
+            await page.fitMap();
         }
     }
     const pirateFixture = await show({legalChoices: {commands: ['play hand-pirates']}, game: {stage: 'PLAY_CARDS',

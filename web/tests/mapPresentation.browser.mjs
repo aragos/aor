@@ -92,7 +92,7 @@ export async function checkMapPresentation(page, web) {
                     [-2, 0, 2].some(offset => shaft.isPointInStroke(new DOMPoint(tip.x + offset * normal.x, tip.y + offset * normal.y))));
             }).map(arrow => arrow.dataset.support)`);
             assert.deepEqual(protrudingShafts, [], 'Support shafts and halos stop before the narrow arrow tip');
-            await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '0', bubbles: true}))`);
+            await page.fitMap();
             if (process.env.AOR_BROWSER_ARTIFACTS) {
                 await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `aor-satellites-${map}-${width}.png`));
                 for (const [region, x, y, w] of [
