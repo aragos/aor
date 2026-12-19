@@ -110,7 +110,7 @@ export async function checkMapViewport(page, web, baseline) {
                 }
             }
             await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '-', bubbles: true}))`);
-            await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '0', bubbles: true}))`);
+            await page.fitMap();
             await frame(page, label + ' restored fit', true);
 
             await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '+', bubbles: true}))`);
@@ -131,7 +131,7 @@ export async function checkMapViewport(page, web, baseline) {
                 await page.evaluate(`Object.assign(document.querySelector('.map-viewport').style,
                     {width: '220px', height: '400px', flex: '0 0 400px'})`);
                 await frame(page, label + ' portrait resize');
-                await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '0', bubbles: true}))`);
+                await page.fitMap();
                 await frame(page, label + ' portrait cover fit', true);
             }
             assert.equal(await page.evaluate('window.mapCommands.length'), 0, label + ': map framing never submits');

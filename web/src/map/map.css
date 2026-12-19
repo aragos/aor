@@ -5,8 +5,6 @@
 .map-players { font-size: .8rem; }
 .map-players span span, .map-facts span { display: inline-flex; align-items: center; gap: .3rem; }
 .map-players small { color: var(--muted); }
-.map-zoom { display: flex; align-items: center; gap: .25rem; }
-.map-zoom button { margin: 0; }
 .map-viewport { background: #eae8dd; border: 1px solid #92aaa6; border-radius: 8px; overflow: hidden; }
 .world-map { display: block; width: 100%; height: min(75vh, 850px); min-height: 440px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .world-map:active { cursor: grabbing; }
@@ -41,7 +39,6 @@
 }
 /* Selection details share the decision panel beside the board. */
 .interactive-board { margin: 0; }
-.map-zoom button:not(.help-link) { padding: .4rem .6rem; min-height: 32px; font-size: .8rem; }
 .map-viewport { border: 0; border-radius: 0; }
 .world-map { height: min(65vh, 750px); min-height: 460px; }
 .map-orders form { display: block; } .map-orders form label { max-width: none; }
@@ -67,7 +64,27 @@
     .interactive-board { padding: 0; } .world-map { min-height: 310px; height: 43vh; max-height: 420px; }
 }
 
-.map-viewport { position: relative; }
+.map-viewport { position: relative; container: map-viewport / inline-size; }
+.map-zoom {
+    position: absolute;
+    /* Leave the hand toggle clear at the bottom edge of the map. */
+    inset: auto .65rem 28px auto;
+    display: grid;
+    gap: .25rem;
+    padding: .25rem;
+    background: var(--surface);
+    border: 1px solid var(--resource-border);
+    border-radius: 8px;
+    box-shadow: 0 2px 8px #142a3140;
+}
+.map-zoom button {
+    min-width: 32px; min-height: 32px; margin: 0; padding: 0; border-radius: 5px;
+    font-size: 1.15rem; font-weight: 600;
+}
+.map-zoom .help-link::after { content: none; }
+@container map-viewport (max-width: 48rem) {
+    .map-zoom { display: none; }
+}
 .map-tooltip {
     position: absolute;
     inset: .65rem .65rem auto auto;
