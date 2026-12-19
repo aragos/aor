@@ -18,7 +18,10 @@ function fixture(context, overrides = {}) {
     const dependencies = {
         runner: async operation => {leases.push(operation); return work();},
         work: async () => work(),
-        submit: async (state, decision, command, operationId) => {submitted.push({state, decision, command, operationId}); return work();},
+        submit: async (state, decision, command, operationId, signal, thinkMillis) => {
+            submitted.push({state, decision, command, operationId, thinkMillis});
+            return work();
+        },
         think: async decision => `answer ${decision.seat}`,
         changed: async () => {}, suspended: () => false,
         status: state => states.push(state), uuid: () => `operation-${++nextId}`,
@@ -28,6 +31,38 @@ function fixture(context, overrides = {}) {
     context.after(async () => {runner.stop(); await runner.done;});
     return {runner, states, submitted, leases};
 }
+
+test('ordinary games submit no worker timings', async context => {
+    const {submitted} = fixture(context, {runner: async () => work([job('p2')])});
+    await settle();
+
+    assert.equal(submitted[0].thinkMillis, undefined);
+});
+
+test('playtests time only the completed decision, excluding negotiations', async context => {
+    let elapsed = 0;
+    const {submitted} = fixture(context, {
+        runner: async () => work([job('p2')], {agreementSeats: [{seat: 'p2'}]}),
+        playtestClock: () => elapsed,
+        negotiate: async () => {elapsed += 40; return null;},
+        think: async () => {elapsed += 2.75; return 'pass';},
+    });
+    await settle();
+
+    assert.equal(submitted[0].thinkMillis, 3);
+});
+
+test('playtest worker timing stays within the wire limit after a suspended tab resumes', async context => {
+    let elapsed = 0;
+    const {submitted} = fixture(context, {
+        runner: async () => work([job('p2')]),
+        playtestClock: () => elapsed,
+        think: async () => {elapsed += 65_000; return 'pass';},
+    });
+    await settle();
+
+    assert.equal(submitted[0].thinkMillis, 60_000);
+});
 
 test('one runner computes and submits multiple bot seats serially', async context => {
     const order = [];

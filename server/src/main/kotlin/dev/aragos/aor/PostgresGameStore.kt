@@ -113,30 +113,78 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
             if (cache.size > 32) cache.remove(cache.keys.first())
         }
 
-    override fun ids(after: String?, limit: Int): List<String> = database.read { connection ->
-        require(limit > 0) { "A game-ID page requires a positive limit." }
-        val cursor = after?.let(::key)
-        connection
-            .prepareStatement(
-                "SELECT id FROM games WHERE (?::uuid IS NULL OR id > ?::uuid) ORDER BY id LIMIT ?"
-            )
-            .use { statement ->
-                statement.setObject(1, cursor)
-                statement.setObject(2, cursor)
-                statement.setInt(3, limit)
-                statement.executeQuery().use { rows ->
-                    buildList {
-                        while (rows.next()) {
-                            add(rows.getString("id"))
+    override fun ids(after: String?, limit: Int): List<String> =
+        gameIds(after, limit, playtestsOnly = false)
+
+    override fun playtestIds(after: String?, limit: Int): List<String> =
+        gameIds(after, limit, playtestsOnly = true)
+
+    private fun gameIds(after: String?, limit: Int, playtestsOnly: Boolean): List<String> =
+        database.read { connection ->
+            require(limit > 0) { "A game-ID page requires a positive limit." }
+            val cursor = after?.let(::key)
+            connection
+                .prepareStatement(
+                    """
+                    SELECT id FROM games WHERE (?::uuid IS NULL OR id > ?::uuid)
+                        AND (NOT ? OR document->'playtest'->>'version' IS NOT NULL)
+                    ORDER BY id LIMIT ?
+                    """
+                        .trimIndent()
+                )
+                .use { statement ->
+                    statement.setObject(1, cursor)
+                    statement.setObject(2, cursor)
+                    statement.setBoolean(3, playtestsOnly)
+                    statement.setInt(4, limit)
+                    statement.executeQuery().use { rows ->
+                        buildList {
+                            while (rows.next()) {
+                                add(rows.getString("id"))
+                            }
                         }
                     }
                 }
-            }
-    }
+        }
 
     override fun document(id: String): String = database.read { connection ->
         document(connection, row(connection, id)).toString()
     }
+
+    override fun <T> withPlaytestAssignment(
+        account: AccountId,
+        block: (PlaytestVersion?) -> T,
+    ): T = database.write { connection ->
+        // A separate statement takes a fresh READ COMMITTED snapshot after a competing creator
+        // commits, even when the account did not yet have any games to lock.
+        connection.prepareStatement("SELECT id FROM accounts WHERE id = ? FOR NO KEY UPDATE").use {
+            statement ->
+            statement.setString(1, account.value)
+            statement.executeQuery().use { rows ->
+                if (!rows.next()) throw ServiceFailure(400, "UNREGISTERED_PLAYER")
+            }
+        }
+        block(latestPlaytest(connection, account))
+    }
+
+    private fun latestPlaytest(connection: Connection, account: AccountId): PlaytestVersion? =
+        connection
+            .prepareStatement(
+                """
+                SELECT g.document->'playtest'->>'version' AS version
+                FROM game_players p JOIN games g ON g.id = p.game_id
+                WHERE p.account_id = ? AND g.document->'playtest'->>'version' IS NOT NULL
+                ORDER BY (g.document->>'createdAt')::bigint DESC, g.id DESC
+                LIMIT 1
+                """
+                    .trimIndent()
+            )
+            .use { statement ->
+                statement.setString(1, account.value)
+                statement.executeQuery().use { rows ->
+                    if (rows.next()) PlaytestVersion.valueOf(rows.getString("version")) else null
+                }
+            }
 
     override fun armedPlanIds(after: String?, limit: Int): List<String> =
         database.read { connection ->

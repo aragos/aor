@@ -184,6 +184,14 @@ object AdvancePurchases {
         )
     }
 
+    /** Fleet immediately after buying [advance], before any subsequent paid upgrades. */
+    fun shipsAfterPurchase(advance: AdvanceId, current: ShippingCapability): ShippingCapability =
+        when (advance) {
+            AdvanceId.SEAWORTHY_VESSELS -> ShippingCapability.SEAWORTHY_10
+            AdvanceId.OCEAN_NAVIGATION -> ShippingCapability.OCEAN_1
+            else -> current
+        }
+
     fun purchase(player: PlayerState, advance: AdvanceId, context: PurchaseContext): EconomyResult {
         val quote = quote(player, advance, context)
         checkRule(
@@ -191,18 +199,12 @@ object AdvancePurchases {
             ViolationCode.INSUFFICIENT_CASH,
             listOf(advance.letter.toString()),
         )
-        val ships =
-            when (advance) {
-                AdvanceId.SEAWORTHY_VESSELS -> ShippingCapability.SEAWORTHY_10
-                AdvanceId.OCEAN_NAVIGATION -> ShippingCapability.OCEAN_1
-                else -> player.ships
-            }
         val acquired = player.advances.acquire(advance, context.currentTurn)
         return EconomyResult.forPlayer(
             player.copy(
                 cash = player.cash - quote.price,
                 advances = acquired,
-                ships = ships,
+                ships = shipsAfterPurchase(advance, player.ships),
                 misery = quote.miseryAfter,
             )
         )

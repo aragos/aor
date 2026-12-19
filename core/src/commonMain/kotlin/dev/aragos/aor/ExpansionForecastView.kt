@@ -124,7 +124,11 @@ data class ExpansionForecastView(
                 )
             }
 
-        private fun plan(
+        /**
+         * Tests one future placement, assuming [required] tokens are available. A null result means
+         * no route can carry that commitment with the projected capabilities.
+         */
+        fun plan(
             context: BoardRulesContext,
             player: PlayerId,
             destination: ProvinceId,

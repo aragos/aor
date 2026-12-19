@@ -74,6 +74,27 @@ const original = 'aor-hard-2026-11-20-1';
 const market = 'aor-hard-2026-11-21-1';
 const expansion = 'aor-hard-2026-11-22-1';
 const transfer = 'aor-hard-2026-11-22-2';
+const purchase = 'aor-hard-2026-12-19-1';
+
+test('purchase routing keeps each qualified table’s original Hard model and market behavior', () => {
+    for (const count of [3, 4]) {
+        assert.deepEqual(hardCheckpoint(purchase, count), hardCheckpoint('aor-hard-2026-12-02-1', count));
+    }
+    assert.deepEqual(hardCheckpoint(purchase, 4), hardCheckpoint('aor-hard-2026-12-07-1', 4));
+    for (const count of [5, 6]) assert.throws(() => hardCheckpoint(purchase, count));
+});
+
+test('the worker selects the incumbent purchase without seeing the response map', async context => {
+    const {client, workers} = fixture(context);
+    const result = client.think({...job, policyVersion: purchase, commandResponses: {
+        pass: 'buy-advance A',
+    }}, new AbortController().signal);
+    assert.equal(workers[0].message.policyVersion, purchase);
+    assert(!('commandResponses' in workers[0].message));
+    workers[0].answer('pass');
+
+    assert.equal(await result, 'buy-advance A');
+});
 
 test('only the four-player expansion seat loads the qualified model', async () => {
     const model = hardCheckpoint(expansion, 4);

@@ -64,6 +64,7 @@ data class StoredGame(
     val botRunner: BotRunnerState? = null,
     /** Current private notes survive history changes independently of game revisions. */
     val notes: Map<PlayerId, PlayerNotes> = emptyMap(),
+    val playtest: Playtest? = null,
 ) {
     val status: GameStatus
         get() {
@@ -359,7 +360,7 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
                     after,
                 )
         return GameAbandonment.abandonForChaos(
-            GameAbandonment.reconcile(stored, committed),
+            GameAbandonment.reconcile(stored, committed.recordFinish(after.stage)),
             state = after,
         )
     }
@@ -370,7 +371,7 @@ class GameDriver(private val random: SetupRandom = AuthorityRandom()) {
         check(outcomes.isNotEmpty()) { "A deferred phase requires unresolved authority outcomes." }
         val completed = append(stored, stored.header.creatorId, CONTINUE_PHASE, outcomes)
         return GameAbandonment.abandonForChaos(
-            GameAbandonment.reconcile(stored, completed),
+            GameAbandonment.reconcile(stored, completed.recordFinish(state.stage)),
             state = state,
         )
     }

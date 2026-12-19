@@ -6,6 +6,9 @@ import dev.aragos.aor.ai.BOT_POLICY_VERSION
 import dev.aragos.aor.ai.BotDifficulty
 import dev.aragos.aor.ai.MARKET_BID_VERSION
 import dev.aragos.aor.ai.MarketBidPolicy
+import dev.aragos.aor.ai.PURCHASE_VERSION
+import dev.aragos.aor.ai.QUALIFIED_OPENING_AND_PATRONAGE_VERSION
+import dev.aragos.aor.ai.QualifiedPurchasePolicy
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -80,7 +83,7 @@ class BotAutomationTest(private val postgres: Boolean) {
         resumeStoredCheckpoint("aor-hard-2026-11-22-2")
 
     @Test
-    fun fourPlayerMarketBidJobUsesTheActingSeatsLegalTokenQuotes() =
+    fun newPurchaseSeatKeepsQualifiedFourPlayerMarketBids() =
         AutomationFixture(
                 postgres,
                 bots = 3,
@@ -94,10 +97,50 @@ class BotAutomationTest(private val postgres: Boolean) {
                 val expected =
                     MarketBidPolicy.responses(job.observation, state.viewForDecision(job.seat))
 
-                assertThat(job.policyVersion).isEqualTo(MARKET_BID_VERSION)
+                assertThat(job.policyVersion).isEqualTo(PURCHASE_VERSION)
                 assertThat(expected).isNotEmpty()
                 assertThat(job.commandResponses).isEqualTo(expected)
             }
+
+    @Test
+    fun purchaseSeatProjectsResponsesFromTheActingSeatsLegalAdvanceOffers() =
+        AutomationFixture(postgres, version = null).use { fixture ->
+            fixture.prepareBotAdvance()
+            val job = fixture.claim().observations.single()
+            val state = fixture.service.store.read(fixture.game.gameId).state()
+            val expected =
+                QualifiedPurchasePolicy.responses(job.observation, state.viewForDecision(job.seat))
+
+            assertThat(job.policyVersion).isEqualTo(PURCHASE_VERSION)
+            assertThat(expected).isNotEmpty()
+            assertThat(job.commandResponses).isEqualTo(expected)
+        }
+
+    @Test
+    fun purchaseSeatUsesItsCheckpointWhenTheEffectiveSetupIsOutsideQualification() =
+        AutomationFixture(
+                postgres,
+                rules = RuleOptions(map = MapRule.EUROPEAN),
+                version = PURCHASE_VERSION,
+            )
+            .use { fixture ->
+                fixture.prepareBotAdvance()
+                val job = fixture.claim().observations.single()
+
+                assertThat(job.observation.decision).isEqualTo("purchase-advances")
+                assertThat(job.commandResponses).isNull()
+            }
+
+    @Test
+    fun savedIncumbentRetainsItsOriginalPurchasesEvenInANewlyQualifiedSetup() =
+        AutomationFixture(postgres, version = QUALIFIED_OPENING_AND_PATRONAGE_VERSION).use { fixture
+            ->
+            fixture.prepareBotAdvance()
+            val job = fixture.claim().observations.single()
+
+            assertThat(job.observation.decision).isEqualTo("purchase-advances")
+            assertThat(job.commandResponses).isNull()
+        }
 
     @Test
     fun marketBidControllerUsesItsCheckpointWhenTheEffectiveSetupIsOutsideQualification() =
@@ -1139,16 +1182,18 @@ private class AutomationFixture(
         return "place $tokens $destination"
     }
 
-    fun prepareHumanExpansion() {
+    fun prepareHumanExpansion() = prepareDecision(PlayerId("p1"), "expand")
+
+    fun prepareBotAdvance() = prepareDecision(PlayerId("p2"), "purchase-advances")
+
+    private fun prepareDecision(player: PlayerId, choice: String) {
         prepareFirstTurn()
         service.store.update(game.gameId) { initial ->
             var current = initial
             repeat(100) {
                 val state = current.state()
                 val prompt = state.prompts().single() as Prompt.SinglePlayer
-                if (state.stage == Stage.EXPANSION && prompt.player == PlayerId("p1")) {
-                    return@update current
-                }
+                if (prompt.player == player && prompt.choice == choice) return@update current
                 val choices = state.legalChoices(prompt.player).commands
                 val command =
                     when {
@@ -1158,7 +1203,7 @@ private class AutomationFixture(
                     }
                 current = service.driver.submit(current, prompt.player, command)
             }
-            error("The fixture must reach the human's expansion activity.")
+            error("The fixture must reach $player's $choice decision.")
         }
     }
 
