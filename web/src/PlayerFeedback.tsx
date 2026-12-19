@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import type {Snapshot} from './api';
 import {errorCode} from './api';
 import {CardInspectionDialog} from './CardInspectionDialog';
@@ -48,6 +48,14 @@ function FeedbackForm({snapshot, send, cancel, accepted}: {
     }, []);
     const locked = sending || uncertain;
 
+    const selecting = capturing || capture !== null;
+    const selectButton = useRef<HTMLButtonElement>(null);
+    const wasSelecting = useRef(false);
+    useLayoutEffect(() => {
+        if (wasSelecting.current && !selecting) selectButton.current?.focus({preventScroll: true});
+        wasSelecting.current = selecting;
+    }, [selecting]);
+
     async function chooseImage() {
         setError('');
         setCapturing(true);
@@ -88,7 +96,9 @@ function FeedbackForm({snapshot, send, cancel, accepted}: {
     }
 
     return <>
-        <CardInspectionDialog label={t('feedback.title')} className="feedback-dialog" close={() => {if (!sending) cancel();}}>
+        <CardInspectionDialog label={t('feedback.title')}
+            className={selecting ? 'feedback-dialog selecting' : 'feedback-dialog'}
+            close={() => {if (!sending && !selecting) cancel();}}>
             <form onSubmit={event => {event.preventDefault(); void submit();}}>
                 <div className="feedback-body">
                     <h2>{t('feedback.title')}</h2>
@@ -102,9 +112,9 @@ function FeedbackForm({snapshot, send, cancel, accepted}: {
                     <p className="feedback-image-label"><strong>{t('feedback.image')}</strong> <small>{t('feedback.optional')}</small></p>
                     <div className="feedback-attachment">
                         {image && <img src={image} alt={t('feedback.preview')}/>}
-                        <div><button type="button" className={image ? 'feedback-link' : 'secondary'}
+                        <div><button ref={selectButton} type="button" className={image ? 'feedback-link' : 'secondary'}
                             disabled={locked || capturing} onClick={() => void chooseImage()}>
-                            {t(capturing ? 'feedback.preparing' : image ? 'feedback.reselect' : 'feedback.select')}</button>
+                            {t(image ? 'feedback.reselect' : 'feedback.select')}</button>
                             {image && <button type="button" className="feedback-link" disabled={locked || capturing}
                                 onClick={() => setImage(null)}>{t('feedback.remove')}</button>}</div>
                     </div>
