@@ -72,7 +72,6 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const showBotPause = !!automation?.paused &&
         (automation.pausedAfterPhase ? !actuallyActing : automation.canControl);
     const [expansionPass, setExpansionPass] = useState<number | null>(null);
-    const [mapControlsHost, setMapControlsHost] = useState<HTMLDivElement | null>(null);
     const [mapExpanded, setMapExpanded] = useState(false);
     const [playersExpanded, setPlayersExpanded] = useState(true);
     const [scoresOpen, setScoresOpen] = useState(snapshot.game.stage === 'FINISHED');
@@ -334,14 +333,13 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                         {tab === 'advances' && me && <small>{me.advances.length}</small>}</button>)}
                 </nav>
                 <span className="sr-only" role="status">{attention.state && agreementTabLabel}</span>
-                <div className="map-controls" ref={setMapControlsHost} hidden={workspace !== 'map'}/>
                 {!mobile && workspace === 'map' && <PanelEdgeToggle edge="right" className="action-pane-toggle"
                     expanded={!expandedMap} label={actionPaneLabel} controls="workspace-actions"
                     onToggle={() => setMapExpanded(current => !current)}/>}
             </div>
             <div className="workspace-main" hidden={workspace === 'activity' || workspace === 'players'}>
                 <div id="workspace-map" role="tabpanel" aria-labelledby="tab-map" hidden={workspace !== 'map'}>
-                    <BoardMap snapshot={liveSnapshot} busy={busy} submit={submit} controlsHost={mapControlsHost}/>
+                    <BoardMap snapshot={liveSnapshot} busy={busy} submit={submit}/>
                 </div>
                 {showAgreements && <div id="workspace-agreements" role="tabpanel" aria-labelledby="tab-agreements" hidden={workspace !== 'agreements'}>
                     <AgreementPanel snapshot={liveSnapshot} busy={requestBusy} write={writeAgreement}/>

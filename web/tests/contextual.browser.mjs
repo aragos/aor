@@ -85,8 +85,7 @@ export async function checkContextualUx(page, web, baseline) {
     assert.equal(await page.evaluate(`document.querySelector('[data-map-province="${reachable.destination}"]').classList.contains('eligible')`), true);
 
     assert.equal(await page.evaluate(`!!document.querySelector('.interactive-board select')`), false, 'Map has no drop-down menus');
-    assert.equal(await page.evaluate(`!!document.querySelector('.workspace-bar .map-zoom')`), true, 'Zoom controls share the workspace bar');
-    assert.equal(await page.evaluate(`document.querySelector('.interactive-board .map-zoom')`), null, 'Map controls leave the board unobstructed');
+    assert.equal(await page.evaluate(`document.querySelector('.workspace-bar .map-zoom')`), null, 'Zoom controls stay out of the workspace bar');
     assert.equal(await page.evaluate(`document.querySelector('[data-map-province="${reachable.destination}"] .reach-shade').getAttribute('fill')`), '#ffffff', 'Reachable provinces use a light fill');
     assert.equal(await page.evaluate(`!!document.querySelector('[data-map-province="${reachable.destination}"] [stroke-dasharray]')`), false, 'Expansion highlights have no dashed border');
     await show({game:{stage:'PURCHASE',activity:{...baseline.game.activity,actor:viewer,purchaseStep:'ADVANCES'}}});
@@ -246,7 +245,7 @@ export async function checkContextualUx(page, web, baseline) {
 export async function checkMapGestures(page) {
     await page.send('Page.bringToFront');
     await page.send('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await page.click('Fit map');
+    await page.fitMap();
     await page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const view = () => page.evaluate(`document.querySelector('.world-map').getAttribute('viewBox').split(' ').map(Number)`);
     const fit = await view();
@@ -296,7 +295,7 @@ export async function checkMapGestures(page) {
         const [x,y,w,h] = await view();
         assert(x>=bounds[0]-.01 && y>=bounds[1]-.01 && x+w<=bounds[0]+bounds[2]+.01 && y+h<=bounds[1]+bounds[3]+.01, 'Pan stays within map bounds');
     }
-    await page.click('Fit map');
+    await page.fitMap();
     await page.evaluate(`document.querySelector('.world-map').scrollIntoView({block:'center',behavior:'instant'})`);
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
     const touch = (distance) => [{x:center.x-distance,y:center.y,id:1},{x:center.x+distance,y:center.y,id:2}];
@@ -305,6 +304,6 @@ export async function checkMapGestures(page) {
     await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await page.wait(`Number(document.querySelector('.world-map').getAttribute('viewBox').split(' ')[2]) < ${fit[2]}`, 'two-finger pinch zoom');
     await page.send('Emulation.setTouchEmulationEnabled',{enabled:false});
-    await page.click('Fit map');
+    await page.fitMap();
     console.log('Passed: modifier-scroll zoom, two-axis wheel panning, bounded dragging and two-finger map pinch.');
 }

@@ -104,10 +104,6 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .workspace-main > [role="tabpanel"] { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .workspace-bar { grid-area: tabs; display: flex; min-width: 0; border-bottom: 1px solid #d6ddcd; container: workspace-bar / inline-size; }
 .workspace-tabs { min-width: 0; flex: 1; }
-.map-controls { display: flex; align-items: center; flex: none; margin-right: .75rem; }
-@container workspace-bar (max-width: 48rem) {
-    .map-controls, .map-controls .map-zoom { display: none; }
-}
 .workspace-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
 .workspace-tabs { display: flex; align-items: stretch; min-height: 56px; gap: 1.25rem; padding: 0 1.5rem; } .workspace-tabs button { background: transparent; color: var(--ink); border: none; border-radius: 0; padding: .9rem .2rem; font-weight: 700; } .workspace-tabs button[aria-selected=true] { border-bottom: 3px solid #346e61; } .workspace-tabs small { margin-left: .5rem; color: var(--muted); }
 .decision-panel { border-left: 1px solid #d7dece; background: #f8faf2; padding: 1rem; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; } .interrupt-owner { font-size: .8rem; background: #eef0de; padding: .5rem; }
@@ -1069,11 +1065,10 @@ button.action-pane-toggle { position: relative; align-self: center; flex: 0 0 32
     display: block; grid-column: 2 / -1; position: static; margin: 0; font-size: .75rem; line-height: 1.2; white-space: nowrap;
 }
 @media (min-width: 701px) {
-    /* The zoom controls and pane toggle share the bar. Size labels against the remaining space. */
+    /* Size tab labels against the space left by the action pane toggle. */
     .workspace-tabs { container: workspace-tabs / inline-size; }
     @container workspace-bar (max-width: 58rem) {
         .workspace-tabs { gap: .5rem; padding-inline: .6rem; overflow-x: auto; }
-        .workspace-tabs:has(#tab-agreements) ~ .map-controls { display: none; }
     }
     @container workspace-tabs (max-width: 43rem) {
         .workspace-tabs button:not([data-agreement-attention]) { flex: 1; min-width: 44px; }
