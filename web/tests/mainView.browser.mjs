@@ -4,7 +4,7 @@ import {createGame, open} from './browser-support.mjs';
 
 export async function checkMainView(page) {
     await page.wait(`document.querySelector('#bid')`, 'Initial capital bidding');
-    for (const [width, height, mobile] of [[1280, 900, false], [390, 844, true]]) {
+    for (const [width, height, mobile] of [[1280, 900, false], [390, 844, true], [320, 640, true]]) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
         await page.wait(`document.querySelector('.game-table').getBoundingClientRect().right <= innerWidth`, 'Table reflows');
         await page.wait(`document.querySelector('.workspace-tabs').getAttribute('aria-orientation') === '${mobile ? 'vertical' : 'horizontal'}'`, 'Workspace navigation reflows');
