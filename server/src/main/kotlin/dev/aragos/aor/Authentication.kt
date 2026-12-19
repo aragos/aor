@@ -5,7 +5,6 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
-import dev.aragos.aor.ai.MARKET_BID_VERSION
 import java.time.Clock
 import java.util.UUID
 
@@ -83,7 +82,7 @@ data class PublicApplicationConfig(
     val authMode: String,
     val firebase: Map<String, String>?,
     val pollIntervalMs: Int,
-    val automataVersion: String = MARKET_BID_VERSION,
+    val automataVersion: String = PurchaseQualification.latestVersion,
 )
 
 /** Application authorization uses verified UIDs; player-facing names never grant access. */
@@ -152,6 +151,7 @@ class HostedServices(
         name: GameName = GameName.DEFAULT,
         bots: List<AutomatedPlayerRequest> = emptyList(),
         pauseAfterPhase: Boolean = false,
+        playtest: Boolean = false,
     ): CreatedGame {
         val creator = account(identity)
         if (!mayCreate(creator)) throw ServiceFailure(403, "GAME_CREATION_FORBIDDEN")
@@ -169,6 +169,7 @@ class HostedServices(
             name,
             bots,
             pauseAfterPhase,
+            playtest,
         )
     }
 }

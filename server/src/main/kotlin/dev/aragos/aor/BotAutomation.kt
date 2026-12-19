@@ -6,10 +6,12 @@ import dev.aragos.aor.ai.BotObservations
 import dev.aragos.aor.ai.CARD_SURPLUS_VERSION
 import dev.aragos.aor.ai.MARKET_BID_VERSION
 import dev.aragos.aor.ai.MarketBidPolicy
+import dev.aragos.aor.ai.PURCHASE_VERSION
 import dev.aragos.aor.ai.PhaseInitiativeInput
 import dev.aragos.aor.ai.PhaseInitiativePolicy
 import dev.aragos.aor.ai.QUALIFIED_OPENING_AND_PATRONAGE_VERSION
 import dev.aragos.aor.ai.QualifiedHardPolicy
+import dev.aragos.aor.ai.QualifiedPurchasePolicy
 import dev.aragos.aor.ai.hardCheckpointVersions
 import java.security.MessageDigest
 import java.util.UUID
@@ -154,7 +156,7 @@ internal object BotAutomation {
                             player.id,
                             player.name,
                             bot.difficulty,
-                            bot.policyVersion,
+                            if (game.playtest == null) bot.policyVersion else "hard",
                         )
                     }
                 },
@@ -396,9 +398,11 @@ internal object BotAutomation {
         commandText: String,
         operationId: String,
         now: Long = System.currentTimeMillis(),
+        thinkMillis: Int? = null,
     ): BotWork {
         requireUuid(runnerId)
         requireUuid(operationId)
+        require(thinkMillis == null || thinkMillis in 0..60_000) { "Invalid worker time." }
         if (commandText.length !in 1..200 || '\n' in commandText || '\r' in commandText) {
             throw ServiceFailure(400, "INVALID_REQUEST")
         }
@@ -454,6 +458,7 @@ internal object BotAutomation {
                 val savedRunner = requireRunner(next)
                 val saved =
                     next.copy(
+                        playtest = next.playtest?.timed(thinkMillis),
                         submissionVersions =
                             if (privateWrite && next.revision == current.revision) {
                                 next.submissionVersions + (seat to UUID.randomUUID().toString())
@@ -505,7 +510,8 @@ internal object BotAutomation {
                                 choice,
                                 state.header.rulesVersion,
                             )
-                        val marketBids = bot.policyVersion == MARKET_BID_VERSION
+                        val purchases = bot.policyVersion == PURCHASE_VERSION
+                        val marketBids = purchases || bot.policyVersion == MARKET_BID_VERSION
                         val qualified =
                             bot.policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION ||
                                 marketBids
@@ -529,6 +535,10 @@ internal object BotAutomation {
                             }
                         val commandResponses =
                             when {
+                                purchases &&
+                                    observation.decision == "purchase-advances" &&
+                                    PurchaseQualification.appliesTo(state) ->
+                                    QualifiedPurchasePolicy.responses(observation, view)
                                 bot.policyVersion == CARD_SURPLUS_VERSION ->
                                     CardSurplusQualification.responses(state, view, observation)
                                 marketBids &&
@@ -563,7 +573,11 @@ internal object BotAutomation {
                             decisionId = decision,
                             submissionVersion = game.submissionVersions[seat],
                             observation = observation,
-                            policyVersion = bot.policyVersion,
+                            // Both playtest arms use the same count-specific checkpoint.
+                            // Server-side responses still follow the stored seat's policy.
+                            policyVersion =
+                                if (game.playtest != null) QUALIFIED_OPENING_AND_PATRONAGE_VERSION
+                                else bot.policyVersion,
                             initiative = initiative,
                             finish = finish,
                             commandResponses = commandResponses?.takeIf { it.isNotEmpty() },

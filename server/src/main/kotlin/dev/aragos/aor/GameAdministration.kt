@@ -98,6 +98,16 @@ class GameAdministration(
         )
     }
 
+    fun playtests(after: String?, limit: Int): PlaytestPage {
+        requireLimit(limit)
+        requireCursor(after)
+        val ids = store.playtestIds(after, limit + 1)
+        return PlaytestPage(
+            ids.take(limit).mapNotNull { id -> store.read(id).playtestReport() },
+            ids.takeIf { it.size > limit }?.get(limit - 1),
+        )
+    }
+
     fun logs(after: String?, limit: Int): LogPage {
         requireLimit(limit)
         requireCursor(after)
@@ -241,6 +251,7 @@ class GameAdministration(
                 baseRevision = expectedRevision,
                 previousArchive = reference,
                 agreements = privatePlans?.agreements ?: AgreementState(),
+                playtest = privatePlans?.playtest,
                 notes = privatePlans?.notes.orEmpty(),
                 plans = privatePlans?.plans.orEmpty(),
                 planVersions = privatePlans?.planVersions.orEmpty(),

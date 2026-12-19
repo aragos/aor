@@ -51,6 +51,8 @@ def main():
     login.add_argument("--email", required=True)
     listing = sub.add_parser("list")
     listing.add_argument("--status", default="all")
+    playtests = sub.add_parser("playtests", help="Export private opt-in results without game logs")
+    playtests.add_argument("--output", type=Path, required=True)
     export = sub.add_parser("export")
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--include-archives", action="store_true")
@@ -96,7 +98,8 @@ def main():
     def api(path, body=None):
         return http(origin + "/api/admin" + path, token, body)
 
-    if args.command in ("list", "export"):
+    pages = {"list": "/games", "export": "/logs", "playtests": "/playtests"}
+    if args.command in pages:
         games = []
         after = None
         while True:
@@ -105,7 +108,7 @@ def main():
                 query["after"] = after
             if args.command == "list":
                 query["status"] = args.status
-            page = api(("/games" if args.command == "list" else "/logs") + "?" + urlencode(query))
+            page = api(pages[args.command] + "?" + urlencode(query))
             games.extend(page["games"])
             after = page["nextCursor"]
             if not after:
@@ -113,11 +116,12 @@ def main():
         if args.command == "list":
             print(json.dumps(games, indent=2))
         else:
-            if args.include_archives:
+            if args.command == "export" and args.include_archives:
                 for game in games:
                     game["archivedLogs"] = [api(f"/games/{quote(game['id'], safe='')}/log?" + urlencode({"archive": archive})) for archive in game["archives"]]
             write_private(args.output, {"games": games})
-            print(f"Exported {len(games)} private game logs to {args.output}.")
+            kind = "playtest results" if args.command == "playtests" else "game logs"
+            print(f"Exported {len(games)} private {kind} to {args.output}.")
         return
     path = "/games/" + quote(args.id, safe="")
     body = {"expectedRevision": args.revision}

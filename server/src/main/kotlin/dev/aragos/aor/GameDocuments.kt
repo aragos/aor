@@ -207,6 +207,7 @@ internal object GameDocuments {
                     )
                 },
             agreements = root["agreements"]?.let(AgreementDocuments::read) ?: AgreementState(),
+            playtest = root["playtest"]?.takeUnless(JsonNode::isNull)?.let(Playtest::read),
             notes =
                 root["notes"]
                     ?.let { notes ->
@@ -338,6 +339,7 @@ internal object GameDocuments {
         require(game.bots.isEmpty() == (game.botRunner == null)) {
             "Automated seats require durable browser runner state."
         }
+        game.playtest?.validate(game)
         val humanPlayers = players - game.bots.keys
         require(humanPlayers.containsAll(game.notes.keys)) {
             "Only human players can own private notes."

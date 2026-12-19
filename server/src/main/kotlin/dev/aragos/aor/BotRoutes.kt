@@ -82,6 +82,7 @@ internal fun Route.botRoutes(service: GameService, hosted: HostedServices?) {
                 "seat",
                 "decisionId",
                 "command",
+                "thinkMillis",
             )
             val result =
                 withContext(Dispatchers.IO) {
@@ -101,6 +102,7 @@ internal fun Route.botRoutes(service: GameService, hosted: HostedServices?) {
                                 ?.string(),
                         seat = PlayerId(body.field("seat").string()),
                         decisionId = body.field("decisionId").string(),
+                        thinkMillis = body["thinkMillis"]?.integer(),
                         commandText = body.field("command").string(),
                         operationId = body.field("operationId").string(),
                     )

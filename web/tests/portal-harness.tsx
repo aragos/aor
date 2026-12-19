@@ -34,7 +34,9 @@ const feedback = Array.from({length: 21}, (_, index) => ({
 const feedbackPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 window.portalRequests = [];
 window.portalHasTurn = true;
+const nativeFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
+    if (input === '/api/playtests/eligibility') return nativeFetch(input, init);
     const path = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     window.portalRequests.push({path, body});

@@ -62,6 +62,7 @@ data class GameSnapshot(
     val automation: AutomationView? = null,
     val agreements: AgreementsView,
     val agreementReceipts: List<UUID>,
+    val playtest: PlaytestView? = null,
 )
 
 data class PlanWriteReceipt(val operationId: String, val version: String)
@@ -90,6 +91,7 @@ class GameService(
         name: GameName = GameName.DEFAULT,
         bots: List<AutomatedPlayerRequest> = emptyList(),
         pauseAfterPhase: Boolean = false,
+        playtest: Boolean = false,
     ): CreatedGame {
         val normalized = names.map(String::trim) + bots.map(AutomatedPlayerRequest::name)
         if (names.isEmpty() || names.size + bots.size !in 3..6) {
@@ -119,23 +121,18 @@ class GameService(
                         .withoutPadding()
                         .encodeToString(ByteArray(32).also(credentialsRandom::nextBytes))
             }
+        val study = if (playtest) Playtest.enroll(names.size, players.size, rules, null) else null
         store.create(
             driver
                 .create(
-                    id = id,
-                    header = header,
-                    credentials = tokens.mapValues { (_, token) -> digest(token) },
-                    rules = rules,
-                    undoPolicy = undoPolicy,
+                    id,
+                    header,
+                    tokens.mapValues { (_, token) -> digest(token) },
+                    rules,
+                    undoPolicy,
                 )
-                .copy(
-                    name = name,
-                    bots = botSeats(players.drop(names.size), players.size, rules),
-                    botRunner =
-                        BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
-                            bots.isNotEmpty()
-                        },
-                )
+                .copy(name = name)
+                .withOpponents(players.drop(names.size), rules, pauseAfterPhase, study)
         )
         return CreatedGame(
             gameId = id,
@@ -164,6 +161,7 @@ class GameService(
         name: GameName = GameName.DEFAULT,
         bots: List<AutomatedPlayerRequest> = emptyList(),
         pauseAfterPhase: Boolean = false,
+        playtest: Boolean = false,
     ): CreatedGame {
         if (
             players.size + bots.size !in 3..6 ||
@@ -188,19 +186,25 @@ class GameService(
                 creatorId,
             )
         val id = UUID.randomUUID().toString()
-        store.create(
-            driver
-                .create(id, header, emptyMap(), rules, policy)
-                .copy(
-                    name = name,
-                    memberships = seats.associate { (seat, account) -> seat to account.id.value },
-                    bots = botSeats(header.players.drop(players.size), header.players.size, rules),
-                    botRunner =
-                        BotRunnerState(pauseAfterPhase = pauseAfterPhase).takeIf {
-                            bots.isNotEmpty()
-                        },
-                )
-        )
+        fun createWith(study: Playtest?) {
+            store.create(
+                driver
+                    .create(id, header, emptyMap(), rules, policy)
+                    .copy(
+                        name = name,
+                        memberships =
+                            seats.associate { (seat, account) -> seat to account.id.value },
+                    )
+                    .withOpponents(header.players.drop(players.size), rules, pauseAfterPhase, study)
+            )
+        }
+        if (playtest) {
+            store.withPlaytestAssignment(creator) { previous ->
+                createWith(Playtest.enroll(players.size, header.players.size, rules, previous))
+            }
+        } else {
+            createWith(null)
+        }
         val creatorName = header.players.single { it.id == creatorId }.name
         return CreatedGame(
             id,
@@ -597,6 +601,7 @@ class GameService(
             name = stored.name,
             revision = stored.revision,
             automation = BotAutomation.view(stored, player),
+            playtest = if (historical) null else stored.playtestView(player),
             agreements = Agreements.view(stored, player, historical),
             agreementReceipts =
                 if (historical) emptyList()
@@ -698,6 +703,7 @@ class GameService(
                     stored.planReceipts[player].orEmpty(),
                     stored.planExecutions[player].orEmpty(),
                     BotAutomation.view(stored, player),
+                    stored.playtestView(player),
                     AgreementService.publicVersion(stored),
                     player in stored.agreements.alwaysDecline,
                     stored.agreements.receipts[player]?.lastOrNull()?.operationId,
@@ -851,17 +857,75 @@ class GameService(
     internal fun authenticate(stored: StoredGame, access: GameAccess): PlayerId =
         viewer(stored, access) ?: throw ServiceFailure(403, "GAME_MEMBERSHIP_REQUIRED")
 
-    private fun botSeats(
+    private fun StoredGame.withOpponents(
         players: List<Player>,
-        playerCount: Int,
         rules: RuleOptions,
-    ): Map<PlayerId, AutomatedPlayer> = players.associate { player ->
-        player.id to
-            AutomatedPlayer(
-                BotDifficulty.HARD,
-                MarketBidQualification.controllerVersion(playerCount, rules),
-                credentialsRandom.nextInt(),
+        pauseAfterPhase: Boolean,
+        study: Playtest?,
+    ): StoredGame {
+        if (players.isEmpty()) return this
+        val version =
+            PurchaseQualification.controllerVersion(
+                header.players.size,
+                rules,
+                incumbent = study?.version == PlaytestVersion.INCUMBENT,
             )
+        return copy(
+            bots =
+                players.associate { player ->
+                    player.id to
+                        AutomatedPlayer(BotDifficulty.HARD, version, credentialsRandom.nextInt())
+                },
+            botRunner = BotRunnerState(pauseAfterPhase = pauseAfterPhase),
+            playtest = study,
+        )
+    }
+
+    /** Retry the same successor after a lost response. Never copy another game's private work. */
+    internal fun rematch(id: String, access: GameAccess): CreatedGame {
+        val source = store.read(id)
+        val owner = authenticate(source, access)
+        val study = source.completedPlaytest()
+        if (study.response?.revision != source.revision) {
+            throw ServiceFailure(409, "PLAYTEST_UNAVAILABLE")
+        }
+        val next = study.nextGameId.toString()
+        // Derive a distinct, recoverable credential from the local player's random bearer secret.
+        val token = (access as? GameAccess.SeatToken)?.let { digest("rematch:$next:${it.token}") }
+        val path = "/games/$next" + (token?.let { "#token=$it" } ?: "")
+        val creator = source.header.players.single { it.id == owner }
+        val link = PlayerLink(owner, creator.name, path)
+        val result = CreatedGame(next, listOf(link), registered = token == null, name = source.name)
+        val successorAccess = token?.let(GameAccess::SeatToken) ?: access
+        try {
+            authenticate(store.read(next), successorAccess)
+            return result
+        } catch (failure: ServiceFailure) {
+            if (failure.code != "GAME_NOT_FOUND") throw failure
+        }
+        val rules = source.state().rules
+        val enrollment =
+            Playtest.enroll(
+                humans = 1,
+                count = source.header.players.size,
+                rules = rules,
+                previous = study.version,
+                rematchOf = UUID.fromString(id),
+            )
+        val header = GameHeader(source.header.players, owner)
+        val credentials = if (token == null) emptyMap() else mapOf(owner to digest(token))
+        val game =
+            driver
+                .create(next, header, credentials, rules, source.undoPolicy)
+                .copy(name = source.name, memberships = source.memberships)
+                .withOpponents(
+                    header.players.filter { it.id in source.bots },
+                    rules,
+                    source.botRunner?.pauseAfterPhase == true,
+                    enrollment,
+                )
+        store.create(game)
+        return result
     }
 
     private fun authenticateSeat(stored: StoredGame, token: String): PlayerId {

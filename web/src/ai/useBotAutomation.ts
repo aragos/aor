@@ -19,6 +19,7 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
     const active = useRef<ReturnType<typeof startBotRunner> | null>(null);
     const controls = useRef<AbortController | null>(null);
     const gameId = snapshot?.gameId;
+    const playtesting = Boolean(snapshot?.playtest);
     const automation = snapshot?.automation;
     const canControl = automation?.canControl ?? false;
     const paused = automation?.paused ?? false;
@@ -35,10 +36,12 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
             runner: (operation, expectedEpoch, signal) => request<BotWork>(`${path}/runner`, token,
                 {operation, runnerId: runnerId.current, expectedEpoch}, signal),
             work: (expectedEpoch, signal) => request<BotWork>(`${path}/work?runnerId=${runnerId.current}&epoch=${expectedEpoch}`, token, undefined, signal),
-            submit: (work, job, command, operationId, signal) => request<BotWork>(`${path}/commands`, token, {
+            playtestClock: playtesting ? () => performance.now() : undefined,
+            submit: (work, job, command, operationId, signal, thinkMillis) => request<BotWork>(`${path}/commands`, token, {
                 expectedRevision: work.revision, expectedSubmissionVersion: job.submissionVersion,
                 epoch: work.epoch, runnerId: runnerId.current, operationId,
                 seat: job.seat, decisionId: job.decisionId, command,
+                ...(thinkMillis === undefined ? {} : {thinkMillis}),
             }, signal),
             submitAgreement: (work, seat, action, operationId, signal) => request<BotWork>(`${path}/agreements`, token, {
                 ...action, expectedRevision: work.revision, expectedAgreementVersion: work.agreementVersion,
@@ -59,7 +62,7 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
             running.stop(); worker.stop();
             if (active.current === running) active.current = null;
         };
-    }, [gameId, viewer, token, canControl, paused, epoch, ended, operating, blocked, humanBusy]);
+    }, [gameId, viewer, token, canControl, paused, epoch, ended, operating, blocked, humanBusy, playtesting]);
 
     useEffect(() => {active.current?.wake();}, [snapshot?.revision, snapshot?.game.activity?.decisionEntry, snapshot?.submissionVersion]);
     useEffect(() => () => {

@@ -17,7 +17,8 @@ import {PanelEdgeToggle} from './PanelEdgeToggle';
 import {PhaseTimeline} from './PhaseTimeline';
 import {BotControls, BotPause} from './ai/BotControls';
 import type {BotControlState} from './ai/BotControls';
-import {FinalScores} from './FullGamePanels';
+import {GameResults, PlaytestOptions} from './Playtest';
+import type {WritePlaytest} from './Playtest';
 import {AdvanceTiles, PlayerOverview, Markets} from './TablePanels';
 import {Hand} from './Hand';
 import {CardInspectionDialog} from './CardInspectionDialog';
@@ -52,12 +53,12 @@ export type QuotePurchase = (amount: number) => Promise<PurchaseQuote>;
 const ACTIVITY_PIN_QUERY = '(min-width: 1400px)';
 const MOBILE_QUERY = '(max-width: 700px)';
 
-export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback, requestNotes}: {
+export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback, requestNotes, writePlaytest}: {
     snapshot: Snapshot; busy: boolean; submit: (command: string) => Promise<boolean>;
     connectionError: string; actionError: ApiError | null; quotePurchase: QuotePurchase;
     editHistory?: (fromEntry: number, lines: string[]) => Promise<boolean>;
     writePlan?: WritePlan; quotePlan?: QuotePlan; loadRewindTargets?: LoadRewindTargets; writeAbandonment?: WriteAbandonment;
-    botAutomation?: BotControlState; writeAgreement?: WriteAgreement; sendFeedback?: SendPlayerFeedback; requestNotes?: RequestNotes;
+    botAutomation?: BotControlState; writeAgreement?: WriteAgreement; sendFeedback?: SendPlayerFeedback; requestNotes?: RequestNotes; writePlaytest?: WritePlaytest;
 }) {
     const personalOptions = usePersonalOptions(liveSnapshot, requestBusy, sendCommand);
     const planner = useActivityPlanner(liveSnapshot, writePlan, quotePlan);
@@ -75,9 +76,12 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const [mapControlsHost, setMapControlsHost] = useState<HTMLDivElement | null>(null);
     const [mapExpanded, setMapExpanded] = useState(false);
     const [playersExpanded, setPlayersExpanded] = useState(true);
-    const [scoresOpen, setScoresOpen] = useState(snapshot.game.stage === 'FINISHED');
     const finished = snapshot.game.stage === 'FINISHED';
-    useEffect(() => setScoresOpen(finished), [finished]);
+    const playtest = humanSeat && liveSnapshot.playtest && liveSnapshot.status !== 'CANCELLED'
+        ? writePlaytest : undefined;
+    const showResults = finished || (!!playtest && liveSnapshot.status === 'ABANDONED');
+    const [scoresOpen, setScoresOpen] = useState(showResults);
+    useEffect(() => setScoresOpen(showResults), [showResults]);
     const [sheetCollapsed, setSheetCollapsed] = useState(false);
     const {result, dismiss: dismissResult, submit: resolveCommand} = useActionResult(liveSnapshot, sendCommand);
     const {selected, selectedArea, selectedCard, setSelectedCard, selectedAdvance, setSelectedAdvance,
@@ -259,6 +263,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             </div>)}</dl>
             {writeAbandonment && <AbandonmentTools snapshot={liveSnapshot} busy={requestBusy} write={writeAbandonment}/>}
             {botAutomation && <BotControls snapshot={liveSnapshot} {...botAutomation}/>}
+            {playtest && !showResults && <PlaytestOptions key={humanSeat} write={playtest}/>}
         </div>}
         commands={!spectator && <CommandDock snapshot={snapshot} busy={busy} submit={submit} editHistory={editHistory}/>}/>;
     return <ReferenceCatalogContext.Provider value={snapshot.game.catalog}>
@@ -286,7 +291,9 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                     <p>{t('links.keepPrivate')}</p><a className="button secondary" download="aor-private-seat.txt"
                         href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${me.name}\n${window.location.href}\n`)}`}>{t('links.save')}</a>
                 </details>}
-                {finished && <button type="button" className="secondary final-scores-toggle" onClick={() => setScoresOpen(true)}>{t('game.finalScores')}</button>}
+                {showResults && <button type="button" className="secondary final-scores-toggle" onClick={() => setScoresOpen(true)}>
+                    {t(finished ? 'game.finalScores' : 'playtest.title')}
+                </button>}
                 <AccountControls showGames={false}/>
             </header>
             {liveSnapshot.status === 'ACTIVE' && !finished && showBotPause &&
@@ -428,10 +435,8 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             </div>
             {!spectator && <Hand snapshot={snapshot} busy={busy} mobile={mobile}/>}
         </div>
-        {scoresOpen && finished && <CardInspectionDialog label={t('game.finalScores')} close={() => setScoresOpen(false)} className="final-scores-dialog">
-            <button type="button" className="close-detail" aria-label={t('table.close')} onClick={() => setScoresOpen(false)}>×</button>
-            <FinalScores snapshot={snapshot}/>
-        </CardInspectionDialog>}
+        {showResults && <GameResults key={humanSeat} open={scoresOpen} close={() => setScoresOpen(false)}
+            snapshot={snapshot} write={playtest}/>}
         {inspectedCard && <CardInspectionDialog label={cardDefinition ? t(cardDefinition.messageId) : t('table.inspection')} close={closeInspection}>
             <CardDecision key={inspectedCard} mode="inspection" inspectedId={inspectedCard} historical={inspection?.kind === 'history-card'} closeInspection={closeInspection} snapshot={snapshot} busy={busy} submit={submit}/>
         </CardInspectionDialog>}

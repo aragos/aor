@@ -5,7 +5,8 @@ export type BotRunnerStatus = 'starting' | 'waiting' | 'thinking' | 'other' | 'p
 export interface BotRunnerDependencies {
     runner: (operation: 'claim' | 'renew', epoch: number, signal: AbortSignal) => Promise<BotWork>;
     work: (epoch: number, signal: AbortSignal) => Promise<BotWork>;
-    submit: (work: BotWork, job: BotJob, command: string, operationId: string, signal: AbortSignal) => Promise<BotWork>;
+    submit: (work: BotWork, job: BotJob, command: string, operationId: string, signal: AbortSignal,
+        thinkMillis?: number) => Promise<BotWork>;
     negotiate: (seat: BotAgreementSeat, signal: AbortSignal) => Promise<BotAgreementAction | null>;
     submitAgreement: (work: BotWork, seat: string, action: BotAgreementAction, operationId: string, signal: AbortSignal) => Promise<BotWork>;
     think: (job: BotJob, signal: AbortSignal) => Promise<string>;
@@ -14,6 +15,8 @@ export interface BotRunnerDependencies {
     status: (value: BotRunnerStatus) => void;
     uuid: () => string;
     now?: () => number;
+    /** Monotonic milliseconds for opt-in worker timings, independent of wall-clock lease expiry. */
+    playtestClock?: () => number;
 }
 
 function failureCode(failure: unknown): string {
@@ -85,8 +88,12 @@ export function startBotRunner(initialEpoch: number, dependencies: BotRunnerDepe
                 if (!submit && job) {
                     status('thinking');
                     const agreementSeat = seats.find(seat => seat.seat === job.seat && seat.playing);
+                    const clock = dependencies.playtestClock;
+                    const started = clock?.();
                     const command = await dependencies.think(agreementSeat ? {...job, agreementSeat} : job, signal);
-                    submit = id => dependencies.submit(work, job, command, id, signal);
+                    const thinkMillis = clock && started !== undefined
+                        ? Math.min(60_000, Math.max(0, Math.round(clock() - started))) : undefined;
+                    submit = id => dependencies.submit(work, job, command, id, signal, thinkMillis);
                 }
                 if (signal.aborted) return;
                 if (!submit) {status('waiting'); await wait(2000); continue;}
