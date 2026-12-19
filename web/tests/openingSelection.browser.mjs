@@ -80,7 +80,7 @@ try {
     // Carol can return a card while Alice's selection is still open.
     const carol = await send(links[2], `return-card ${third.game.hand[0].reference}`, third);
     await page.evaluate(`window.dispatchEvent(new Event('pageshow'))`);
-    await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.endsWith(' ${carol.revision}')`, 'poll after another return');
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${carol.revision}'`, 'poll after another return');
     assert.equal(await page.evaluate(`document.querySelector('[data-hand-card="${reference}"]').getAttribute('aria-pressed')`), 'true');
     await page.evaluate(`document.querySelector('.selected-action-confirmation').click()`);
     await page.wait(`document.querySelectorAll('[data-hand-card]').length === 2 && !document.querySelector('.selected-action-confirmation')`, 'kept hand and selection cleanup');

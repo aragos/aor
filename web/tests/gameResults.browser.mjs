@@ -42,40 +42,38 @@ try {
     await page.fill('#bid', '7');
     for (const [width, height, mobile] of [[1280, 900, false], [390, 844, true]]) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
-        if (mobile) {await page.wait(`document.querySelector('#tab-players')`, 'phone tools'); await click('#tab-players');}
         assert.equal(await page.evaluate(`document.querySelector('.tool-close')`), null, 'Closed tools have no close button');
-        for (const tool of ['personal', 'configuration', 'commands']) {
-            await page.evaluate(`document.querySelector('#tool-tab-${tool}').scrollIntoView({block:'nearest'})`);
-            const point = await page.evaluate(`(() => {const r = document.querySelector('#tool-tab-${tool}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+        for (const tool of ['personal', 'configuration']) {
+            const point = await page.evaluate(`(() => {const r = document.querySelector('#tool-${tool}').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
             for (let tap = 0; tap < 3; tap++) {
                 const selected = tap !== 1;
                 await page.send('Input.dispatchMouseEvent', {type: 'mousePressed', ...point, button: 'left', clickCount: 1});
                 await page.send('Input.dispatchMouseEvent', {type: 'mouseReleased', ...point, button: 'left', clickCount: 1});
-                await page.wait(`document.querySelector('#tool-tab-${tool}').getAttribute('aria-selected') === '${selected}'`, 'same point toggles the selected tool');
-                assert.equal(await page.evaluate(`document.querySelector('.tool-panels').hidden`), !selected);
+                await page.wait(`document.querySelector('#tool-${tool}').getAttribute('aria-expanded') === '${selected}'`, 'same point toggles the selected tool');
+                assert.equal(await page.evaluate(`document.querySelector('#tool-panel-${tool}').hidden`), !selected);
                 assert.equal(await page.evaluate(`Boolean(document.querySelector('.tool-close'))`), selected);
             }
-            assert.equal(await page.evaluate(`document.querySelectorAll('.tool-bar [aria-selected=true]').length`), 1);
-            assert.equal(await page.evaluate(`document.querySelectorAll('.tool-panels [role=tabpanel]:not([hidden])').length`), 1);
+            assert.equal(await page.evaluate(`document.querySelectorAll('.game-header .tool-trigger[aria-expanded=true]').length`), 1);
+            assert.equal(await page.evaluate(`document.querySelectorAll('.tool-panel:not([hidden])').length`), 1);
+            assert(await page.evaluate(`(() => {
+                const header = document.querySelector('.game-header').getBoundingClientRect();
+                const panel = document.querySelector('#tool-panel-${tool}');
+                const box = panel.getBoundingClientRect();
+                const content = panel.querySelector('.tool-panel-content');
+                return box.top >= header.bottom - 1 && box.bottom <= innerHeight &&
+                    box.left >= 0 && box.right <= innerWidth && content.scrollWidth <= content.clientWidth + 1;
+            })()`), `${tool} menu fits below the header at ${width}px`);
             assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7');
         }
-        await page.fill('#command', 'pass');
-        await click('#tool-tab-personal');
-        await click('#tool-tab-commands');
-        assert.equal(await page.evaluate(`document.querySelector('#command').value`), 'pass', 'Switching tabs preserves drafts');
-        await click('#tool-tab-commands');
-        await click('#tool-tab-commands');
-        assert.equal(await page.evaluate(`document.querySelector('#command').value`), 'pass', 'Closing and reopening a tab preserves drafts');
-        if (mobile) await page.evaluate(`document.querySelector('.tool-bar').scrollIntoView({block:'start'})`);
         assert.equal(await page.evaluate(`(() => {
             const close = document.querySelector('.tool-close').getBoundingClientRect();
-            const panels = document.querySelector('.tool-panels').getBoundingClientRect();
-            const content = document.querySelector('.tool-panel-content').getBoundingClientRect();
-            return close.left === panels.left && close.top === panels.top && close.bottom <= content.top &&
+            const panels = document.querySelector('#tool-panel-configuration').getBoundingClientRect();
+            const content = document.querySelector('#tool-panel-configuration .tool-panel-content').getBoundingClientRect();
+            return close.left - panels.left <= 1 && close.top - panels.top <= 1 && close.bottom <= content.top &&
                 close.width >= 44 && close.height >= 44 && close.bottom <= innerHeight;
         })()`), true, 'Close stays in the upper-left corner above scrolling content with a reachable touch target');
-        await page.evaluate(`document.querySelector('.tool-panel-content').scrollTop = 10000`);
-        await capture(`tools-tabs-${width}`);
+        await page.evaluate(`document.querySelector('#tool-panel-configuration .tool-panel-content').scrollTop = 10000`);
+        await capture(`game-menu-${width}`);
         const closePoint = await page.evaluate(`(() => {
             const button = document.querySelector('.tool-close');
             const bounds = button.getBoundingClientRect();
@@ -84,12 +82,25 @@ try {
                 bounds: bounds.toJSON(), hit: document.elementFromPoint(x, y)?.outerHTML};
         })()`);
         assert.equal(closePoint.reachable, true, 'Close remains reachable after scrolling long content: ' + JSON.stringify(closePoint));
-        await page.evaluate(`document.querySelector('#tool-tab-personal').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));`);
-        assert.equal(await page.evaluate('document.activeElement.id'), 'tool-tab-configuration', 'Tool tabs support roving keyboard focus');
         await click('.tool-close');
-        assert.equal(await page.evaluate('document.activeElement.id'), 'tool-tab-configuration', 'Closing tools restores focus');
-        assert.equal(await page.evaluate(`document.querySelector('.tool-panels').hidden`), true);
+        assert.equal(await page.evaluate('document.activeElement.id'), 'tool-configuration', 'Closing tools restores focus');
+        assert.equal(await page.evaluate(`document.querySelector('#tool-panel-configuration').hidden`), true);
         assert.equal(await page.evaluate(`document.querySelector('.tool-close')`), null, 'Closing removes the close button');
+        for (const [key, code] of [['Enter', 13], ['Tab', 9], ['Escape', 27]]) {
+            for (const type of ['keyDown', 'keyUp']) {
+                await page.send('Input.dispatchKeyEvent', {type, key, code: key, windowsVirtualKeyCode: code,
+                    ...(key === 'Enter' && type === 'keyDown' ? {text: '\r', unmodifiedText: '\r'} : {})});
+            }
+            if (key === 'Enter') assert(await page.evaluate(`document.querySelector('#tool-configuration[aria-expanded=true]') !== null`), 'Enter opens the menu');
+            if (key === 'Tab') assert(await page.evaluate(`document.activeElement.matches('.tool-close')`), 'Tab enters the open menu');
+        }
+        assert.equal(await page.evaluate('document.activeElement.id'), 'tool-configuration', 'Escape restores trigger focus');
+        assert(await page.evaluate(`document.querySelector('#tool-panel-configuration').hidden`));
+        await click('#tool-personal');
+        for (const type of ['mousePressed', 'mouseReleased']) {
+            await page.send('Input.dispatchMouseEvent', {type, x: 2, y: 2, button: 'left', clickCount: 1});
+        }
+        assert(await page.evaluate(`document.querySelector('#tool-panel-personal').hidden`), 'Clicking outside dismisses the menu');
         assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Closing tools preserves the live decision draft');
     }
     await visit('about:blank');
@@ -101,9 +112,9 @@ try {
     assert.equal((await game.snapshot(viewer)).revision, opportunity.revision, 'The preference defaults off');
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
     await page.wait(`!document.querySelector('#tab-players')`, 'desktop tools');
-    await click('#tool-tab-personal');
+    await click('#tool-personal');
     await click(urban);
-    await page.wait(`document.querySelector('#tool-tab-commands small').textContent.endsWith('${opportunity.revision + 1}')`, 'preference buys a live card');
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${opportunity.revision + 1}'`, 'preference buys a live card');
     const purchased = await game.snapshot(viewer);
     const before = opportunity.game.players.find(player => player.id === viewer.id);
     const after = purchased.game.players.find(player => player.id === viewer.id);
@@ -170,7 +181,7 @@ try {
     const rejectedReads = await page.evaluate('window.uiRequests');
     await page.wait(`window.uiRequests >= ${rejectedReads + 2}`, 'poll after rejection');
     assert.equal(await page.evaluate('window.uiCommands.length'), 2, 'Rejected purchases are not retried');
-    console.log('Passed: stable bottom tabs, preserved drafts, live Urban Ascendancy preference, final score ranking, replay statistics and desktop/phone results.');
+    console.log('Passed: header menus, preserved drafts, live Urban Ascendancy preference, final score ranking, replay statistics and desktop/phone results.');
 } finally {
     page.ws.close();
     await fetch(`${process.env.MAP_CDP_URL}/json/close/${page.target.id}`);

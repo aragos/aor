@@ -27,9 +27,16 @@ export async function checkMobileTable(page, web, baseline) {
         assert.match(await page.evaluate(`document.querySelector('.decision-status').textContent`), /Waiting for/);
         assert.equal(await page.evaluate(`document.querySelector('.decision-status .identity-label') !== null`), true);
         assert.equal(await page.evaluate(`document.querySelector('.games-home').getAttribute('href')`), '/play');
+        assert(await page.evaluate(`(() => {
+            const header = document.querySelector('.game-header');
+            const game = header.querySelector('#tool-configuration').getBoundingClientRect();
+            const personal = header.querySelector('#tool-personal').getBoundingClientRect();
+            const bounds = header.getBoundingClientRect();
+            return game.left >= bounds.left && game.right <= personal.left && personal.right <= bounds.right &&
+                [game, personal].every(box => box.height >= 44 && box.top >= bounds.top && box.bottom <= bounds.bottom);
+        })()`), 'Both name buttons fit in the header without overlapping');
         if (mobile) {
             assert.equal(await page.evaluate(`document.querySelector('#workspace-players').checkVisibility()`), false);
-            assert.equal(await page.evaluate(`document.querySelector('.game-table > .table-tools')`), null);
             assert(await page.evaluate(`document.querySelector('.workspace-side').getBoundingClientRect().height < 160`), 'A short waiting pane shrinks to its content');
             const layout = await page.evaluate(`(() => {
                 const tabs = [...document.querySelectorAll('.workspace-tabs [role=tab]')].map(tab => tab.getBoundingClientRect().toJSON());
@@ -49,7 +56,7 @@ export async function checkMobileTable(page, web, baseline) {
             await click('#tab-players');
             assert.equal(await page.evaluate(`document.querySelector('#workspace-players').checkVisibility()`), true);
             assert.equal(await page.evaluate(`document.querySelectorAll('.player-overview').length`), 1);
-            assert.equal(await page.evaluate(`document.querySelector('#tool-tab-configuration').checkVisibility()`), true);
+            assert.equal(await page.evaluate(`document.querySelector('#tool-configuration').checkVisibility()`), true);
             await page.send('Emulation.setTouchEmulationEnabled', {enabled: true});
             async function tapPlayer() {
                 const point = await page.evaluate(`(() => {
@@ -80,17 +87,16 @@ export async function checkMobileTable(page, web, baseline) {
             await page.wait(`!document.querySelector('.reference-dialog')`, 'Income reference closes before navigation');
             await page.evaluate(`document.querySelector('#tab-players').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}))`);
             assert.equal(await page.evaluate(`document.activeElement.id`), 'tab-activity', 'Vertical arrow keys navigate the icon rail');
-            await click('#tab-players');
-            await click('#tool-tab-commands');
-            await page.fill('#command', 'pass');
-            await page.evaluate(`window.preResizeCommand = document.querySelector('#command'); true`);
+            await click('#tool-configuration');
+            const gameMenuOpen = () => page.evaluate(`document.querySelector('#tool-configuration').getAttribute('aria-expanded') === 'true'
+                && document.querySelector('.table-configuration').checkVisibility()`);
+            assert(await gameMenuOpen(), 'Game options open from Activity');
             await page.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
             await page.wait(`!document.querySelector('#tab-players')`, 'Desktop tool placement');
-            assert.equal(await page.evaluate(`document.querySelector('#command') === window.preResizeCommand && document.querySelector('#command').value === 'pass'`), true, 'Resizing preserves the mounted tool and its typed draft');
+            assert(await gameMenuOpen(), 'Game options stay open at desktop width');
             await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
             await page.wait(`document.querySelector('#tab-players')`, 'Phone tools return');
-            await click('#tab-players');
-            assert.equal(await page.evaluate(`document.querySelector('#command').value`), 'pass', 'Returning to phone preserves the command draft');
+            assert(await gameMenuOpen(), 'Game options stay open when returning to phone width');
             await click('.tool-close');
         } else {
             assert.equal(await page.evaluate(`document.querySelector('.player-overview').checkVisibility()`), true);
@@ -103,7 +109,7 @@ export async function checkMobileTable(page, web, baseline) {
         await click('#tab-map');
         if (process.env.AOR_BROWSER_ARTIFACTS) await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `aor-mobile-table-${width}.png`));
     }
-    console.log('Passed: mobile icon rail, Players workspace, compact waiting pane, single waiting location, relocated tools, Papal Decree banner and desktop player strip.');
+    console.log('Passed: mobile icon rail, Players workspace, compact waiting pane, single waiting location, header menus, Papal Decree banner and desktop player strip.');
 }
 
 if (process.argv[1]?.endsWith('/mobileTable.browser.mjs')) {

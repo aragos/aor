@@ -97,9 +97,8 @@ async function opening() {
     return state;
 }
 
-async function abandon(mobile) {
-    if (mobile) await click('#tab-players');
-    await click('#tool-tab-configuration');
+async function abandon() {
+    await click('#tool-configuration');
     await click('.abandon-game');
     await page.wait(`document.querySelector('dialog[open]')?.textContent.includes('ends it immediately')`,
         'solo game can be ended');
@@ -159,7 +158,7 @@ async function checkPair() {
     await click(consent);
     await capture('playtest-consent-desktop');
     const first = await enterGame();
-    await abandon(false);
+    await abandon();
     const version = await answerSurvey();
     await page.reload();
     assert.equal(await reveal(), version, 'Reload restores the reveal');
@@ -175,7 +174,7 @@ async function checkPair() {
     assert.equal(second.gameId, next);
     assert.notEqual(second.gameId, first.gameId);
     assert.deepEqual(second.game.ruleOptions, first.game.ruleOptions);
-    await abandon(true);
+    await abandon();
     await reachable('dialog[open] button', 'Skip');
     await capture('playtest-survey-phone');
     await page.click('Skip');
@@ -204,8 +203,7 @@ async function checkWithdrawal() {
     await click(consent);
     await enterGame();
     await page.fill('#bid', '7');
-    await click('#tab-players');
-    await click('#tool-tab-configuration');
+    await click('#tool-configuration');
     await click('.playtest-withdraw summary');
     await reachable('button', 'Confirm withdrawal');
     await page.click('Confirm withdrawal');

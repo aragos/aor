@@ -29,14 +29,10 @@ try {
     await page.fill('#bid', '7');
     for (const [width, height, mobile] of [[1440, 980, false], [390, 844, true]]) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
-        if (mobile) {
-            await page.wait(`document.querySelector('#tab-players')`, 'Phone Players tab mounts after resizing');
-            await click('#tab-players');
-        }
         assert.equal(await page.evaluate(`document.querySelector('.abandon-game').checkVisibility()`), false,
             'Abandonment takes no space while Game options is closed');
         assert.equal(await page.evaluate(`document.querySelector('.abandon-game').closest('.table-configuration') !== null`), true);
-        await click('#tool-tab-configuration');
+        await click('#tool-configuration');
         await page.evaluate(`document.querySelector('.abandon-game').focus(); document.activeElement.click()`);
         await page.wait(`document.querySelector('dialog[open]')?.textContent.includes('Request abandonment')`, 'Abandonment confirmation opens through Game options');
         assert.equal((await game.snapshot(link)).abandonment, null, 'Opening confirmation does not propose abandonment');
@@ -44,7 +40,6 @@ try {
         await page.wait(`!document.querySelector('dialog[open]')`, 'Abandonment confirmation closes');
         assert.equal(await page.evaluate(`document.activeElement.matches('.abandon-game')`), true, 'Closing confirmation restores focus to its opener');
         await click('.tool-close');
-        if (mobile) await click('#tab-map');
         assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Reviewing abandonment preserves the bid draft');
     }
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 980, deviceScaleFactor: 1, mobile: false});
@@ -72,7 +67,7 @@ try {
             const command = choices.find(command => command.startsWith('buy-advance '));
             if (command) {
                 const advance = current.game.catalog.advances.find(advance => advance.letter === command.split(' ')[1]);
-                await page.wait(`document.querySelector('#tool-tab-commands small').textContent.endsWith('${current.revision}')`, 'live purchase polling');
+                await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${current.revision}'`, 'live purchase polling');
                 await click(`[data-advance="${advance.id}"]`);
                 await page.wait(`document.querySelector('.advance-purchase-benefits')`, 'compact purchase review');
                 assert.equal(await page.evaluate(`document.querySelectorAll('.advance-relief-rating').length`), 0, 'Selected purchase replaces generic MR summary');
@@ -97,7 +92,7 @@ try {
     let state = await game.snapshot(link);
     assert.equal(state.game.stage, 'EXPANSION');
     assert.equal(state.game.activity.actor, link.id);
-    await page.wait(`document.querySelector('#tool-tab-commands small').textContent.endsWith('${state.revision}')`, 'expansion polling');
+    await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${state.revision}'`, 'expansion polling');
     await click('.pass-action');
     await page.wait(`document.querySelector('dialog[open]')?.textContent.includes('Pass anyway')`, 'pass review for reachable marker');
     assert.equal((await game.snapshot(link)).revision, state.revision, 'Opening pass review does not commit');
@@ -109,7 +104,7 @@ try {
     assert(placement, 'A deterministic placement is available');
     const placed = await game.send(link, placement);
     const waitForUndo = async (revision) => page.wait(
-        `document.querySelector('#tool-tab-commands small').textContent.endsWith('${revision}') && document.querySelector('.undo-action:not([disabled])')`,
+        `document.querySelector('.game-table')?.dataset.revision === '${revision}' && document.querySelector('.undo-action:not([disabled])')`,
         'Undo shows the live revision',
     );
     await waitForUndo(placed.revision);
@@ -135,7 +130,7 @@ try {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile});
         await page.evaluate(`document.querySelector('.undo-history').focus(); document.activeElement.click()`);
         await page.wait(`document.querySelectorAll('.rewind-targets button').length > 1`, 'Undo arrow opens the live checkpoints');
-        assert.equal(await page.evaluate(`document.querySelector('.tool-panels').hidden`), true, 'Commands can stay closed');
+        assert.equal(await page.evaluate(`document.querySelector('#tool-panel-configuration').hidden`), true, 'Rewind works with Game options closed');
         assert.equal(await page.evaluate(`document.querySelector('.rewind-dialog').scrollWidth <= document.querySelector('.rewind-dialog').clientWidth + 1`), true);
         await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, mobile ? 'undo-history-phone.png' : 'undo-history.png'));
         if (!mobile) {
@@ -160,8 +155,9 @@ try {
     assert.equal(await page.evaluate(`document.querySelectorAll('.history-editor').length`), 0, 'Friendly games expose no suffix editor');
     assert.equal(undone.undo.capability, 'PREFIX_REWIND');
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 980, deviceScaleFactor: 1, mobile: false});
-    await click('#tool-tab-commands');
-    assert.match(await page.evaluate(`document.querySelector('.command-dock p').textContent`), /Friendly game/);
+    await click('#tool-configuration');
+    assert.match(await page.evaluate(`document.querySelector('.table-configuration').textContent`), /Friendly game/);
+    await click('.tool-close');
 
     await vote(1, 'propose');
     await vote(0, 'agree');

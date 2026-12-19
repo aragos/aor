@@ -19,7 +19,7 @@ export async function checkGameNaming(page, web) {
     assert.equal(await page.evaluate(`document.querySelector('.created-game-name').textContent`), name);
     const path = await page.evaluate(`document.querySelector('.seat-links a').getAttribute('href')`);
     await page.send('Page.navigate', {url: web + path});
-    await page.wait(`document.querySelector('.game-name')`, 'game name in header');
+    await page.wait(`document.querySelector('.game-header #tool-configuration .game-name')`, 'game name in top bar');
     assert.equal(await page.evaluate(`document.querySelector('.game-name').textContent`), name);
     assert.equal(await page.evaluate(`document.querySelector('.game-header .games-home').getAttribute('href')`), '/play');
     assert.equal(await page.evaluate(`document.querySelector('.game-header .games-home').getAttribute('aria-label')`), 'My games',
@@ -37,5 +37,5 @@ export async function checkGameNaming(page, web) {
     await page.send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
     await page.send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
     await page.wait(`location.pathname === '/play' && document.querySelector('#game-name')`, 'The game icon returns to the game landing page');
-    console.log('Passed: creator naming, blank-name rejection and draft preservation, durable header/tab names and desktop/phone layout.');
+    console.log('Passed: creator naming, blank-name rejection and draft preservation, durable game menu and page names and desktop/phone layout.');
 }

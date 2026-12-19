@@ -9,12 +9,12 @@ Paths are relative to [web/src](../web/src/).
 
 | Concern | Files |
 | --- | --- |
-| Layout | `GameTable.tsx`, `TablePanels.tsx`, `app.css` |
+| Layout | `GameTable.tsx`, `TableMenu.tsx`, `TablePanels.tsx`, `app.css` |
 | Decision identity / drafts | `decision.ts`, `decisionOffers.ts`, `DecisionControls.tsx` |
 | Selection / commitment | `ObjectDecisions.tsx`, `DecisionActions.tsx`, `GameActions.tsx` |
 | Object details / reference | `Hand.tsx`, `AdvanceInspection.tsx`, `CardInspectionDialog.tsx`, `ReferencePopup.tsx` |
 | Effects / prices | `CardPlayEffects.tsx`, `MiseryPreview.tsx`, `AdvancePrice.tsx` |
-| History / plans / consent | `Activity.tsx`, `HistoryEditor.tsx`, `RewindReview.tsx`, `ActivityPlanner.tsx`, `Abandonment.tsx` |
+| History / plans / consent | `Activity.tsx`, `RewindReview.tsx`, `ActivityPlanner.tsx`, `Abandonment.tsx` |
 | Auth / polling / requests | `HostedApp.tsx`, `api.ts`, `polling.ts`, `favicon.ts` |
 | Feedback form, screen selection and administrator inbox | `PlayerFeedback.tsx`, `FeedbackCrop.tsx`, `FeedbackInbox.tsx` |
 | Identity / text / preferences | `IdentityLabel.tsx`, `messages.ts`, `labels.ts`, `preferences.ts` |
@@ -61,10 +61,12 @@ Paths are relative to [web/src](../web/src/).
   while capturing the table and selecting an area. Players can drag to select an
   image, or move the selection with arrow keys and resize it with Shift and arrow keys. Preview,
   replace or remove the crop before sending. [Player feedback](design.md#player-feedback) owns the log contract.
-- Table tools use a stable tab row; reselecting the active tab closes it. Open panels also show a
-  Close action in the upper left, above the scrolling content; closed panels show no Close action.
-  Content scrolls above the row on desktop and below it in the phone Players workspace. Personal
-  card-buy permission applies only to a live, owned, legal Urban Ascendancy purchase.
+- In the top bar, the game name opens Game options and the player name opens Personal options.
+  The latter includes Sign out for signed-in accounts or the private link for local seats.
+  Menus open below the header, scroll independently and preserve drafts. Reselecting the name,
+  clicking outside, Escape or Close dismisses the menu. The table has no command log or text
+  command entry.
+  Personal card-buy permission applies only to a live, owned, legal Urban Ascendancy purchase.
 - Human seats use the **Notes** workspace after Activity, with a notebook icon on phones.
   Switching workspaces, inspecting references and playing
   preserve drafts. **Save notes** stores the text for [this seat and game](design.md#private-notes).
@@ -153,9 +155,9 @@ offers are open. The same cues apply to a joint attack until it reaches quorum o
 volunteers remain. Players can keep playing cards while waiting.
 Keep the discussion readable for spectators and after the phase.
 Show proposal and response controls only to eligible seats during ordinary Play Cards. Inspecting
-an invitation or receiving a response preserves the current card choice. Personal options owns
-the seat's always-decline setting. [Table agreements](design.md#table-agreements) owns timing,
-payout bands and the meaning of consent.
+an invitation or receiving a response preserves the current card choice. In Game options, players
+can enable **Always decline agreement offers** for their seat in this game.
+[Table agreements](design.md#table-agreements) owns timing, payout bands and the meaning of consent.
 
 Plans distinguish drafts, saved review and explicit offline authority. Help lives on planning actions.
 Offer new plans while waiting; preserve open drafts through public updates/turn arrival, refreshing
@@ -175,7 +177,7 @@ when it stays in the current turn and phase and leaves random outcomes and submi
 Confirm sensitive one-step undos. The arrow beside Undo opens the server-offered checkpoints. **Rewind to here**
 confirms the selected checkpoint. Stale offers require a fresh selection and confirmation. Prior
 revisions are read-only. Help covers restored draws, fresh rolls, retained knowledge, and the absence
-of redo. Policy conversion refreshes capabilities and closes the legacy editor while preserving valid
+of redo. Policy conversion refreshes capabilities while preserving valid
 drafts. Rewinds across turn or phase boundaries clear drafts. Same-phase undo preserves other players’
 planning drafts.
 [Architecture](design.md#history-and-undo) owns scopes.

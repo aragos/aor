@@ -5,7 +5,7 @@ import {open, createGame, waitForMap} from './browser-support.mjs';
 import {assertTextContrast} from './contrast-support.mjs';
 
 export async function checkHosted(page, web, artifacts) {
-    const fixture = await createGame(3);
+    const fixture = await createGame(3, {name: 'Trade Routes'});
     const gameId = fixture.created.gameId;
     const snapshot = await fixture.snapshot(fixture.links[0]);
     snapshot.accountId = 'google-player';
@@ -13,7 +13,7 @@ export async function checkHosted(page, web, artifacts) {
     const spectator = {...snapshot, viewerId: null, accountId: null, pendingBid: null, submissionVersion: null,
         history: [], legalChoices: {commands: [], bidMin: null, bidMax: null},
         game: {...snapshot.game, hand: [], cardOffers: []}};
-    const publicGame = {id: gameId, name: 'Guest trade routes', status: 'ONGOING',
+    const publicGame = {id: gameId, name: snapshot.name, status: 'ONGOING',
         stage: snapshot.game.stage, players: snapshot.game.players, actionPlayers: [], myMove: false};
     const publicRequests = [];
     const firebase = await readFile(new URL('./firebase-auth.stub.mjs', import.meta.url), 'utf8');
@@ -131,6 +131,11 @@ export async function checkHosted(page, web, artifacts) {
             await page.screenshot(join(artifacts, 'guest-table-desktop.png'), 1280, 900);
             await page.screenshot(join(artifacts, 'guest-table-phone.png'), 390, 844, true);
             assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), true);
+            await page.screenshot(join(artifacts, 'guest-table-narrow.png'), 320, 700, true);
+            assert(await page.evaluate(`(() => {
+                const label = document.querySelector('#tool-personal .user-name');
+                return label.scrollWidth <= label.clientWidth && label.textContent === 'Options';
+            })()`), 'Guests have a readable options trigger even on narrow phones');
             await page.evaluate(`document.querySelector('.guest-sign-in').focus()`);
             await page.click('Sign in to play');
             await page.click('Back to game');
@@ -297,17 +302,19 @@ export async function checkHosted(page, web, artifacts) {
             assert.equal(creations.at(-1).name, 'Alice, Bob and an automated opponent');
             await page.send('Emulation.clearDeviceMetricsOverride');
         });
-        await check('Hosted game account controls share the game overview bar', async () => {
+        await check('The header names open game options and personal options with sign out', async () => {
             account = registeredAccount;
             await page.click('Sign in with Google');
             await page.evaluate(`window.firebaseTest.finishPopup()`);
-            await page.wait(`document.querySelector('.game-header .account-controls')?.textContent.includes('@alice')`, 'Account controls in the game header');
-            assert.equal(await page.evaluate(`document.querySelectorAll('.account-controls').length`), 1, 'One account navigation surface');
-            assert.equal(await page.evaluate(`document.querySelector('.game-header .account-controls a')`), null,
-                'The logo owns game-list navigation without an explicit My games link');
+            await page.wait(`document.querySelector('.game-header #tool-personal[aria-expanded=false] .user-name')?.textContent === '@alice'`, 'Closed account menu');
+            assert.equal(await page.evaluate(`document.querySelector('.game-header #tool-configuration .game-name').textContent`), snapshot.name);
+            assert.equal(await page.evaluate(`document.querySelector('.account-controls, .table-tools')`), null, 'No duplicate account controls or bottom bar');
+            assert.equal(await page.evaluate(`[...document.querySelectorAll('button')].filter(button => button.textContent === 'Sign out').length`), 1);
+            assert.equal(await page.evaluate(`document.querySelector('#tool-panel-personal .sign-out').checkVisibility()`), false);
+            assert.equal(await page.evaluate(`document.querySelectorAll('.game-table a[href="/play"]').length`), 1,
+                'The logo owns game-list navigation');
             assert.equal(await page.evaluate(`document.querySelector('.game-header .games-home').getAttribute('href')`), '/play');
             assert.equal(await page.evaluate(`document.querySelector('.game-header .games-home').getAttribute('aria-label')`), 'My games');
-            assert.equal(await page.evaluate(`document.querySelector('.game-header .account-controls').textContent.includes('@alice')`), true);
             assert.equal(await page.evaluate(`document.querySelector('.private-seat-link')`), null, 'Hosted games use accounts');
             await page.fill('#bid', '19');
             await page.evaluate(`void (window.retainedGame = document.querySelector('.game-table'))`);
@@ -318,25 +325,56 @@ export async function checkHosted(page, web, artifacts) {
             for (let attempt = 0; attempt < 50 && sessions.length === sessionCount; attempt++) await new Promise(resolve => setTimeout(resolve, 20));
             assert(sessions.length > sessionCount, 'Refresh actually requested a new session');
             assert.equal(await page.evaluate(`document.querySelector('.game-table') === window.retainedGame && document.querySelector('#bid').value === '19'`), true);
+            await waitForMap(page, snapshot);
+            async function activate(selector, mobile) {
+                const point = await page.call(function (selector) {
+                    const button = document.querySelector(selector);
+                    button.scrollIntoView({block: 'nearest', behavior: 'instant'});
+                    const rect = button.getBoundingClientRect();
+                    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+                    return button.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+                }, selector);
+                assert(point, `${selector} is reachable`);
+                if (mobile) {
+                    await page.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]});
+                    await page.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+                    // Let the transient touch highlight clear before capturing the open menu.
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                } else {
+                    for (const type of ['mousePressed', 'mouseReleased']) {
+                        await page.send('Input.dispatchMouseEvent', {type, ...point, button: 'left', clickCount: 1});
+                    }
+                }
+            }
+            async function checkMenus(mobile) {
+                const device = mobile ? 'phone' : 'desktop';
+                await activate('#tool-configuration', mobile);
+                await page.wait(`document.querySelector('#tool-configuration[aria-expanded=true]') &&
+                    document.querySelector('#tool-panel-configuration .agreement-preference input')?.checkVisibility() &&
+                    !document.querySelector('#tool-panel-personal').checkVisibility()`, 'The game name opens game options');
+                await page.viewportScreenshot(join(artifacts, `hosted-game-menu-${device}.png`));
+                await activate('#tool-personal', mobile);
+                await page.wait(`document.querySelector('#tool-personal[aria-expanded=true]') &&
+                    !document.querySelector('#tool-panel-configuration').checkVisibility() &&
+                    document.querySelector('#tool-panel-personal .personal-options').checkVisibility() &&
+                    document.querySelector('#tool-panel-personal .sign-out').checkVisibility()`, 'The account menu replaces game options');
+                assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '19', 'Switching menus keeps the draft');
+                await page.viewportScreenshot(join(artifacts, `hosted-personal-menu-${device}.png`));
+            }
             await page.screenshot(join(artifacts, 'hosted-game-header.png'), 1280, 900);
-            assert(await page.evaluate(`document.querySelector('.game-header').getBoundingClientRect().height < 100`), 'Desktop account and game overview remain compact');
+            assert(await page.evaluate(`document.querySelector('.game-header').getBoundingClientRect().height <= 68`), 'Desktop game overview remains compact');
+            await checkMenus(false);
+            await activate('#tool-personal', false);
             await page.screenshot(join(artifacts, 'hosted-game-header-mobile.png'), 390, 844, true);
-            assert.equal(await page.evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`), true, 'Combined header fits a phone');
+            assert.equal(await page.evaluate(`document.documentElement.scrollWidth <= innerWidth + 1`), true, 'Table fits a phone');
             assert.equal(await page.evaluate(`(() => {
-                const brand = document.querySelector('.game-brand').getBoundingClientRect();
-                const account = document.querySelector('.game-header .account-controls').getBoundingClientRect();
-                const title = document.querySelector('.game-name').getBoundingClientRect();
-                const logo = document.querySelector('.games-home').getBoundingClientRect();
                 const feedback = document.querySelector('.feedback-entry').getBoundingClientRect();
                 const stage = document.querySelector('.header-stage').getBoundingClientRect();
-                return brand.top < account.bottom && account.top < brand.bottom &&
-                    logo.right <= title.left && title.right <= account.left &&
-                    account.bottom <= feedback.top && stage.right <= feedback.left &&
-                    stage.top < feedback.bottom && feedback.top < stage.bottom &&
-                    document.querySelector('.game-header .account-controls button').checkVisibility();
-            })()`), true, 'The phone header keeps the account beside the title and feedback beside the phase');
-            await page.click('Sign out');
-            await page.wait(`document.querySelector('.spectator-table') && !document.querySelector('#bid, .table-hand')`, 'In-game sign out clears private controls and returns to spectating');
+                return stage.right <= feedback.left && stage.top < feedback.bottom && feedback.top < stage.bottom;
+            })()`), true, 'The phone header keeps feedback beside the phase');
+            await checkMenus(true);
+            await activate('#tool-panel-personal .sign-out', true);
+            await page.wait(`document.querySelector('.spectator-table .guest-sign-in') && !document.querySelector('#bid, .table-hand, .sign-out')`, 'In-game sign out clears private controls and returns to spectating');
             await page.send('Emulation.clearDeviceMetricsOverride');
         }, `/games/${gameId}`);
         await check('Identity changes clear drafts and ignore older session responses', async () => {
@@ -352,12 +390,12 @@ export async function checkHosted(page, web, artifacts) {
             assert(releaseSession, 'Hold the first identity session refresh');
             account = {...registeredAccount, id: 'other-player', handle: 'bobby'};
             await page.evaluate(`window.firebaseTest.switchUser('other-player')`);
-            await page.wait(`document.querySelector('.game-header .account-controls')?.textContent.includes('@bobby')`, 'Second account table');
+            await page.wait(`document.querySelector('#tool-personal')?.textContent.includes('@bobby')`, 'Second account table');
             assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '0');
             assert.equal(await page.evaluate(`document.querySelector('.game-table') === window.firstAccountTable`), false);
             releaseSession(); releaseSession = undefined;
             await new Promise(resolve => setTimeout(resolve, 150));
-            assert.equal(await page.evaluate(`document.querySelector('.game-header .account-controls').textContent.includes('@bobby') && document.querySelector('#bid').value === '0'`), true, 'An old response cannot restore the former session or draft');
+            assert.equal(await page.evaluate(`document.querySelector('#tool-personal').textContent.includes('@bobby') && document.querySelector('#bid').value === '0'`), true, 'An old response cannot restore the former session or draft');
         }, `/games/${gameId}`);
         await check('Google users can sign out', async () => {
             await page.click('Sign in with Google');

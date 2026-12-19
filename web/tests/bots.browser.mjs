@@ -148,11 +148,12 @@ try {
     assert(inputs.every(input => input.policyVersion === initial.automation.players[0].policyVersion));
     assert(inputs.every(input => Object.keys(input).sort().join(',') === 'difficulty,finish,id,initiative,observation,policyVersion,seed'), 'Workers receive no authorization, other-seat views or transport receipts');
 
-    await click('#tool-tab-configuration');
+    await click('#tool-configuration');
     await page.click('Pause automated opponents');
     await waitState(snapshot => snapshot.automation.paused, 'pause is durable');
     assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Pausing does not clear a valid bid draft');
     await page.wait(`document.querySelector('.bot-activity-shortcut')`, 'Activity shortcut for the pause');
+    await click('.tool-close');
     await page.click('View activity');
     await page.evaluate(`document.querySelector('.bot-phase-pause button').scrollIntoView({block: 'nearest'})`);
     await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'automated-opponents-desktop.png'));
@@ -164,7 +165,7 @@ try {
         const button = document.querySelector('.bot-phase-pause button').getBoundingClientRect();
         return Boolean(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2)?.closest('.bot-phase-pause'));
     })()`), true, 'The automation control is reachable after scrolling Activity');
-    assert.equal(await page.evaluate(`document.querySelector('.game-name').getBoundingClientRect().right <= document.querySelector('.private-seat-link').getBoundingClientRect().left + 1`), true, 'Long game names leave space for the private seat link');
+    assert.equal(await page.evaluate(`document.querySelector('.game-name').getBoundingClientRect().right <= document.querySelector('#tool-personal').getBoundingClientRect().left + 1`), true, 'Long game names leave space for the player name');
     await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'automated-opponents-phone.png'));
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 980, deviceScaleFactor: 1, mobile: false});
     await page.wait(`!document.querySelector('#tab-players')`, 'desktop layout returns');
@@ -215,10 +216,11 @@ try {
 
     second = await open(web + path);
     await second.wait(`document.querySelector('.bot-controls')`, 'second StrictMode game mount');
-    await second.evaluate(`document.querySelector('#tool-tab-configuration').click()`);
+    await second.evaluate(`document.querySelector('#tool-configuration').click()`);
     await second.wait(`document.querySelector('.bot-controls').textContent.includes('another browser tab')`, 'single lease excludes a second tab');
     await second.click('Run automated opponents here');
     await page.send('Page.bringToFront');
+    await click('#tool-configuration');
     try {
         await page.wait(`document.querySelector('.bot-controls').textContent.includes('another browser tab') || document.querySelector('.bot-controls').textContent.includes('stopped')`, 'old runner stops after explicit takeover');
     } catch (failure) {
@@ -252,6 +254,7 @@ try {
     await page.wait(`document.querySelector('.bot-phase-option input').checked`, 'saved setting appears');
     assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Saving the setting preserves the bid draft');
     assert.equal((await state()).automation.paused, false, 'Unrevealed bids do not pause bots');
+    await click('.tool-close');
     await click('.bid-action');
     const phasePause = await waitState(snapshot => snapshot.automation.pausedAfterPhase === 'BIDDING', 'capital bids reveal and automation pauses at the phase boundary');
     assert(phasePause.prompt?.players.includes(phasePause.viewerId), 'the human chooses the first capital');
@@ -324,7 +327,7 @@ try {
     await page.click('Resume automated opponents');
     await waitState(snapshot => !snapshot.automation.paused && snapshot.submitted.length === 2, 'resumption computes fresh private submissions');
 
-    await page.evaluate(`document.querySelector('#tool-tab-configuration').click()`);
+    await page.evaluate(`document.querySelector('#tool-configuration').click()`);
     await click('.abandon-game');
     await page.wait(`document.querySelector('dialog[open]')?.textContent.includes('ends it immediately')`, 'solo abandonment explains the actual final consequence');
     assert.equal(await page.evaluate(`document.querySelector('dialog[open]').textContent.includes('all automated opponents')`), true);

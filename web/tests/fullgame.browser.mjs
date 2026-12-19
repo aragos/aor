@@ -38,7 +38,7 @@ async function show(link, revision) {
         currentPlayer = link.id;
     }
     await page.send('Page.bringToFront');
-    await page.wait(`document.querySelector('.player-summary.is-viewer summary')?.getAttribute('aria-label')?.includes(${JSON.stringify(link.name + ',')}) && document.querySelector('#tool-tab-commands small')?.textContent.trim() === ${JSON.stringify('Revision ' + revision)}`, `${link.name} at revision ${revision}`);
+    await page.wait(`document.querySelector('.player-summary.is-viewer summary')?.getAttribute('aria-label')?.includes(${JSON.stringify(link.name + ',')}) && document.querySelector('.game-table')?.dataset.revision === '${revision}'`, `${link.name} at revision ${revision}`);
 }
 
 function choose(state) {
@@ -122,7 +122,13 @@ async function perform(state, command) {
         await page.evaluate(`(() => {const button = [...document.querySelectorAll('.advance-tile')].find(button => button.querySelector('.advance-letter')?.textContent === ${JSON.stringify(argument)}); if (!button) throw Error('Missing advance tile'); button.click();})()`);
         return click('.decision-actions .buy-advance-action');
     }
-    if (command === 'pass') return click('.decision-actions .pass-action');
+    if (command === 'pass') {
+        await click('.decision-actions .pass-action');
+        if (await page.evaluate(`document.querySelector('dialog[open]')?.textContent.includes('Pass anyway?')`)) {
+            await page.click('Pass anyway');
+        }
+        return;
+    }
     if (simple.includes(command)) {
         const offered = state.legalChoices.commands.filter(choice => simple.includes(choice));
         return click('.decision-actions .simple-action', offered.indexOf(command));
@@ -157,7 +163,7 @@ try {
     await page.wait('document.querySelector("#names")', 'visual game creation');
     await page.fill('#game-name', 'Full game browser check');
     await page.fill('#names', 'Ada\nBruno\nClara');
-    await click('.landing form > button:last-child');
+    await page.click('Create game');
     await page.wait('document.querySelectorAll(".seat-links a").length === 3', 'three private seat links');
     const paths = await page.evaluate('[...document.querySelectorAll(".seat-links li")].map(row => ({name:row.querySelector("strong").textContent, path:row.querySelector("a").getAttribute("href")}))');
     gameId = paths[0].path.split('/')[2].split('#')[0];
@@ -186,7 +192,7 @@ try {
             : '';
         const accepted = pending
             ? `document.querySelector('.player-summary.is-viewer .player-status')?.textContent === 'Submitted'${privateAmount}`
-            : `document.querySelector('#tool-tab-commands small')?.textContent.trim() === ${JSON.stringify('Revision ' + expectedRevision)}`;
+            : `document.querySelector('.game-table')?.dataset.revision === '${expectedRevision}'`;
         await page.wait(`(${accepted}) || document.querySelector('.decision-panel .error')`, `accepted visual action ${command}`);
         const error = await page.evaluate('document.querySelector(".decision-panel .error")?.textContent ?? null');
         assert.equal(error, null, `Visual action rejected: ${command}`);
@@ -201,7 +207,7 @@ try {
             const expected = `${actor.id}: ${command}`;
             assert(latest.history.slice(state.history.length).some(line => line === expected || line.startsWith(expected + ' [')), `Control committed its exact canonical action: ${command}`);
         }
-        assert.equal(await page.evaluate('(document.querySelector("#tool-tab-commands").getAttribute("aria-selected") === "true")'), false, 'Game never uses the command console');
+        assert.equal(await page.evaluate('document.querySelector("#command, .command-dock, .history-editor")'), null, 'The game has no command console or text editor for history');
         trace.at(-1).accepted = true;
     }
     assert.equal(latest.game.stage, 'FINISHED', 'The complete visual game reaches results');

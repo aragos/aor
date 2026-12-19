@@ -163,7 +163,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
         return () => {active = false; stop(); setTurnFavicon('waiting');};
     }, [path, token, pollInterval]);
 
-    async function mutate(endpoint: string, operation: Record<string, unknown>): Promise<Snapshot | null> {
+    async function mutate(endpoint: 'commands' | 'plans' | 'abandonment' | 'agreements', operation: Record<string, unknown>): Promise<Snapshot | null> {
         if (!snapshot || snapshot.viewerId === null || busyRef.current) return null;
         busyRef.current = true;
         const current = ++sequence.current;
@@ -173,7 +173,7 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
         setBusy(true); setActionError(null);
         try {
             const send = (expectedRevision: number) => request<Snapshot>(`${path}/${endpoint}`, token, {
-                expectedRevision, ...(['commands', 'plans', 'abandonment', 'agreements'].includes(endpoint) ? {operationId} : {}), ...operation,
+                expectedRevision, operationId, ...operation,
             });
             const accepted = await send(snapshot.revision).catch(async failure => {
                 if (endpoint !== 'plans' || errorCode(failure) !== 'STALE_REVISION') throw failure;
@@ -249,7 +249,8 @@ function Game({id, token, pollInterval = 1000}: {id: string; token?: string; pol
         botAutomation={automation} writeAbandonment={(operation, requestId) => mutate('abandonment', {operation, requestId}).then(Boolean)} loadRewindTargets={(revision, before) => request(`${path}/rewind-targets?expectedRevision=${revision}${before == null ? '' : `&before=${before}`}`, token)} snapshot={snapshot} busy={busy}
         writePlan={(operation, actions, previewToken, expectedVersion = snapshot.planning?.version ?? null) => mutate('plans', {operation, actions, previewToken, expectedVersion})}
         quotePlan={actions => request<PlanningQuote>(`${path}/plans/preview`, token, {expectedRevision: snapshot.revision, actions}, undefined, {readOnly: true})}
-        submit={command => mutate('commands', {command, expectedSubmissionVersion: snapshot.submissionVersion ?? null}).then(Boolean)} editHistory={(fromEntry, lines) => mutate('history', {fromEntry, lines}).then(Boolean)} connectionError={connectionError} actionError={actionError}
+        submit={command => mutate('commands', {command, expectedSubmissionVersion: snapshot.submissionVersion ?? null}).then(Boolean)}
+        connectionError={connectionError} actionError={actionError}
         quotePurchase={amount => request<PurchaseQuote>(`${path}/quote-token-purchase`, token, {expectedRevision: snapshot.revision, amount}, undefined, {readOnly: true})}/></MapSelectionProvider>;
 }
 

@@ -108,7 +108,7 @@ try {
             const [viewer] = game.links;
             await page.send('Page.navigate', {url: process.env.MAP_WEB_URL + viewer.path});
             const handoff = await playUntilHandoff(game, viewer);
-            await page.wait(`document.querySelector('#tool-tab-commands small')?.textContent.trim() === 'Revision ${handoff.revision}'`,
+            await page.wait(`document.querySelector('.game-table')?.dataset.revision === '${handoff.revision}'`,
                 'human purchase controls at the acknowledged revision');
             const report = await page.evaluate('window.purchaseReport()');
             const seats = new Set(report.decisions.map(row => row.seat));

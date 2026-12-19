@@ -1,7 +1,8 @@
 /** Shared symbols for game-table controls and quantities. */
-export function TableIcon({kind}: {kind: 'cash' | 'feedback' | 'income' | 'misery' | 'ship' | 'cards' | 'token' | 'advances' | 'map' | 'commodities' | 'activity' | 'notes' | 'players' | 'agreements'}) {
+export function TableIcon({kind}: {kind: 'user' | 'cash' | 'feedback' | 'income' | 'misery' | 'ship' | 'cards' | 'token' | 'advances' | 'map' | 'commodities' | 'activity' | 'notes' | 'players' | 'agreements'}) {
     return <svg className="table-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {kind === 'user' && <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></>}
         {kind === 'feedback' && <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-7 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 8h8M8 12h5"/>}
         {kind === 'cash' && <><circle cx="11" cy="11" r="7"/><path d="M10 7h3M9 10h4M9 13h4M11 7v7M17 7a7 7 0 0 1-1 13"/></>}
         {kind === 'income' && <path d="M4 19h16M5 15l5-5 4 3 6-9M14 4h6v6"/>}
