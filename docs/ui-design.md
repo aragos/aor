@@ -166,8 +166,8 @@ remain reviewable through the full planner. Renaissance decisions allow scheduli
 they delay execution without disabling Renaissance. **Keep turn order** passes on the current swap
 offer. **Pass for the rest of this turn** also declines the player's later offers that turn.
 Scheduled card choices say **on my turn** and stay beside their timing explanation during that window.
-Planned relief declines remain visible, and active drafts offer an explicit
-Save and execute action.
+Skipped ships and declined misery relief remain visible in the plan. **Remove from here** reopens
+that choice and clears later draft steps. Active drafts offer an explicit Save and execute action.
 
 Undo first withdraws unrevealed submissions. Friendly game undoes your latest action immediately
 when it stays in the current turn and phase and leaves random outcomes and submissions intact.
