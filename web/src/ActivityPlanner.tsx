@@ -167,7 +167,7 @@ function CardPurchasePlanner({snapshot, planner, busy}: {
     </section>;
 }
 
-function actionName(action: PlannedAction, snapshot: Snapshot): string {
+function actionName(action: PlannedAction, snapshot: Snapshot): string | null {
     const [verb, argument] = action.command.split(' ');
     switch (verb) {
         case 'buy-advance': {
@@ -178,7 +178,10 @@ function actionName(action: PlannedAction, snapshot: Snapshot): string {
             const card = snapshot.game.hand.find(candidate => candidate.reference === argument);
             return `${t('action.discard')} · ${card ? t(card.definition.messageId) : t('plan.missingCard')}`;
         }
-        case 'pass': return t(action.decision === 'purchase-relief' ? 'plan.declineRelief' : 'action.pass');
+        case 'pass':
+            if (action.decision === 'purchase-shipping') return t('plan.skippedShips');
+            if (action.decision === 'purchase-relief') return t('plan.declineRelief');
+            return null;
         case 'stabilize': return t(`plan.stabilize ${argument}`);
         case 'relieve-misery': return `${t('action.relieveMisery')} · ${argument} ${t('controls.spaces')}`;
         case 'patronize': return `${t('action.patronize')} · ${label(argument, 'leader')}`;
@@ -196,19 +199,21 @@ export function ActivityPlanner({snapshot, planner, busy}: {
     const preview = planner.open ? planner.preview?.preview : view.preview;
     const actions = planner.open ? planner.actions : saved?.actions ?? [];
     // Continuations still authorize execution; keep their original effect and removal indices.
-    const visibleActions = actions.map((action, index) => ({action, index}))
-        .filter(({action}) => action.command !== 'pass' || action.decision === 'purchase-relief');
+    const visibleActions = actions.flatMap((action, index) => {
+        const name = actionName(action, snapshot);
+        return name === null ? [] : [{action, index, name}];
+    });
     const invalidContinuation = preview?.invalidIndex != null &&
-        actions[preview.invalidIndex]?.command === 'pass';
+        !visibleActions.some(({index}) => index === preview.invalidIndex);
     const ready = !busy && !planner.saving && (!planner.open || !!planner.preview);
     const help = {topic: 'plans', label: t('plan.helpTitle')};
     return <section className="activity-planner" aria-label={t('plan.title')} data-editing={planner.open}>
         {(saved?.armed || planner.open && planner.dirty) && <p className="private-draft-status" role="status">{t(saved?.armed ? 'plan.armed' : 'plan.unsaved')}</p>}
         {saved?.pause && <p className="blocker" role="status">{t(`plan.pause.${saved.pause}`)}</p>}
-        {visibleActions.length > 0 && <ol className="plan-actions">{visibleActions.map(({action, index}) => {
+        {visibleActions.length > 0 && <ol className="plan-actions">{visibleActions.map(({action, index, name}) => {
             const effect = preview?.effects[index];
             return <li key={`${index}:${action.command}`}>
-                <strong>{actionName(action, snapshot)}</strong>
+                <strong>{name}</strong>
                 {effect && <>
                     {effect.cashChanges.map(change => <span className="plan-effect" key={change.player}>
                         <PlayerLabel snapshot={snapshot} id={change.player}/> · ${change.before} → ${change.after}
@@ -218,7 +223,7 @@ export function ActivityPlanner({snapshot, planner, busy}: {
                 </>}
                 {preview?.invalidIndex === index && preview.diagnostic && <span className="blocker">{t(`error.${preview.diagnostic.code}`)}</span>}
                 {planner.open && <button type="button" className="secondary" disabled={busy || saved?.armed}
-                    onClick={() => planner.removeFrom(index)} aria-label={`${t('plan.removeFrom')} · ${actionName(action, snapshot)}`}>{t('plan.removeFrom')}</button>}
+                    onClick={() => planner.removeFrom(index)} aria-label={`${t('plan.removeFrom')} · ${name}`}>{t('plan.removeFrom')}</button>}
             </li>;
         })}</ol>}
         {preview?.diagnostic && (preview.invalidIndex == null || invalidContinuation) && <p className="blocker">{t(`error.${preview.diagnostic.code}`)}
