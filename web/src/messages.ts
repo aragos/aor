@@ -47,6 +47,7 @@ export const en: Record<string, string> = {
     'error.INVALID_FEEDBACK_MESSAGE': 'Enter a message of up to 4,000 characters.',
     'error.FEEDBACK_ID_CONFLICT': 'This report has already been sent with different contents.',
 
+    'plan.skippedShips': 'Skipped ships',
     'plan.declineRelief': 'Decline misery relief',
     'plan.editingNotice': 'Planning only: added choices take effect when the plan executes.',
     'plan.saveAndExecute': 'Save and execute plan',
