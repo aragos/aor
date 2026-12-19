@@ -14,5 +14,10 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.5"
+  },
+  "allowScripts": {
+    "@firebase/util@1.15.3": true,
+    "fsevents@2.3.3": true,
+    "protobufjs@7.6.6": true
   }
 }
