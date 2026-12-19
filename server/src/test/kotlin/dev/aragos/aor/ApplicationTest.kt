@@ -22,6 +22,58 @@ import kotlin.test.Test
 
 class ApplicationTest {
     @Test
+    fun notesRequireAPrivateSeatLink() = withGame {
+        val read = client.get("$url/notes")
+        val write =
+            client.post("$url/notes") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"text":"Test","expectedVersion":0}""")
+            }
+
+        assertThat(read.status).isEqualTo(HttpStatusCode.Unauthorized)
+        assertThat(write.status).isEqualTo(HttpStatusCode.Unauthorized)
+    }
+
+    @Test
+    fun notesPreserveMultilineTextAtTheLimitAcrossRestarts() = withGame {
+        val text = "  📜\n".padEnd(10_000, '"')
+
+        val saved = saveNotes(text, expectedVersion = 0)
+        val recovered = FileGameStore(directory).read(id)
+
+        assertThat(saved.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(saved.headers[HttpHeaders.CacheControl]).isEqualTo("no-store")
+        assertThat(json.readTree(saved.bodyAsText()).field("text").string()).isEqualTo(text)
+        assertThat(recovered.notes).containsExactly(PlayerId("p1"), PlayerNotes(text, version = 1))
+    }
+
+    @Test
+    fun notesRejectOversizedOrUnstorableTextBeforeWriting() = withGame {
+        val invalid = listOf("📜".repeat(5_000) + "x", "a\u0000b")
+
+        val responses = invalid.map { saveNotes(it, expectedVersion = 0).status }
+
+        assertThat(responses.toSet()).containsExactly(HttpStatusCode.BadRequest)
+        assertThat(FileGameStore(directory).read(id).notes).isEmpty()
+    }
+
+    @Test
+    fun clearingNotesPreventsAStaleEditorFromRestoringThem() = withGame {
+        saveNotes("Bid 8", expectedVersion = 0)
+        saveNotes("", expectedVersion = 1)
+
+        val stale = saveNotes("Bid 9", expectedVersion = 0)
+        val current = client.get("$url/notes") { bearerAuth(tokens[0]) }
+
+        assertThat(stale.status).isEqualTo(HttpStatusCode.Conflict)
+        assertThat(json.readTree(stale.bodyAsText()).field("code").string())
+            .isEqualTo("STALE_NOTES_VERSION")
+        assertThat(current.headers[HttpHeaders.CacheControl]).isEqualTo("no-store")
+        assertThat(json.readTree(current.bodyAsText()))
+            .isEqualTo(json.readTree("""{"text":"","version":2}"""))
+    }
+
+    @Test
     fun feedbackCanBeSubmittedWithAPrivateSeatLink() = withGame {
         val reportId = java.util.UUID.randomUUID()
         val response =
@@ -501,6 +553,15 @@ private class ApiGame(
     val url = "/api/games/$id"
 
     suspend fun view(player: Int) = client.get(url) { bearerAuth(tokens[player]) }
+
+    suspend fun saveNotes(text: String, expectedVersion: Int) =
+        client.post("$url/notes") {
+            bearerAuth(tokens[0])
+            contentType(ContentType.Application.Json)
+            setBody(
+                json.writeValueAsString(mapOf("text" to text, "expectedVersion" to expectedVersion))
+            )
+        }
 
     suspend fun command(player: Int, revision: Int, text: String) =
         client.post("$url/commands") {

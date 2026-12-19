@@ -62,6 +62,8 @@ data class StoredGame(
     val bots: Map<PlayerId, AutomatedPlayer> = emptyMap(),
     /** Durable browser ownership, fencing and reconciliation; never part of engine replay. */
     val botRunner: BotRunnerState? = null,
+    /** Current private notes survive history changes independently of game revisions. */
+    val notes: Map<PlayerId, PlayerNotes> = emptyMap(),
 ) {
     val status: GameStatus
         get() {
@@ -94,7 +96,9 @@ data class StoredGame(
                 "Every game must record its undo policy at creation."
             }
 
-    /** Effective public history at [revision], excluding live private submissions and plans. */
+    /**
+     * Effective public history at [revision], excluding live private submissions, plans and notes.
+     */
     internal fun atRevision(revision: Int): StoredGame {
         if (revision !in (baseRevision + 1)..this.revision) {
             throw ServiceFailure(404, "REVISION_NOT_FOUND")
@@ -108,6 +112,7 @@ data class StoredGame(
             planVersions = emptyMap(),
             planReceipts = emptyMap(),
             planExecutions = emptyMap(),
+            notes = emptyMap(),
         )
     }
 

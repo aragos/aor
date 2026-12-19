@@ -155,6 +155,15 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .tool-bar [aria-selected="true"] { border-top-color: var(--focus); background: var(--selected-fill); }
 .tool-bar small { display: block; font-size: .7rem; color: var(--muted); }
 .tool-close { align-self: flex-start; flex: none; width: 44px; min-height: 44px; border: 0; border-radius: 0; font-size: 1.3rem; }
+#workspace-notes { padding: 1.25rem 1.5rem; }
+.player-notes { display: flex; flex-direction: column; gap: .85rem; height: 100%; }
+.player-notes label { margin: 0; font-size: 1rem; }
+.player-notes textarea { flex: 1; min-height: 6rem; width: 100%; padding: 1rem; line-height: 1.6; resize: none; }
+.player-notes button { min-height: 44px; }
+.notes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; font-size: .9rem; color: var(--muted); }
+.notes-actions > span { margin-inline-end: auto; }
+.notes-comparison { width: 100%; color: var(--blocker); }
+.notes-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8rem; overflow: auto; margin: .5rem 0; font: inherit; color: var(--ink); padding: .6rem; background: var(--control-fill); }
 .card-decision > .close-detail, .advance-decision > .close-detail { top: -.4rem; right: -.4rem; }
 .object-heading { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
 .object-heading h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.35rem; }
@@ -670,6 +679,12 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
     .players-workspace .player-summary-grid { grid-template-columns: minmax(0, 1fr); }
     .players-workspace .player-summary { width: auto; }
     .players-workspace .table-tools { max-height: none; }
+    #workspace-notes { padding: .8rem; }
+    .player-notes { gap: .6rem; }
+    .player-notes textarea { min-height: 4.5rem; font-size: 16px; padding: .7rem; }
+    .notes-actions { padding-inline-end: 36px; }
+    .notes-actions button { padding-inline: .5rem; }
+    .notes-conflict button { flex: 1; align-self: stretch; }
     .workspace-side { height: auto; max-height: 55dvh; }
     .workspace-side .decision-panel { flex: 0 1 auto; max-height: 55dvh; padding: .5rem .65rem; }
     .decision-scroll { flex: 0 1 auto; }
@@ -1053,8 +1068,14 @@ button.action-pane-toggle { position: relative; align-self: center; flex: 0 0 32
     display: block; grid-column: 2 / -1; position: static; margin: 0; font-size: .75rem; line-height: 1.2; white-space: nowrap;
 }
 @media (min-width: 701px) {
-    @container workspace-bar (max-width: 46rem) {
-        .workspace-tabs:has(#tab-agreements) { gap: .5rem; padding-inline: .6rem; overflow-x: auto; }
+    @container workspace-bar (max-width: 58rem) {
+        .workspace-tabs { gap: .5rem; padding-inline: .6rem; overflow-x: auto; }
+        .workspace-tabs:has(#tab-agreements) ~ .map-controls { display: none; }
+    }
+    @container workspace-bar (max-width: 39rem) {
+        .workspace-tabs { justify-content: space-between; }
+        .workspace-tabs button { min-width: 44px; }
+        .workspace-tabs button:not([data-agreement-attention]) > span { display: none; }
     }
 }
 @media (max-width: 700px) {

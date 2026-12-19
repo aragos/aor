@@ -64,6 +64,11 @@ Paths are relative to [web/src](../web/src/).
   Close action in the upper left, above the scrolling content; closed panels show no Close action.
   Content scrolls above the row on desktop and below it in the phone Players workspace. Personal
   card-buy permission applies only to a live, owned, legal Urban Ascendancy purchase.
+- Human seats use the **Notes** workspace after Activity, with a notebook icon on phones.
+  Switching workspaces, inspecting references and playing
+  preserve drafts. **Save notes** stores the text for [this seat and game](design.md#private-notes).
+  If a newer version exists, keep the draft available while the player reviews the saved text.
+  Hide the editor in feedback screen captures.
 - Support keyboard/touch, visible focus, reduced motion and phone widths. Name finite-choice questions;
   roving focus lets Tab reach confirmation. Localize ordinary text, never canonical syntax. Preferences
   use browser storage with an in-memory fallback. Tapping expanded player details closes them.

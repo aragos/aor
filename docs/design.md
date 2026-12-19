@@ -59,6 +59,17 @@ effect and may be replaced or withdrawn. Private writes compare public revision 
 other owners' private writes do not conflict. Bounded UUID receipts reconcile lost responses without
 retaining amounts. [Commands](commands.md) owns API fields and diagnostics.
 
+## Private notes
+
+Each human seat has one plain-text note per game. `GET /api/games/{id}/notes` returns the
+authenticated seat’s text and version. `POST` replaces the text (up to 10,000 UTF-16 code units)
+when `expectedVersion` matches under the game lock. Clearing the text also advances the version.
+Older games start with empty notes at version zero.
+
+Notes live in game metadata and survive rewinds and checkpoints. Saving them leaves the game
+revision, polling validators and pending actions unchanged. Snapshots, bot inputs, administrative
+game logs and feedback omit them. Full storage backups and checkpoint archives include them.
+
 ## Player feedback
 
 A human seat can submit feedback independently of its turn. A report carries the game revision

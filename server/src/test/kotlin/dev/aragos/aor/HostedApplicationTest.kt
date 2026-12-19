@@ -1140,6 +1140,109 @@ class HostedApplicationTest(private val postgres: Boolean) {
     }
 
     @Test
+    fun notesRequireASeatEvenForAdministrators() = withHosted {
+        val path = "/api/games/${game().gameId}/notes"
+        val request = mapOf("text" to "Claim Venice", "expectedVersion" to 0)
+
+        val denied =
+            listOf("outsider", "admin").flatMap { actor ->
+                listOf(get(path, actor).status, post(path, actor, request).status)
+            }
+        val guest = client.get(path)
+
+        assertThat(denied.toSet()).containsExactly(HttpStatusCode.Forbidden)
+        assertThat(guest.status).isEqualTo(HttpStatusCode.Unauthorized)
+    }
+
+    @Test
+    fun notesAndVersionsArePrivateToOnePlayerInOneGame() = withHosted {
+        val path = "/api/games/${game().gameId}/notes"
+        val other = "/api/games/${game().gameId}/notes"
+        post(path, "alice", mapOf("text" to "Bid 8", "expectedVersion" to 0))
+
+        val bob = post(path, "bob", mapOf("text" to "Bid 4", "expectedVersion" to 0))
+        val alice = get(path, "alice")
+        val fresh = get(other, "alice")
+
+        assertThat(json.readTree(bob.bodyAsText()))
+            .isEqualTo(json.readTree("""{"text":"Bid 4","version":1}"""))
+        assertThat(json.readTree(alice.bodyAsText()))
+            .isEqualTo(json.readTree("""{"text":"Bid 8","version":1}"""))
+        assertThat(json.readTree(fresh.bodyAsText()))
+            .isEqualTo(json.readTree("""{"text":"","version":0}"""))
+    }
+
+    @Test
+    fun savingNotesLeavesSnapshotsAndPollValidatorsUnchanged() = withHosted {
+        val path = "/api/games/${game().gameId}"
+        suspend fun snapshots() =
+            listOf("alice", "bob", "outsider").map { actor ->
+                val response = get(path, actor)
+                response.headers[HttpHeaders.ETag] to json.readTree(response.bodyAsText())
+            }
+        val before = snapshots()
+
+        val result = post("$path/notes", "alice", mapOf("text" to "Bid 8", "expectedVersion" to 0))
+        val after = snapshots()
+
+        assertThat(result.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(after).isEqualTo(before)
+    }
+
+    @Test
+    fun savingNotesOnAnOlderGamePreservesPendingBidsAndContinuedPlay() = withHosted {
+        val id = game().gameId
+        command(id, "alice", 2, "bid-capital 8")
+        val original = store.read(id)
+        val old = json.readTree(store.document(id)) as ObjectNode
+        old.remove("notes")
+        replaceDocument(id, old)
+
+        val result =
+            post("/api/games/$id/notes", "alice", mapOf("text" to "Venice", "expectedVersion" to 0))
+        val saved = GameDocuments.read(id, store.document(id))
+        command(id, "bob", 2, "bid-capital 4")
+        command(id, "carol", 2, "bid-capital 2")
+        val continued = GameDocuments.read(id, store.document(id))
+
+        assertThat(result.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(saved.copy(notes = emptyMap())).isEqualTo(original)
+        assertThat(continued.state().stage).isEqualTo(Stage.CAPITAL_CHOICE)
+        assertThat(continued.notes)
+            .containsExactly(PlayerId("p1"), PlayerNotes("Venice", version = 1))
+    }
+
+    @Test
+    fun historyReplacementKeepsNotesPrivateAndPreservesTheirVersion() = withHosted {
+        val id = game().gameId
+        val path = "/api/games/$id/notes"
+        post(path, "bob", mapOf("text" to "Keep this private", "expectedVersion" to 0))
+        val entries = hosted.administration.log(id).entries
+
+        val replaced = hosted.administration.replaceLog(id, AccountId("admin"), 2, entries)
+        val notes = get(path, "bob")
+
+        assertThat(json.writeValueAsString(replaced)).doesNotContain("Keep this private")
+        assertThat(json.readTree(notes.bodyAsText()))
+            .isEqualTo(json.readTree("""{"text":"Keep this private","version":1}"""))
+    }
+
+    @Test
+    fun automatedSeatsCannotBeSelectedAsNoteAuthors() = withHosted {
+        val id = existingAutomatedGame().gameId
+
+        val response =
+            post(
+                "/api/games/$id/notes",
+                "alice",
+                mapOf("seat" to "p2", "text" to "Bid 7", "expectedVersion" to 0),
+            )
+
+        assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(store.read(id).notes).isEmpty()
+    }
+
+    @Test
     fun feedbackContainsTheAuthorsVisibleHistoryAtTheRequestedRevision() = withHosted {
         val game = game().gameId
         val before = json.readTree(get("/api/games/$game", "alice").bodyAsText())

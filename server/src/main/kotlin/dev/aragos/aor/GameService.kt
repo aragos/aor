@@ -246,6 +246,29 @@ class GameService(
         return snapshot(stored = stored, player = viewer(stored, access))
     }
 
+    internal fun getNotes(id: String, access: GameAccess): PlayerNotes {
+        val stored = store.read(id)
+        return stored.notes[authenticate(stored, access)] ?: PlayerNotes()
+    }
+
+    internal fun writeNotes(
+        id: String,
+        access: GameAccess,
+        expectedVersion: Int,
+        text: String,
+    ): PlayerNotes {
+        require(expectedVersion in 0 until Int.MAX_VALUE) { "Invalid notes version." }
+        val next = PlayerNotes(text, version = expectedVersion + 1)
+        store.update(id) { current ->
+            val owner = authenticate(current, access)
+            if ((current.notes[owner]?.version ?: 0) != expectedVersion) {
+                throw ServiceFailure(409, "STALE_NOTES_VERSION")
+            }
+            current.copy(notes = current.notes + (owner to next))
+        }
+        return next
+    }
+
     internal fun quoteTokenPurchase(
         id: String,
         access: GameAccess,

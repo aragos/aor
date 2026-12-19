@@ -12,6 +12,8 @@ export async function captureTable(): Promise<HTMLCanvasElement> {
         width, height, x: window.scrollX, y: window.scrollY,
         scale: Math.min(window.devicePixelRatio, 2, 4096 / Math.max(width, height), Math.sqrt(4194304 / (width * height))),
         logging: false,
+        // Keep the panel's space so hiding private notes doesn't shift the selected area.
+        onclone: copy => {copy.querySelector<HTMLElement>('.player-notes')?.style.setProperty('visibility', 'hidden');},
         // Native collapsed details and visually clipped labels have no painted pixels.
         ignoreElements: element => element.matches('noscript, [hidden], .sr-only, .feedback-dialog, details:not([open]) > :not(summary)') ||
             (element.matches('.workspace-tabs button > span') && getComputedStyle(element).clipPath === 'inset(50%)'),

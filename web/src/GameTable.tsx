@@ -10,6 +10,8 @@ import {TableTools} from './TableTools';
 import {Activity, ActionResultNotice} from './Activity';
 import {TableIcon} from './TableIcon';
 import {PlayerFeedback} from './PlayerFeedback';
+import {PlayerNotes} from './PlayerNotes';
+import type {RequestNotes} from './PlayerNotes';
 import type {SendPlayerFeedback} from './feedbackSubmission';
 import {PanelEdgeToggle} from './PanelEdgeToggle';
 import {PhaseTimeline} from './PhaseTimeline';
@@ -50,12 +52,12 @@ export type QuotePurchase = (amount: number) => Promise<PurchaseQuote>;
 const ACTIVITY_PIN_QUERY = '(min-width: 1400px)';
 const MOBILE_QUERY = '(max-width: 700px)';
 
-export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback}: {
+export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: sendCommand, connectionError, actionError, quotePurchase, editHistory, writePlan, quotePlan, loadRewindTargets, writeAbandonment, writeAgreement, botAutomation, sendFeedback, requestNotes}: {
     snapshot: Snapshot; busy: boolean; submit: (command: string) => Promise<boolean>;
     connectionError: string; actionError: ApiError | null; quotePurchase: QuotePurchase;
     editHistory?: (fromEntry: number, lines: string[]) => Promise<boolean>;
     writePlan?: WritePlan; quotePlan?: QuotePlan; loadRewindTargets?: LoadRewindTargets; writeAbandonment?: WriteAbandonment;
-    botAutomation?: BotControlState; writeAgreement?: WriteAgreement; sendFeedback?: SendPlayerFeedback;
+    botAutomation?: BotControlState; writeAgreement?: WriteAgreement; sendFeedback?: SendPlayerFeedback; requestNotes?: RequestNotes;
 }) {
     const personalOptions = usePersonalOptions(liveSnapshot, requestBusy, sendCommand);
     const planner = useActivityPlanner(liveSnapshot, writePlan, quotePlan);
@@ -65,6 +67,8 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const actuallyActing = liveSnapshot.viewerId !== null && (liveSnapshot.prompt?.players.includes(liveSnapshot.viewerId) ?? false);
     const spectator = snapshot.viewerId === null;
     const automation = liveSnapshot.automation;
+    const humanSeat = liveSnapshot.viewerId && !automation?.players.some(bot => bot.id === liveSnapshot.viewerId)
+        ? JSON.stringify([liveSnapshot.gameId, liveSnapshot.accountId, liveSnapshot.viewerId]) : null;
     const showBotPause = !!automation?.paused &&
         (automation.pausedAfterPhase ? !actuallyActing : automation.canControl);
     const [expansionPass, setExpansionPass] = useState<number | null>(null);
@@ -110,6 +114,9 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     }, [activityPinned, setWorkspace, workspace]);
     const agreements = liveSnapshot.agreements;
     const showAgreements = !!agreements && (!!agreements.windowId || agreements.offers.length > 0);
+    const notes = humanSeat && requestNotes &&
+        <PlayerNotes key={humanSeat} open={workspace === 'notes'} request={requestNotes}/>;
+    const showNotes = !!notes;
     const attention = agreementAttention(liveSnapshot);
     const agreementTabLabel = [
         t('table.agreements'),
@@ -118,15 +125,17 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     ].filter(Boolean).join(' · ');
     const attentionCount = attention.reply || attention.pending;
     useEffect(() => {
-        if (!showAgreements && workspace === 'agreements') setWorkspace('map');
-    }, [showAgreements, setWorkspace, workspace]);
+        if ((!showAgreements && workspace === 'agreements') || (!showNotes && workspace === 'notes')) {
+            setWorkspace('map');
+        }
+    }, [showAgreements, showNotes, setWorkspace, workspace]);
     function openAgreements() {
         setWorkspace('agreements');
         document.getElementById('tab-agreements')?.focus();
     }
     const tabs: Workspace[] = [
         'map', 'markets', 'advances', ...(showAgreements ? ['agreements'] as const : []), ...(activityPinned ? [] : ['activity'] as const),
-        ...(mobile ? ['players'] as const : []),
+        ...(showNotes ? ['notes'] as const : []), ...(mobile ? ['players'] as const : []),
     ];
     function openActivity() {
         if (activityPinned) {
@@ -271,9 +280,8 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1><div className="game-heading"><strong className="game-name" title={snapshot.name}>{snapshot.name}</strong>
                     <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p></div></div>
                 <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
-                {sendFeedback && liveSnapshot.viewerId && !automation?.players.some(bot => bot.id === liveSnapshot.viewerId) &&
-                    <PlayerFeedback key={JSON.stringify([liveSnapshot.gameId, liveSnapshot.accountId, liveSnapshot.viewerId])}
-                        snapshot={liveSnapshot} send={sendFeedback}/>}
+                {sendFeedback && humanSeat &&
+                    <PlayerFeedback key={humanSeat} snapshot={liveSnapshot} send={sendFeedback}/>}
                 {me && !snapshot.accountId && <details className="private-seat-link"><summary>{t('links.yourSeat').replace('{name}', me.name)}</summary>
                     <p>{t('links.keepPrivate')}</p><a className="button secondary" download="aor-private-seat.txt"
                         href={`data:text/plain;charset=utf-8,${encodeURIComponent(`${me.name}\n${window.location.href}\n`)}`}>{t('links.save')}</a>
@@ -342,7 +350,10 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <div id="workspace-advances" role="tabpanel" aria-labelledby="tab-advances" hidden={workspace !== 'advances'}>{snapshot.game.effects.papalCategory && <p className="papal-decree-banner" role="status">
                     <strong>{t('game.forbiddenCategory')}</strong>: {label(snapshot.game.effects.papalCategory, 'category')}
                 </p>}<PlanningActions active={planner.open}><AdvanceTiles snapshot={snapshot} busy={busy} submit={submit}/></PlanningActions></div>
-                {workspace !== 'agreements' && inspectedAdvance && !inspectedCard && <section className="inspection-panel" aria-label={t('table.inspection')}>
+                {notes && <div id="workspace-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={workspace !== 'notes'}>
+                    {notes}
+                </div>}
+                {workspace !== 'agreements' && workspace !== 'notes' && inspectedAdvance && !inspectedCard && <section className="inspection-panel" aria-label={t('table.inspection')}>
                     <AdvanceDecision mode="inspection" inspectedId={inspectedAdvance} closeInspection={closeInspection} snapshot={snapshot} busy={busy} submit={submit}/>
                 </section>}
             </div>

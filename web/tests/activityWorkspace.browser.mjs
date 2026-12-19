@@ -230,9 +230,9 @@ export async function checkActivityWorkspace(page, web, baseline) {
     await page.send('Input.dispatchKeyEvent', {type:'keyDown',key:'Home',code:'Home'});
     await page.wait(`document.activeElement.id==='tab-map' && document.querySelector('#tab-map[aria-selected="true"]')`, 'Home selects the first workspace tab');
     await page.send('Input.dispatchKeyEvent', {type:'keyDown',key:'End',code:'End'});
-    await page.wait(`document.activeElement.id==='tab-activity' && document.querySelector('#tab-activity[aria-selected="true"]')`, 'End includes Activity in workspace keyboard navigation');
+    await page.wait(`document.activeElement.id==='tab-notes' && document.querySelector('#tab-notes[aria-selected="true"]')`, 'End selects Notes');
     await page.send('Input.dispatchKeyEvent', {type:'keyDown',key:'ArrowRight',code:'ArrowRight'});
-    await page.wait(`document.activeElement.id==='tab-map'`, 'Arrow navigation wraps from Activity to Map');
+    await page.wait(`document.activeElement.id==='tab-map'`, 'Arrow navigation wraps from Notes to Map');
     await click('#tab-activity');
     const before = await page.evaluate('window.uiCommands.length');
     await page.evaluate(`window.uiNextError='INSUFFICIENT_EXPANSION_TOKENS'; document.querySelector('.primary-expansion').click()`);
