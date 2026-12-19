@@ -85,7 +85,8 @@ Ligurian presentation in [map_presentation.py](../web/scripts/map_presentation.p
   over borders and labels/pieces above it. Excluded areas cannot select/focus; groups use roving focus.
 - Background clicks clear inspection but preserve drafts; dragging preserves both. Fit width, or cover
   height to avoid empty bands; bound zoom/pan/resize in both axes and use rendered gesture scale.
-  Zoom/Fit sit by workspace tabs when space allows; gestures/keyboard remain on narrow layouts.
+  Float zoom and help in the lower right, clear of the hand toggle. Keep gestures and keyboard
+  controls available on narrow maps.
 
 The validator checks graph parity, outlines, sea exclusions, support paths and fitted bounds. Geometry/
 browser tests cover rendering, dense/reduced boards, gestures and live placement; use [focused checks](contributing.md#checks).

@@ -55,7 +55,7 @@ export async function checkMainView(page) {
         assert(await page.evaluate(`document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => {
             const tabs = document.querySelector('.workspace-tabs');
             resolve(tabs.scrollWidth <= tabs.clientWidth + 1);
-        })))`), `Workspace tabs fit alongside map controls at ${width}px`);
+        })))`), `Workspace tabs fit without scrolling at ${width}px`);
     }
     await page.evaluate(`document.querySelector('#tab-map').focus()`);
     await page.send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39});

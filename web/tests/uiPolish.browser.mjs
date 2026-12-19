@@ -17,9 +17,14 @@ async function checkMapToolbar(page, web) {
     await page.wait(`typeof window.setMapSnapshot === 'function'`, 'StrictMode toolbar harness');
     await page.evaluate(`window.setMapSnapshot(${JSON.stringify(baseline)})`);
     await waitForMap(page, baseline);
-    await page.wait(`document.querySelector('.workspace-bar .map-zoom')`, 'map controls in the bar');
-    assert.equal(await page.evaluate(`document.querySelector('.map-viewport .map-zoom')`), null);
-    assert.equal(await page.evaluate(`document.querySelector('[role=tablist] .map-zoom')`), null, 'Map actions are outside the tab list');
+    await page.wait(`document.querySelector('.map-viewport .map-zoom')?.checkVisibility()`, 'floating map controls');
+    assert.equal(await page.evaluate(`document.querySelectorAll('.map-zoom').length`), 1, 'Only one set of map controls');
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.map-zoom button')].map(button => button.getAttribute('aria-label'))`),
+        ['Zoom in', 'Zoom out', 'Help: Map key']);
+    assert.equal(await page.evaluate(`[...document.querySelectorAll('.map-zoom button')].every(button => {
+        const {left, top, width, height} = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    })`), true, 'All map controls receive clicks above the board');
     await page.fill('#bid', '7');
     const original = await page.evaluate(`document.querySelector('.world-map').getAttribute('viewBox')`);
     await page.evaluate(`document.querySelector('.map-zoom [aria-label="Zoom in"]').click()`);
@@ -30,10 +35,10 @@ async function checkMapToolbar(page, web) {
     await page.evaluate(`document.querySelector('#tab-map').click()`);
     await page.wait(`document.querySelector('.map-zoom').checkVisibility()`, 'controls return with the map');
     assert.equal(await page.evaluate(`document.querySelector('.world-map').getAttribute('viewBox')`), zoomed, 'Navigation preserves the camera');
-    await page.click('Fit map');
-    await page.wait(`document.querySelector('.world-map').getAttribute('viewBox') === ${JSON.stringify(original)}`, 'toolbar Fit');
+    await page.fitMap();
+    await page.wait(`document.querySelector('.world-map').getAttribute('viewBox') === ${JSON.stringify(original)}`, 'keyboard Fit');
     await page.evaluate(`document.querySelector('.map-zoom .help-link').focus(); document.activeElement.click()`);
-    await page.wait(`document.querySelector('.reference-dialog #map-legend')`, 'map key opens from bar');
+    await page.wait(`document.querySelector('.reference-dialog #map-legend')`, 'map key opens from floating controls');
     await escape(page);
     await page.wait(`!document.querySelector('.reference-dialog')`, 'map key dismissal');
     assert.equal(await page.evaluate(`document.activeElement.matches('.map-zoom .help-link')`), true);
@@ -43,14 +48,15 @@ async function checkMapToolbar(page, web) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: width < 700});
         await page.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
         const layout = await page.evaluate(`(() => {
-            const bar = document.querySelector('.workspace-bar').getBoundingClientRect();
             const map = document.querySelector('.world-map').getBoundingClientRect();
-            return {visible: document.querySelector('.map-zoom').checkVisibility(), barWidth: bar.width,
+            const controls = document.querySelector('.map-zoom');
+            const box = controls.getBoundingClientRect();
+            return {visible: controls.checkVisibility(), mapWidth: map.width,
                 threshold: 48 * parseFloat(getComputedStyle(document.documentElement).fontSize),
-                barBottom: bar.bottom, mapTop: map.top};
+                inside: box.left >= map.left && box.top >= map.top && box.right <= map.right && box.bottom <= map.bottom};
         })()`);
-        assert.equal(layout.visible, layout.barWidth > layout.threshold, JSON.stringify(layout));
-        if (layout.visible) assert(layout.barBottom <= layout.mapTop + 1, 'Controls sit above the map');
+        assert.equal(layout.visible, layout.mapWidth > layout.threshold, JSON.stringify(layout));
+        if (layout.visible) assert(layout.inside, 'Controls float over the map drawing');
         assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Resizing preserves the bid');
         assert.equal(await page.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
         if (width === 1440) widePhases = await visiblePhases();
@@ -75,14 +81,14 @@ async function checkMapToolbar(page, web) {
         await page.viewportScreenshot(join(process.env.AOR_BROWSER_ARTIFACTS, `map-toolbar-${width}.png`));
     }
     await page.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false});
-    await page.wait(`document.querySelector('.map-zoom').checkVisibility()`, 'wide bar controls');
-    await page.evaluate(`document.querySelector('.game-table').style.width = '900px'`);
-    await page.wait(`!document.querySelector('.map-zoom').checkVisibility()`, 'a narrow bar hides controls on a wide screen');
+    await page.wait(`document.querySelector('.map-zoom').checkVisibility()`, 'wide map controls');
+    await page.evaluate(`document.querySelector('.map-viewport').style.width = '500px'`);
+    await page.wait(`!document.querySelector('.map-zoom').checkVisibility()`, 'a narrow map hides controls on a wide screen');
     await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '+', bubbles: true}))`);
     const narrow = await page.evaluate(`document.querySelector('.world-map').getAttribute('viewBox')`);
-    await page.evaluate(`document.querySelector('.world-map').dispatchEvent(new KeyboardEvent('keydown', {key: '0', bubbles: true}))`);
+    await page.fitMap();
     await page.wait(`document.querySelector('.world-map').getAttribute('viewBox') !== ${JSON.stringify(narrow)}`, 'keyboard controls remain available');
-    await page.evaluate(`document.querySelector('.game-table').style.removeProperty('width')`);
+    await page.evaluate(`document.querySelector('.map-viewport').style.removeProperty('width')`);
     const mapWidth = () => page.evaluate(`document.querySelector('.world-map').getBoundingClientRect().width`);
     const actionsVisible = () => page.evaluate(`document.querySelector('.workspace-side').checkVisibility()`);
     const compactWidth = await mapWidth();
@@ -120,7 +126,8 @@ async function checkMapToolbar(page, web) {
         const players = ${playerToggle}.getBoundingClientRect();
         const actions = ${paneToggle}.getBoundingClientRect();
         const zoom = document.querySelector('.map-zoom').getBoundingClientRect();
-        return {stacked: players.bottom <= actions.top, zoomClear: zoom.right <= actions.left};
+        const hand = document.querySelector('.hand-toggle').getBoundingClientRect();
+        return {stacked: players.bottom <= actions.top, zoomClear: zoom.bottom <= hand.top};
     })()`);
     assert.deepEqual(edgePositions, {stacked: true, zoomClear: true});
 
@@ -276,7 +283,7 @@ export async function checkUiPolish(page, web) {
     assert.match(await page.evaluate(`document.querySelector('.card-inspection-dialog .blocker').textContent`), /voided.*cannot be played.*stabilization/);
     assert.equal(await page.evaluate(`document.querySelector('.card-inspection-dialog .play-card-action')`), null);
     await escape(page);
-    console.log('Passed: map controls share the bar, hide by available width, preserve camera/drafts, and retain keyboard access; live no-effect offers warn before play, follow polling, preserve rejected drafts and clear after success; voided cards explain their block.');
+    console.log('Passed: controls float over the map, hide by available width, preserve camera/drafts, and retain keyboard access; live no-effect offers warn before play, follow polling, preserve rejected drafts and clear after success; voided cards explain their block.');
     return before;
 }
 
