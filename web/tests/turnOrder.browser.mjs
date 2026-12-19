@@ -71,6 +71,10 @@ export async function checkTurnOrder(page, web) {
         await page.wait(`document.querySelector('.workspace-tabs').getAttribute('aria-orientation') === '${width < 700 ? 'vertical' : 'horizontal'}'`, 'player workspace reflows');
         await page.evaluate(`document.querySelector('#tab-players')?.click()`);
         await page.wait(`document.querySelector('.player-summary.is-viewer > summary').checkVisibility()`, 'player summary is visible');
+        assert.equal(await page.evaluate(`[...document.querySelectorAll('.player-acting')].filter(badge =>
+            badge.checkVisibility() && badge.textContent === 'To act' &&
+            badge.closest('summary').getAttribute('aria-label').includes('To act')).length`), game.links.length,
+            'Every pending bidder has a visible and accessible turn cue');
         await page.evaluate(`document.querySelector('.player-summary.is-viewer > summary').click()`);
         await page.wait(`document.querySelector('.player-summary.is-viewer .player-detail:popover-open')`, 'capital bid order details');
         for (const [index, player] of game.links.entries()) {
@@ -89,6 +93,10 @@ export async function checkTurnOrder(page, web) {
     assert.deepEqual(await rows(), [['1','1','2–6'],['2','3','4–6'],['3','5','6'],['4','6','No result']]);
     await game.send(game.links[1], 'buy-tokens 8');
     await page.wait(`document.querySelectorAll('.player-status').length === 1`, 'accepted polling while help is open');
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.player-acting')].map(badge =>
+        badge.closest('.player-summary').dataset.player).sort()`),
+        game.links.filter(link => link !== game.links[1]).map(link => link.id).sort(),
+        'Polling clears the cue only for the player who submitted');
     assert.equal(await page.evaluate('location.href'), originalLocation);
     assert.equal(await page.evaluate(`document.querySelector('#bid').value`), '7', 'Polling and help retain the unsaved bid');
     assert.equal(await page.evaluate(`document.querySelectorAll('${popup} .order-track-player').length`), 0, 'Other private bids cannot imply assignments');
