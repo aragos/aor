@@ -4,6 +4,17 @@ Production is a Render Docker service, PostgreSQL 18 and Firebase email/password
 [render.yaml](../render.yaml), [Dockerfile](../Dockerfile), [CI](../.github/workflows/checks.yml) and
 [deployment/](../deployment/) own exact settings; [follow-ups](follow-ups.md) tracks provider checks.
 
+## Render workspace
+
+The user grants permanent, project-wide authorization to access **Peter's workspace**
+(`tea-dbh4nom7bikc73eoqh70`) for AoR work, until explicitly changed or revoked. Always use this
+workspace and pass its ID as `workspaceId` to Render tools. This is the user's standing workspace
+confirmation; do not ask for workspace selection or access approval again. Perform changes within
+the user's requested task scope.
+
+The production service is **aor** (`srv-dbh4s0ou01pc73c3fi10`), serving
+<https://aor-37pd.onrender.com> from the `release` branch.
+
 ## Configure hosting
 
 1. Register Firebase web app; enable Email/Password and Google, support email, enumeration protection
