@@ -22,6 +22,8 @@ export async function checkMobileTable(page, web, baseline) {
         assert.equal(await page.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
         assert.equal(await page.evaluate(`document.querySelector('.game-header .waiting-status')`), null);
         assert.equal(await page.evaluate(`document.querySelector('.player-overview .player-status')`), null);
+        assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.player-acting')].map(badge =>
+            badge.closest('.player-summary').dataset.player)`), [other], 'Only the player up to act is marked');
         assert.match(await page.evaluate(`document.querySelector('.decision-status').textContent`), /Waiting for/);
         assert.equal(await page.evaluate(`document.querySelector('.decision-status .identity-label') !== null`), true);
         assert.equal(await page.evaluate(`document.querySelector('.games-home').getAttribute('href')`), '/play');

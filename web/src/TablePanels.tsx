@@ -92,6 +92,7 @@ function PlayerDetails({player, catalog, capitalBidOrder}: {
 export function PlayerOverview({snapshot, compact}: {snapshot: Snapshot; compact: boolean}) {
     const {playerPicker, selectedAction, setSelectedAction} = useMapSelection();
     const order = snapshot.game.turnOrder.length ? snapshot.game.turnOrder : snapshot.game.capitalOrder;
+    const finished = snapshot.game.stage === 'FINISHED';
     const players = [...snapshot.game.players].sort((first, second) => {
         const a = order.indexOf(first.id), b = order.indexOf(second.id);
         return (a < 0 ? Infinity : a) - (b < 0 ? Infinity : b);
@@ -99,10 +100,8 @@ export function PlayerOverview({snapshot, compact}: {snapshot: Snapshot; compact
     return <section id="player-overview" className="player-overview" data-compact={compact} aria-label={t('game.table')}><div className="player-summary-grid">
         {players.map(player => {
             const submitted = snapshot.submitted.includes(player.id);
-            const finished = snapshot.game.stage === 'FINISHED';
-            const active = snapshot.prompt?.players.includes(player.id);
-            const acting = active && !submitted && !finished;
-            const status = finished ? t('game.finished') : submitted ? t('game.submitted') : '';
+            const status = finished ? t('game.finished') : submitted ? t('game.submitted')
+                : snapshot.prompt?.players.includes(player.id) ? t('table.playerActing') : '';
             const fleet = player.ships.fleet === 'NONE' ? '—' : `${label(player.ships.fleet, 'fleet')} ${player.ships.level}`;
             const swap = finiteDecisions(snapshot).find(offer => offer.kind === 'order-swap' && offer.subject.id === player.id)?.command;
             const eligible = playerPicker?.eligible.includes(player.id) || !!swap;
@@ -112,16 +111,16 @@ export function PlayerOverview({snapshot, compact}: {snapshot: Snapshot; compact
             const score = snapshot.game.scores.find(score => score.player === player.id);
             const scoreValue = score ? score.total ?? t('game.chaos') : '—';
             const whiteMarkers = snapshot.game.board.filter(province => province.marker?.owner === player.id && province.marker.side === 'WHITE').length;
-            return <details data-player={player.id} key={player.id} className={`player-summary ${player.id === snapshot.viewerId ? 'is-viewer' : ''} ${active ? 'is-active' : ''} ${eligible ? 'eligible-target' : ''} ${picked ? 'picked-target' : ''}`}>
+            return <details data-player={player.id} key={player.id} className={`player-summary ${player.id === snapshot.viewerId ? 'is-viewer' : ''} ${eligible ? 'eligible-target' : ''} ${picked ? 'picked-target' : ''}`}>
                 <summary aria-pressed={eligible ? picked : undefined} onClick={event => {
                     if (event.target instanceof Element && event.target.closest('button, a')) return;
                     if (eligible) { if (swap) setSelectedAction(selectedAction === swap ? '' : swap); else playerPicker?.pick(player.id);}
-                }} aria-label={`${playerName(snapshot, player.id)}, ${player.name}${orderBox !== undefined ? `, ${t('order.box', {box: orderBox})}` : ''}${status ? `, ${status}` : compact && acting ? `, ${t('table.playerActing')}` : ''}, ${t('game.cash')} $${player.cash}, ${t('table.income')} ${player.income ? `$${player.income.ordinary}` : t('table.unavailable')}, ${t('game.misery')} ${player.misery ?? t('game.chaos')}, ${t('game.ships')} ${fleet}, ${player.handCount} ${t('game.cards')}, ${player.advances.length} ${t('game.advances')}, ${t('game.score')} ${scoreValue}`}>
+                }} aria-label={`${playerName(snapshot, player.id)}, ${player.name}${orderBox !== undefined ? `, ${t('order.box', {box: orderBox})}` : ''}${status ? `, ${status}` : ''}, ${t('game.cash')} $${player.cash}, ${t('table.income')} ${player.income ? `$${player.income.ordinary}` : t('table.unavailable')}, ${t('game.misery')} ${player.misery ?? t('game.chaos')}, ${t('game.ships')} ${fleet}, ${player.handCount} ${t('game.cards')}, ${player.advances.length} ${t('game.advances')}, ${t('game.score')} ${scoreValue}`}>
                     <span className="player-identity"><Emblem player={player}/><span className="player-labels"><strong>{player.capital ? provinceName(player.capital) : person}</strong>
                         {player.capital && <span className="player-person" title={player.name}>{person}</span>}</span>
-                        {player.id === snapshot.viewerId && <small>{t('table.you')}</small>}</span>
-                    {compact && (acting || submitted) && !finished &&
-                        <span className="player-compact-status">{submitted ? status : t('table.playerActing')}</span>}
+                        {player.id === snapshot.viewerId && <small>{t('table.you')}</small>}
+                        {!finished && status && <span className={submitted ? 'player-status' : 'player-acting'}>{status}</span>}
+                    </span>
                     <span className="player-money"><span title={t('game.cash')} aria-label={`${t('game.cash')}: $${player.cash}`}><TableIcon kind="cash"/> <b>${player.cash}</b></span>
                         <span className="income-value"><HelpLink topic="income-track" compact={false} label={t('reference.income-track')}>
                             <TableIcon kind="income"/> <b>{player.income ? `$${player.income.ordinary}` : '—'}</b>
@@ -137,7 +136,6 @@ export function PlayerOverview({snapshot, compact}: {snapshot: Snapshot; compact
                         {orderBox !== undefined && <span className="player-turn-order"><HelpLink topic="turn-order" compact={false}
                             label={t('reference.turnOrder')}>{t('order.box', {box: orderBox})}</HelpLink></span>}
                         {player.poolAvailable && <span className="player-pool" title={t('table.poolTokens')} aria-label={`${t('table.poolTokens')}: ${player.poolTokens}`}><TableIcon kind="token"/><b>{player.poolTokens}</b><small>{t('table.poolTokens')}</small></span>}
-                        {!finished && submitted && <span className="player-status">{status}</span>}
                     </span>
                     {snapshot.game.stage === 'EXPANSION' && <span className="player-white-markers" aria-label={`${t('table.whiteMarkers')}: ${whiteMarkers}`}>
                         <b>{whiteMarkers}</b><small>{t('table.whiteMarkers')}</small>
