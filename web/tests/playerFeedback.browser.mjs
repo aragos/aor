@@ -10,6 +10,14 @@ const click = selector => page.evaluate(`document.querySelector(${JSON.stringify
 const captureSelector = '.feedback-crop-frame canvas';
 const artifacts = process.env.AOR_BROWSER_ARTIFACTS;
 
+function captureContainsColor(red, green, blue) {
+    return page.call((selector, r, g, b) => {
+        const canvas = document.querySelector(selector);
+        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        return pixels.some((v, i) => i % 4 === 0 && v === r && pixels[i+1] === g && pixels[i+2] === b);
+    }, captureSelector, red, green, blue);
+}
+
 try {
     await page.send('Page.bringToFront');
     await page.send('Emulation.setDeviceMetricsOverride', {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
@@ -27,8 +35,18 @@ try {
     assert(await page.evaluate(`document.querySelector('.feedback-entry').getBoundingClientRect().width >= 44`));
     await click('.feedback-entry');
     await page.fill('#feedback-message', 'Please clarify the token preview.');
-    await page.click('Select screen area');
+    const hiddenForCapture = await page.call(async () => {
+        const panel = document.querySelector('.feedback-dialog');
+        panel.style.backgroundColor = 'rgb(255, 0, 211)';
+        panel.querySelector('.feedback-attachment button').click();
+        await new Promise(requestAnimationFrame);
+        return !panel.checkVisibility({visibilityProperty: true}) &&
+            getComputedStyle(panel, '::backdrop').visibility === 'hidden';
+    });
+    assert(hiddenForCapture, 'The feedback sheet and backdrop disappear before selecting an area');
     await page.wait(`document.querySelector('${captureSelector}')`, 'phone table capture');
+    await page.evaluate("document.querySelector('.feedback-dialog').style.removeProperty('background-color')");
+    assert.equal(await captureContainsColor(255, 0, 211), false, 'The captured image excludes the feedback panel');
     const hasStrayInk = await page.evaluate(`(() => {
         const pixels = document.querySelector('${captureSelector}').getContext('2d').getImageData(0, 0, 6, 24).data;
         return pixels.some((value,index) => index % 4 === 0 && value < 100);
@@ -55,6 +73,8 @@ try {
     await page.viewportScreenshot(join(artifacts, 'feedback-phone-selection.png'));
     await page.click('Use this area');
     await page.wait(`document.querySelector('.feedback-attachment img')?.naturalWidth > 0`, 'cropped attachment');
+    assert.equal(await page.evaluate("document.querySelector('#feedback-message').value"), 'Please clarify the token preview.');
+    assert.equal(await page.evaluate("document.querySelector('#bid').value"), '3', 'The prepared bid survives capture');
     const preview = await page.evaluate(`(() => {const img=document.querySelector('.feedback-attachment img');
         return {width:img.naturalWidth,height:img.naturalHeight,src:img.src};})()`);
     assert(Math.abs(preview.width - 390*.3) <= 3 && Math.abs(preview.height - 844*.2) <= 3,
@@ -79,11 +99,7 @@ try {
     await click('.feedback-entry');
     await page.click('Select screen area');
     await page.wait(`document.querySelector('${captureSelector}')`, 'notes workspace capture');
-    assert.equal(await page.evaluate(`(() => {
-        const canvas = document.querySelector('${captureSelector}');
-        const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-        return pixels.some((v, i) => i % 4 === 0 && v === 222 && pixels[i+1] === 103 && pixels[i+2] === 255);
-    })()`), false, 'Private editor excluded from feedback capture');
+    assert.equal(await captureContainsColor(222, 103, 255), false, 'Private editor excluded from feedback capture');
     await click('.feedback-crop-toolbar .secondary');
     await click('.feedback-footer .secondary');
     assert.equal(await page.evaluate("document.querySelector('#player-notes').value"), 'Private strategy');
@@ -108,6 +124,7 @@ try {
         return pixels.some((value, index) => index % 4 === 0 && value === 231 && pixels[index+1] === 102 && pixels[index+2] === 203);
     })()`);
     assert(scrolledTileRendered, 'Visible scrolled advance is present in the same place in the crop');
+    await page.viewportScreenshot(join(artifacts, 'feedback-desktop-selection.png'));
     await page.evaluate(`document.querySelector('.feedback-crop-frame').focus()`);
     const selection = () => page.evaluate(`document.querySelector('.feedback-selection').getBoundingClientRect().toJSON()`);
     const before = await selection();
@@ -117,6 +134,13 @@ try {
     assert((await selection()).width < before.width, 'Shift and arrows resize the crop');
     await page.click('Use this area');
     assert.equal(await page.evaluate(`document.querySelector('#workspace-advances').scrollTop`), scroll);
+    const attachment = await page.evaluate("document.querySelector('.feedback-attachment img').src");
+    await page.click('Reselect area');
+    await page.wait(`document.querySelector('${captureSelector}')`, 'replacement capture');
+    await click('.feedback-crop-toolbar .secondary');
+    assert(await page.evaluate("document.querySelector('.feedback-dialog').checkVisibility({visibilityProperty: true})"));
+    assert.equal(await page.evaluate("document.activeElement.textContent"), 'Reselect area');
+    assert.equal(await page.evaluate("document.querySelector('.feedback-attachment img').src"), attachment);
     await page.click('Remove image');
     await page.click('Send');
     await page.wait(`document.querySelector('.feedback-receipt')`, 'message and log sent without an image');
