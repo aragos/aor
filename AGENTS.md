@@ -1,7 +1,13 @@
 # Project guidelines
 
-Apply the user's global `AGENTS.md` for reusable coding conventions. Start new tasks on focused
-feature branches; preserve existing work, using a separate worktree when isolation is needed.
+Apply the user's global `AGENTS.md` for reusable coding conventions.
+
+## Worktree isolation
+
+Keep the primary project checkout on `main`. Never switch it to a feature branch. Before editing,
+run `git worktree list` and create or reuse an isolated worktree on a focused feature branch for
+the task. Edit, build, test and commit there. If the primary checkout is dirty or on another
+branch, preserve that work and proceed in your own worktree.
 
 ## Read only the relevant owner
 
