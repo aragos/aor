@@ -300,12 +300,12 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
         <div className="table-overview">
             <header className="game-header">
                 <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1>
-                    <div className="game-heading">
-                        {gameMenu}
-                        <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p>
-                    </div>
+                    {gameMenu}
                 </div>
-                <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
+                <div className="game-progress">
+                    <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p>
+                    <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
+                </div>
                 {sendFeedback && humanSeat &&
                     <PlayerFeedback key={humanSeat} snapshot={liveSnapshot} send={sendFeedback}/>}
                 {showResults && <button type="button" className="secondary final-scores-toggle" onClick={() => setScoresOpen(true)}>
