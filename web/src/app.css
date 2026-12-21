@@ -290,7 +290,7 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
     .game-brand { grid-column: 1; grid-row: 1; gap: .25rem; }
     .game-progress { grid-column: 1; grid-row: 2; min-width: 0; }
     .game-progress > p { font-size: .7rem; }
-    .game-header .final-scores-toggle { grid-column: 1 / -1; }
+    .result-controls { grid-column: 1 / -1; }
     .game-header > .account-controls { grid-column: 2; grid-row: 2; font-size: .8rem; }
     .header-stage { flex-wrap: wrap; justify-content: space-between; font-size: .75rem; }
     .player-summary > summary { padding: .4rem .55rem .3rem; }
@@ -692,6 +692,8 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
 .discard-request { border-left: 3px solid var(--focus); padding: .5rem .65rem; background: #f8efd5; }
 .clear-action { margin-block: .5rem; }
 .war-cession-summary, .event-position-change { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .4rem; }
+.result-controls { display: flex; gap: .5rem; }
+.result-controls button { flex-grow: 1; min-height: 44px; }
 .final-scores-dialog { width: min(46rem, calc(100vw - 2rem)); }
 .final-scores-dialog .final-scores { border: 0; margin: 0; box-shadow: none; }
 .final-scores-dialog > .close-detail { top: .5rem; right: .5rem; }

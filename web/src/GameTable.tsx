@@ -79,8 +79,6 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const playtest = humanSeat && liveSnapshot.playtest && liveSnapshot.status !== 'CANCELLED'
         ? writePlaytest : undefined;
     const showResults = finished || (!!playtest && liveSnapshot.status === 'ABANDONED');
-    const [scoresOpen, setScoresOpen] = useState(showResults);
-    useEffect(() => setScoresOpen(showResults), [showResults]);
     const [sheetCollapsed, setSheetCollapsed] = useState(false);
     const {result, dismiss: dismissResult, submit: resolveCommand} = useActionResult(liveSnapshot, sendCommand);
     const {selected, selectedArea, selectedCard, setSelectedCard, selectedAdvance, setSelectedAdvance,
@@ -308,9 +306,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 </div>
                 {sendFeedback && humanSeat &&
                     <PlayerFeedback key={humanSeat} snapshot={liveSnapshot} send={sendFeedback}/>}
-                {showResults && <button type="button" className="secondary final-scores-toggle" onClick={() => setScoresOpen(true)}>
-                    {t(finished ? 'game.finalScores' : 'playtest.title')}
-                </button>}
+                {showResults && <GameResults key={`results:${humanSeat}`} snapshot={snapshot} write={playtest}/>}
                 {account && 'openSignIn' in account && <AccountControls/>}
                 {personalMenu}
             </header>
@@ -453,8 +449,6 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
             </div>
             {!spectator && <Hand snapshot={snapshot} busy={busy} mobile={mobile}/>}
         </div>
-        {showResults && <GameResults key={humanSeat} open={scoresOpen} close={() => setScoresOpen(false)}
-            snapshot={snapshot} write={playtest}/>}
         {inspectedCard && <CardInspectionDialog label={cardDefinition ? t(cardDefinition.messageId) : t('table.inspection')} close={closeInspection}>
             <CardDecision key={inspectedCard} mode="inspection" inspectedId={inspectedCard} historical={inspection?.kind === 'history-card'} closeInspection={closeInspection} snapshot={snapshot} busy={busy} submit={submit}/>
         </CardInspectionDialog>}
