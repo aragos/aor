@@ -60,17 +60,22 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .table-overview { flex: none; }
 .table-notices { max-height: 20dvh; overflow-y: auto; }
 .game-header {
-    position: relative; display: flex; align-items: center; justify-content: space-between;
-    gap: 1rem; padding: .15rem 1rem;
+    position: relative; display: flex; align-items: center;
+    padding: .15rem .65rem;
 }
-.game-brand { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.game-brand { display: flex; align-items: center; min-width: 0; }
 .game-brand h1 { flex: none; }
 .games-home { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 5px; }
 .games-home:focus-visible { outline-offset: -2px; }
 .game-brand .table-menu { min-width: 0; }
+.game-status { display: contents; }
 /* Let the phase wrap below the card count within the height of the menu buttons. */
-.game-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; flex: 1; min-width: 13rem; }
-.game-progress > p { margin: 0; font-size: .82rem; line-height: 1.2; color: var(--muted); }
+.game-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .85rem; flex: 1; min-width: 13rem; }
+.game-progress > p {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .55rem;
+    margin: 0; font-size: .82rem; line-height: 1.2; color: var(--muted);
+}
+.game-progress > p strong { color: var(--ink); }
 .bot-phase-option { display: flex; align-items: center; gap: .5rem; margin-block: .5rem; }
 .bot-activity-shortcut { margin: 0 1rem .5rem; }
 .bot-phase-pause { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; flex: none; }
@@ -90,8 +95,15 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
     border-inline-end: 1px solid var(--resource-border);
     transform: rotate(45deg);
 }
-.phase-timeline li[aria-current] { display: inline-flex; padding: .22rem .4rem; color: var(--ink); background: var(--selected-fill); border: 1px solid var(--resource-border); border-radius: 5px; }
-@media (min-width: 701px) { .game-brand { max-width: min(23rem, 36%); } }
+.phase-timeline li[aria-current] {
+    display: inline-flex; padding: .22rem .4rem; white-space: normal; text-wrap: balance;
+    color: var(--ink); background: var(--selected-fill); border: 1px solid var(--resource-border); border-radius: 5px;
+}
+@media (min-width: 701px) {
+    .game-brand { max-width: min(23rem, 36%); }
+    .game-progress { margin-inline: .35rem; }
+    .game-status .account-controls, .result-controls { margin-inline-end: .35rem; }
+}
 @container phase-timeline (min-width: 28rem) { .phase-timeline li[data-distance="1"] { display: inline-flex; } }
 @container phase-timeline (min-width: 34rem) { .phase-timeline li[data-distance="2"] { display: inline-flex; } }
 @container phase-timeline (min-width: 39rem) { .phase-timeline li[data-distance="3"] { display: inline-flex; } }
@@ -150,14 +162,15 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .hand-expanded .hand-card-layout { display: grid; width: auto; min-width: 0; grid-auto-rows: 1fr; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-content: start; }
 .hand-expanded .hand-card { height: auto; }
 .game-header > .table-menu { min-width: 0; max-width: min(20vw, 16rem); }
+.tool-trigger .table-icon, .feedback-entry .table-icon { width: 20px; height: 20px; }
 .tool-trigger {
-    min-height: 44px; max-width: 100%; padding: .5rem .55rem; gap: .55rem;
+    min-height: 44px; min-width: 44px; max-width: 100%; padding: .5rem .3rem; gap: .3rem;
     border: 0; background: transparent; color: var(--link);
     font-weight: 650; font-size: .95rem;
 }
 .tool-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tool-trigger::after {
-    content: ""; flex: none; width: .45rem; height: .45rem; margin: 0 .15rem .25rem;
+    content: ""; flex: none; width: .45rem; height: .45rem; margin: 0 .1rem .25rem;
     border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(135deg);
 }
 .tool-trigger:hover, .tool-close:hover { background: var(--hover-fill); }
@@ -185,19 +198,34 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .private-seat-link { border-top: 1px solid var(--resource-border); margin-top: .75rem; }
 .tool-panel summary { min-height: 44px; padding-block: .9rem; font-weight: 600; color: var(--link); }
 @media (max-width: 700px) {
-    .game-header > .table-menu { grid-column: 2; grid-row: 1; justify-self: end; max-width: 34vw; }
-    .tool-trigger { gap: .4rem; padding-inline: .4rem; }
+    .game-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .35rem; padding: 0; }
+    .game-brand { padding-left: .25rem; }
+    .game-header > .table-menu { grid-column: 2; grid-row: 1; max-width: 34vw; margin-right: .4rem; }
+    /* The second row reserves only the space its own controls need, regardless of name length. */
+    .game-status {
+        grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center; gap: .25rem;
+        padding-inline: .6rem .2rem; min-height: 44px;
+        border-top: 1px solid var(--border, #d7dece); background: var(--action-pane-fill);
+    }
+    .game-progress { min-width: 0; gap: .2rem .4rem; }
+    .game-progress > p { font-size: .78rem; }
+    .header-stage { flex-wrap: wrap; }
+    .game-status .account-controls { font-size: .8rem; margin-inline: .25rem .5rem; }
+    .game-status .guest-sign-in { min-height: 44px; }
+    .result-controls { grid-column: 1 / -1; grid-row: 2; }
     .tool-panel { left: 0; max-height: min(44rem, 100dvh - 12rem); }
     #tool-panel-personal { right: 0; width: min(30rem, 100%); }
 }
-/* On narrow phones let the current phase take just its own width beside the card count. */
+/* Let the turn wrap above the card count before moving the phase to a new line. */
 @media (max-width: 500px) {
-    .header-stage { flex-basis: auto; }
+    .game-progress > p { flex: 1 1 min-content; }
+    .header-stage { flex: 0 1 auto; }
     .phase-timeline { container-type: normal; flex: auto; }
+    .phase-timeline li[aria-current] { padding-inline: .3rem; }
 }
 @media (max-width: 360px) {
     .tool-trigger .table-icon { display: none; }
-    .game-progress .epoch-progress { white-space: normal; }
 }
 #workspace-notes { padding: 1.25rem 1.5rem; }
 .player-notes { display: flex; flex-direction: column; gap: .85rem; height: 100%; }
@@ -224,7 +252,7 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .board-panel { margin: 0; border: none; border-radius: 0; padding: .5rem 1.5rem; border-top: 1px solid #d7dece; font-size: .82rem; } .board-panel .table-scroll { max-height: 500px; } .board-table td { white-space: normal; vertical-align: top; } .board-filters { display: flex; flex-wrap: wrap; gap: .7rem; } .board-filters label { flex: 1 1 130px; } .board-filters input, .board-filters select { width: 100%; display: block; margin-top: .3rem; }
 .check-label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; } .check-label input[type=checkbox] { width: 20px; min-height: 20px; } .plain-list { padding-left: 1.2rem; } .new-piece { background: #f5edce; border: 1px solid #d1c493; border-radius: 3px; padding: .15rem .3rem; } .ending-notice, .winner-announcement { background: #eef1dc; padding: .8rem 1.5rem; border-left: 3px solid #6f8044; } .rule-options { display: grid; gap: .8rem; margin-bottom: 1rem; } .rule-options label { display: grid; gap: .4rem; } .rule-options button { font-size: .8rem; }
 @media (max-width: 1700px) { .game-shell { margin: 1.5rem; } }
-@media (max-width: 1000px) { .table-workspace { grid-template-columns: minmax(0, 1fr) 285px; } .decision-panel { padding: 1rem; } .player-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .game-header { gap: .65rem; padding-inline: .8rem; } .header-stage { gap: .5rem; } }
+@media (max-width: 1000px) { .table-workspace { grid-template-columns: minmax(0, 1fr) 285px; } .decision-panel { padding: 1rem; } .player-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .header-stage { gap: .5rem; } }
 @media (max-width: 700px) {
     .game-shell { margin: .5rem; } .game-table { border-radius: 8px; }
     .player-overview { padding: .7rem; } .player-summary-grid { gap: .5rem; }
@@ -286,13 +314,6 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .decision-panel > *, .decision-content > * { flex-shrink: 0; }
 @media (max-width: 700px) {
     .game-shell.game-table { border-radius: 8px; }
-    .game-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .5rem; }
-    .game-brand { grid-column: 1; grid-row: 1; gap: .25rem; }
-    .game-progress { grid-column: 1; grid-row: 2; min-width: 0; }
-    .game-progress > p { font-size: .7rem; }
-    .result-controls { grid-column: 1 / -1; }
-    .game-header > .account-controls { grid-column: 2; grid-row: 2; font-size: .8rem; }
-    .header-stage { flex-wrap: wrap; justify-content: space-between; font-size: .75rem; }
     .player-summary > summary { padding: .4rem .55rem .3rem; }
     .player-money { margin-top: .35rem; }
     .player-stats { margin-top: .3rem; }
@@ -395,7 +416,6 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .account-controls span {overflow-wrap:anywhere;}
 .account-controls button {padding:.35rem .6rem; font-size:inherit;}
 .account-pending {justify-content:flex-end; padding:.6rem 1rem;}
-.game-header > .account-controls {margin-left:auto;}
 .account-form {display:grid; gap:1rem;}
 .account-form label, .create-registered > form > label {display:grid; gap:.4rem;}
 .google-sign-in {display:block; padding:0; margin-inline:auto; border:0; border-radius:4px; background:#fff;}

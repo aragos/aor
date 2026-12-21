@@ -45,19 +45,24 @@ export async function checkMainView(page) {
             return {
                 height: bar.getBoundingClientRect().height,
                 centers: ['.app-logo', '.game-name', '.user-name'].map(center),
+                progressCenters: ['.epoch-progress', '.phase-timeline [aria-current]', '.feedback-entry'].map(center),
                 phasesFit: phases.scrollWidth <= phases.clientWidth + 1,
             };
         })()`);
         assert(Math.max(...header.centers) - Math.min(...header.centers) <= 1,
             `Logo and names share a vertical center at ${width}px`);
         assert(header.height <= (mobile ? 96 : 52), `Header fits ${mobile ? 'two rows' : 'one row'} at ${width}px`);
+        if (width >= 390) {
+            assert(Math.max(...header.progressCenters) - Math.min(...header.progressCenters) <= 1,
+                `Card count, phase and feedback share one row at ${width}px`);
+        }
         assert(header.phasesFit, `Phase labels are fully visible at ${width}px`);
         for (const selector of ['#tool-configuration', '#tool-personal']) {
             assert.equal(await page.evaluate(`(() => {
                 const summary=document.querySelector('${selector}');
                 const rect=summary.getBoundingClientRect();
                 const hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
-                return rect.top>=0 && rect.bottom<=innerHeight && rect.height>=44 && summary.contains(hit);
+                return rect.top>=0 && rect.bottom<=innerHeight && rect.width>=44 && rect.height>=44 && summary.contains(hit);
             })()`), true, 'Both name menus remain reachable');
         }
         await page.evaluate(`document.querySelector('#tool-configuration').click()`);
@@ -73,6 +78,26 @@ export async function checkMainView(page) {
     for (const width of [701, 860, 1024, 1280]) {
         await page.send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
         await page.wait("!document.querySelector('#tab-players')", 'horizontal workspaces');
+        const icons = await page.evaluate(`(() => {
+            const feedback = document.querySelector('.feedback-entry');
+            const personal = document.querySelector('#tool-personal');
+            const target = feedback.getBoundingClientRect();
+            // Compare the artwork in screen pixels, excluding each button's padding.
+            const bounds = button => {
+                const svg = button.querySelector('svg');
+                const {x, y, width, height} = svg.getBBox();
+                const transform = svg.getScreenCTM();
+                const start = new DOMPoint(x, y).matrixTransform(transform);
+                const end = new DOMPoint(x + width, y + height).matrixTransform(transform);
+                return {left: start.x, top: start.y, right: end.x, bottom: end.y};
+            };
+            return {feedback: bounds(feedback), player: bounds(personal),
+                separate: target.width >= 44 && target.height >= 44 && target.right <= personal.getBoundingClientRect().left};
+        })()`);
+        assert(icons.separate && icons.player.left - icons.feedback.right <= 12,
+            `Feedback sits beside the player icon with a separate click target at ${width}px`);
+        assert(['top', 'bottom'].every(edge => Math.abs(icons.player[edge] - icons.feedback[edge]) < .5),
+            `Feedback and player icons align at both edges at ${width}px`);
         assert(await page.evaluate(`document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => {
             const tabs = document.querySelector('.workspace-tabs');
             resolve(tabs.scrollWidth <= tabs.clientWidth + 1);
@@ -87,7 +112,8 @@ export async function checkMainView(page) {
 }
 
 if (process.argv[1]?.endsWith('/mainView.browser.mjs')) {
-    const game = await createGame(6);
+    const game = await createGame(6, {name: 'Friday Night Renaissance',
+        players: ['Alessandra', 'Bruno', 'Clara', 'Dario', 'Eva', 'Farid']});
     const page = await open(process.env.MAP_WEB_URL + game.links[0].path);
     try {
         await checkMainView(page);

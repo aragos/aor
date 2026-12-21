@@ -300,14 +300,25 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                 <div className="game-brand"><h1><a className="games-home" href="/play" aria-label={t(spectator ? 'hosted.games' : 'hosted.my-games')}><AppLogo/></a></h1>
                     {gameMenu}
                 </div>
-                <div className="game-progress">
-                    <p>{snapshot.game.turnNumber !== null && `${t('game.turn')} ${snapshot.game.turnNumber} · `}{snapshot.game.endingTriggered && !finished && <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')} · </span>}<span className="epoch-progress"><HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>{t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}</HelpLink></span></p>
-                    <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
+                <div className="game-status">
+                    <div className="game-progress">
+                        <p>
+                            {snapshot.game.turnNumber !== null && <strong>{t('game.turn')} {snapshot.game.turnNumber}</strong>}
+                            {snapshot.game.endingTriggered && !finished &&
+                                <span className="ending-status" role="status" title={t('game.endingNotice')}>{t('game.finalTurn')}</span>}
+                            <span className="epoch-progress">
+                                <HelpLink topic="unplayed-cards" compact={false} label={t('reference.unplayedCardsTitle')}>
+                                    {t('game.epochProgress', {epoch: snapshot.game.currentEpoch, cards: snapshot.game.deckRemaining})}
+                                </HelpLink>
+                            </span>
+                        </p>
+                        <PhaseTimeline stage={eligibleCapitalBid ? 'BIDDING' : liveSnapshot.game.stage} spectator={spectator}/>
+                    </div>
+                    {showResults && <GameResults key={`results:${humanSeat}`} snapshot={snapshot} write={playtest}/>}
+                    {sendFeedback && humanSeat &&
+                        <PlayerFeedback key={humanSeat} snapshot={liveSnapshot} send={sendFeedback}/>}
+                    {account && 'openSignIn' in account && <AccountControls/>}
                 </div>
-                {sendFeedback && humanSeat &&
-                    <PlayerFeedback key={humanSeat} snapshot={liveSnapshot} send={sendFeedback}/>}
-                {showResults && <GameResults key={`results:${humanSeat}`} snapshot={snapshot} write={playtest}/>}
-                {account && 'openSignIn' in account && <AccountControls/>}
                 {personalMenu}
             </header>
             <div className="table-notices">
