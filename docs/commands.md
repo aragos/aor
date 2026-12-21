@@ -73,8 +73,8 @@ an application game after creation.
 
 Initial-deal exclusions remain in the deck for later draws. Draw-three-keep-two preserves this filter;
 commodities only is limited to five players with that variant. No preset, improved setup, alternate
-advance table, St. Gall support toggle or rebuilt-marker-bonus option is supported. Event-rebuilt
-markers use the baseline exclusion from the expansion bonus. See [rules §13](rules.md#13-variants).
+advance table, St. Gall support toggle or rebuilt-marker-bonus option is supported. The
+[expansion bonus](rules.md#56-expansion) counts event rebuilds and excludes voluntary rebuilds.
 
 ## Application history commands
 

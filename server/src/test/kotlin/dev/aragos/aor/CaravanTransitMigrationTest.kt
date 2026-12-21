@@ -55,7 +55,7 @@ class CaravanTransitMigrationTest {
             val original = json.writeValueAsString(raw)
             Files.writeString(directory.resolve("${source.id}.json"), original)
 
-            assertThat(CaravanTransitMigration.run(store)).containsExactly(source.id)
+            assertThat(ExpansionRuleMigration.CARAVAN.run(store)).containsExactly(source.id)
             val reopened = FileGameStore(directory)
             val upgraded = reopened.read(source.id)
 
@@ -67,7 +67,7 @@ class CaravanTransitMigrationTest {
                     "The Caravan migration requires an exact source archive."
                 }
             assertThat(reopened.archivedDocument(source.id, archive)).isEqualTo(original)
-            assertThat(CaravanTransitMigration.run(reopened)).isEmpty()
+            assertThat(ExpansionRuleMigration.CARAVAN.run(reopened)).isEmpty()
             val nextActor = (upgraded.state().prompts().single() as Prompt.SinglePlayer).player
             reopened.update(source.id) { driver.submit(it, nextActor, "pass") }
             assertThat(reopened.read(source.id).state().entryCount)

@@ -321,11 +321,11 @@ Each player in turn order completes these steps in sequence:
         - At most one card per player per phase.
     - Unplaced tokens return to stock. They cannot be saved.
 4. **Expansion bonus.**
-    - The player with the most *new* (white) domination markers draws one free card.
+    - The player with the most eligible white domination markers draws one free card.
+      If nobody has one, nobody draws.
     - Ties go to the player that expanded earliest.
-    - **Rebuilt-marker option:** markers rebuilt after an event count only when
-      `rebuilt-marker-bonus` is `include`. The default is `exclude`. This setup choice is frozen
-      when the game starts; both interpretations are supported.
+    - Count white markers still on the board at the end of Expansion, including those rebuilt
+      after Black Death, Civil War, Rebellion or Pirates/Vikings.
     - Rebuilding a marker voluntarily exchanged for a token never earns bonus credit.
 
 ### 5.7 Income
@@ -959,9 +959,8 @@ The baseline remains the reviewed AH1996 rules, with these independent choices r
 
 Choose variants on the same screen as player registration. Every resolved option appears in the
 initial command log; creation automatically records `start` and freezes the options. Earlier presets
-and all other optional mechanics are retired. Event-rebuilt markers do not count toward the expansion
-bonus; voluntary rebuilds do not count either. The [command reference](commands.md) owns exact keys
-and values.
+and all other optional mechanics are retired. Rebuild scoring follows [§5.6](#56-expansion).
+The [command reference](commands.md) owns exact keys and values.
 
 ---
 
@@ -980,8 +979,11 @@ These rulings supplement the baseline; they are resolved decisions, not selectab
   Nine Wool markets plus Industry and a shortage pay $242 (2026-10-23).
 - **Attack commitment:** commit exactly the calculated requirement, including existing attacker
   tokens; reject excess commitments (2026-10-23).
-- **Expansion bonus:** event-rebuilt and voluntarily rebuilt markers are excluded. Earlier selectable
-  rebuilt-marker, improved-setup and alternate-edition rules are retired; §13 owns current options.
+- **Expansion bonus (AH1996 §9.54):** count white markers rebuilt after events. Stuart K. Tucker
+  discusses Black Death and the other disasters in [*The General* 31(5), p. 47](https://www.vftt.co.uk/files/AH%20The%20General/The%20General%20Vol%2031%20No%205.pdf#page=47).
+  The [Avalon Hill FAQ reproduced by WBC](https://www.boardgamers.org/yearbkex14/aorpge.htm)
+  excludes voluntary exchanges at the 25-marker limit. See [replay timing](engine.md#replay-and-identity)
+  for older games.
 - **Caravan:** the table uses dark-side occupancy for transit as specified in §6.3. The older
   full-occupancy rule, based on the May 1998 errata, is retained for historical turns.
 

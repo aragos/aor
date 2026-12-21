@@ -29,13 +29,17 @@ fun createConfiguredGameService(environment: Map<String, String> = System.getenv
         LoggerFactory.getLogger("DrawRenaissanceMigration")
             .info("Upgraded Draw Card Renaissance timing for game {}", id)
     }
-    CaravanTransitMigration.run(store).forEach { id ->
+    ExpansionRuleMigration.CARAVAN.run(store).forEach { id ->
         LoggerFactory.getLogger("CaravanTransitMigration")
             .info("Upgraded Caravan transit rules for game {}", id)
     }
     ChaosOrderMigration.run(store).forEach { id ->
         LoggerFactory.getLogger("ChaosOrderMigration")
             .info("Upgraded automatic Chaos ordering for game {}", id)
+    }
+    ExpansionRuleMigration.EVENT_REBUILD_BONUS.run(store).forEach { id ->
+        LoggerFactory.getLogger("EventRebuildBonusMigration")
+            .info("Upgraded expansion bonus for event rebuilds in game {}", id)
     }
     LinearGameMigration.run(store).forEach { id ->
         LoggerFactory.getLogger("LinearGameMigration").info("Upgraded Linear game {}", id)

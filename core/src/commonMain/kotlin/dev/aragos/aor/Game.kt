@@ -44,7 +44,33 @@ data class GameHeader(
     val automaticChaosOrderFromTurn: Int? = 1,
     /** Deal all opening candidates before returns. Older recorded deals interleave both actions. */
     val parallelOpeningReturns: Boolean = true,
+    /** First turn counting event rebuilds for the bonus. Null preserves pre-correction exports. */
+    val eventRebuildBonusFromTurn: Int? = 1,
 ) {
+    /**
+     * The eight-argument Java constructor replays frozen campaign fixtures under their old rule.
+     */
+    constructor(
+        players: List<Player>,
+        creatorId: PlayerId,
+        rulesVersion: String,
+        dataVersion: String,
+        drawRenaissanceFromTurn: Int,
+        darkCaravanFromTurn: Int?,
+        automaticChaosOrderFromTurn: Int?,
+        parallelOpeningReturns: Boolean,
+    ) : this(
+        players,
+        creatorId,
+        rulesVersion,
+        dataVersion,
+        drawRenaissanceFromTurn,
+        darkCaravanFromTurn,
+        automaticChaosOrderFromTurn,
+        parallelOpeningReturns,
+        eventRebuildBonusFromTurn = null,
+    )
+
     init {
         require(players.size in 3..6) { "A game requires 3 through 6 players." }
         require(players.map(Player::id).distinct().size == players.size) {
@@ -64,6 +90,9 @@ data class GameHeader(
         }
         require(automaticChaosOrderFromTurn == null || automaticChaosOrderFromTurn > 0) {
             "The automatic Chaos ordering activation turn must be positive when set."
+        }
+        require(eventRebuildBonusFromTurn == null || eventRebuildBonusFromTurn > 0) {
+            "The event rebuild bonus activation turn must be positive when set."
         }
         CatalogVersion.fromWire(dataVersion)
     }
@@ -105,7 +134,6 @@ data class GameState(
     val currentEpoch: Epoch = Epoch.ONE,
     val rules: RuleOptions = RuleOptions(),
     val deckHistory: DeckHistory = DeckHistory(),
-    val rebuiltMarkerBonus: RebuiltMarkerBonus = RebuiltMarkerBonus.EXCLUDE,
     val stage: Stage = Stage.CONFIGURATION,
     val deck: List<String> = emptyList(),
     val players: Map<PlayerId, PlayerState> =
@@ -148,6 +176,17 @@ data class GameState(
     val catalog: CatalogConfiguration by lazy {
         CatalogConfiguration(playerIds.size, rules, CatalogVersion.fromWire(header.dataVersion))
     }
+
+    /** The current turn's scoring rule, or the opening turn's rule during setup. */
+    val rebuiltMarkerBonus: RebuiltMarkerBonus
+        get() {
+            val first = header.eventRebuildBonusFromTurn ?: return RebuiltMarkerBonus.EXCLUDE
+            return if ((turnNumber ?: 1) >= first) {
+                RebuiltMarkerBonus.INCLUDE
+            } else {
+                RebuiltMarkerBonus.EXCLUDE
+            }
+        }
 
     val playerIds: List<PlayerId>
         get() = header.players.map(Player::id)

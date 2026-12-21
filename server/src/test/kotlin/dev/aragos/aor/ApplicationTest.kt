@@ -200,10 +200,10 @@ class ApplicationTest {
     }
 
     @Test
-    fun rebuiltMarkerBonusDefaultsToExcludedThroughTheHttpApi() = withGame {
+    fun rebuiltMarkerBonusDefaultsToIncludedThroughTheHttpApi() = withGame {
         val snapshot = json.readTree(view(0).bodyAsText())
 
-        assertThat(snapshot["game"]["rebuiltMarkerBonus"].asText()).isEqualTo("EXCLUDE")
+        assertThat(snapshot["game"]["rebuiltMarkerBonus"].asText()).isEqualTo("INCLUDE")
     }
 
     @Test

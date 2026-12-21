@@ -34,6 +34,7 @@ internal object GameDocuments {
         when (command) {
             "upgrade-draw-renaissance" -> header.rulesVersion == RULES_VERSION
             "upgrade-caravan-transit" -> header.darkCaravanFromTurn != null
+            "upgrade-event-rebuild-bonus" -> header.eventRebuildBonusFromTurn != null
             "upgrade-chaos-order" -> header.automaticChaosOrderFromTurn != null
             else -> false
         }
@@ -51,8 +52,8 @@ internal object GameDocuments {
         return java.util.UUID.fromString(value)
     }
 
-    private fun decode(root: JsonNode): StoredGame {
-        val node = root.field("header")
+    /** Old saves and exported logs must use identical defaults for absent timing fields. */
+    fun decodeHeader(node: JsonNode): GameHeader {
         val registeredPlayers =
             node.field("players").array().map { player ->
                 Player(
@@ -60,20 +61,25 @@ internal object GameDocuments {
                     name = player.field("name").string(),
                 )
             }
-        val header =
-            GameHeader(
-                players = registeredPlayers,
-                creatorId = PlayerId(node.field("creatorId").string()),
-                rulesVersion = node.field("rulesVersion").string(),
-                dataVersion = node.field("dataVersion").string(),
-                drawRenaissanceFromTurn =
-                    node["drawRenaissanceFromTurn"]?.takeUnless(JsonNode::isNull)?.integer() ?: 1,
-                darkCaravanFromTurn =
-                    node["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
-                automaticChaosOrderFromTurn =
-                    node["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
-                parallelOpeningReturns = node["parallelOpeningReturns"]?.boolean() ?: false,
-            )
+        return GameHeader(
+            players = registeredPlayers,
+            creatorId = PlayerId(node.field("creatorId").string()),
+            rulesVersion = node.field("rulesVersion").string(),
+            dataVersion = node.field("dataVersion").string(),
+            drawRenaissanceFromTurn =
+                node["drawRenaissanceFromTurn"]?.takeUnless(JsonNode::isNull)?.integer() ?: 1,
+            darkCaravanFromTurn =
+                node["darkCaravanFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+            automaticChaosOrderFromTurn =
+                node["automaticChaosOrderFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+            parallelOpeningReturns = node["parallelOpeningReturns"]?.boolean() ?: false,
+            eventRebuildBonusFromTurn =
+                node["eventRebuildBonusFromTurn"]?.takeUnless(JsonNode::isNull)?.integer(),
+        )
+    }
+
+    private fun decode(root: JsonNode): StoredGame {
+        val header = decodeHeader(root.field("header"))
         val credentialNode = root.field("credentials")
         require(credentialNode.isObject) {
             "Credentials must be an object keyed by player identifier."
