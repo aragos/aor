@@ -109,10 +109,43 @@ async function abandon() {
     assert.equal((await page.snapshot()).playtest.version ?? null, null);
 }
 
+async function reviewWorkspace(workspace, comment, screenshot) {
+    await click('.final-scores-dialog .close-detail');
+    // Abandoning from Game options leaves the menu open behind the survey.
+    await page.evaluate("document.querySelector('#tool-panel-configuration .tool-close')?.click()");
+    await reachable(`#tab-${workspace}`);
+    await click(`#tab-${workspace}`);
+    await page.wait(`document.querySelector('#workspace-${workspace}')?.checkVisibility()`, workspace);
+    if (workspace === 'notes') {
+        await page.wait("document.querySelector('#player-notes')", 'notes ready');
+        await page.fill('#player-notes', 'Private draft');
+    }
+    await reachable('.game-header button', 'Automata feedback');
+    await capture(screenshot);
+    await page.evaluate(`[...document.querySelectorAll('.game-header button')]
+        .find(button => button.textContent === 'Automata feedback').focus()`);
+    await page.send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13});
+    await page.send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+    await page.wait(`document.querySelector('${survey} textarea')`, 'direct return to the survey');
+    assert.equal(await page.evaluate("document.querySelector('.final-scores')"), null);
+    assert.equal(await page.evaluate(`document.querySelector('${survey} textarea').value`), comment);
+    assert.equal(await page.evaluate(`document.querySelector('${survey} input:checked').value`), '3');
+    await reachable('dialog[open] button', 'Submit feedback');
+    await click('.final-scores-dialog .close-detail');
+    await page.wait("document.activeElement.textContent === 'Automata feedback'", 'return focus to survey button');
+    assert(await page.evaluate(`document.querySelector('#workspace-${workspace}').checkVisibility()`));
+    if (workspace === 'notes') {
+        assert.equal(await page.evaluate("document.querySelector('#player-notes').value"), 'Private draft');
+        await page.fill('#player-notes', '');
+    }
+}
+
 async function answerSurvey() {
     const comment = 'Venice kept overbidding.';
     await click(`${survey} input[value="3"]`);
     await page.fill(`${survey} textarea`, comment);
+    await reviewWorkspace('activity', comment, 'playtest-activity-desktop');
+    await page.click('Automata feedback');
     await page.evaluate('window.rejectSurvey = true; window.polls = 0;');
     await reachable('dialog[open] button', 'Submit feedback');
     await capture('playtest-survey-desktop');
@@ -136,6 +169,7 @@ async function reveal() {
     const label = playtest.version === 'INCUMBENT' ? 'original' : 'new';
     assert.match(await page.evaluate('document.body.innerText'), new RegExp(`You played against ${label} Hard`));
     assert.equal(await page.evaluate(`document.querySelector('${survey} textarea')`), null);
+    assert.doesNotMatch(await page.evaluate("document.querySelector('.result-controls').textContent"), /Automata feedback/);
     return playtest.version;
 }
 
@@ -188,8 +222,11 @@ async function checkScoreDialog(first) {
     await click('.final-scores-toggle');
     await page.wait(`document.querySelector('${survey} textarea')`, 'survey below final scores');
     await page.fill('#playtest-comment', 'A draft');
+    await click(`${survey} input[value="3"]`);
     await click('#result-tab-statistics');
-    await click('.final-scores-dialog .close-detail');
+    await reviewWorkspace('activity', 'A draft', 'playtest-activity-phone');
+    await click('.final-scores-toggle');
+    await reviewWorkspace('notes', 'A draft', 'playtest-notes-phone');
     await click('.final-scores-toggle');
     await page.wait(`document.querySelector('#playtest-comment')?.value === 'A draft'`,
         'Results tabs and dismissal retain the draft');

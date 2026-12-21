@@ -35,6 +35,23 @@ export async function checkMainView(page) {
             'The game and player names open the header menus');
         assert.equal(await page.evaluate(`document.querySelector('.tool-panel :is(pre, textarea, form, [role=tab]), #command, .history-editor')`), null,
             'The menus have no command entry, command log, or history editor');
+        const header = await page.evaluate(`(() => {
+            const bar = document.querySelector('.game-header');
+            const center = selector => {
+                const rect = bar.querySelector(selector).getBoundingClientRect();
+                return rect.top + rect.height / 2;
+            };
+            const phases = bar.querySelector('.phase-timeline');
+            return {
+                height: bar.getBoundingClientRect().height,
+                centers: ['.app-logo', '.game-name', '.user-name'].map(center),
+                phasesFit: phases.scrollWidth <= phases.clientWidth + 1,
+            };
+        })()`);
+        assert(Math.max(...header.centers) - Math.min(...header.centers) <= 1,
+            `Logo and names share a vertical center at ${width}px`);
+        assert(header.height <= (mobile ? 96 : 52), `Header fits ${mobile ? 'two rows' : 'one row'} at ${width}px`);
+        assert(header.phasesFit, `Phase labels are fully visible at ${width}px`);
         for (const selector of ['#tool-configuration', '#tool-personal']) {
             assert.equal(await page.evaluate(`(() => {
                 const summary=document.querySelector('${selector}');
