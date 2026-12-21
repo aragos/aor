@@ -22,7 +22,7 @@ export async function checkDecisionClarity(page, web, baseline) {
             activity: {...baseline.game.activity, actor: other, decisionPlayer: null}}});
     assert.equal(await page.evaluate(`document.querySelector('.interrupt-owner')`), null,
         'Simultaneous purchases have no stray Resumes label');
-    assert.equal(await page.evaluate(`document.querySelector('.game-header .ending-status').textContent`), 'Final turn · ');
+    assert.equal(await page.evaluate(`document.querySelector('.game-header .ending-status').textContent`), 'Final turn');
     assert.equal(await page.evaluate(`document.querySelector('.ending-notice')`), null, 'No duplicate ending banners');
     await page.evaluate(`document.querySelector('#tab-advances').click()`);
     await page.evaluate(`document.querySelector('[data-advance="RENAISSANCE"]').click()`);

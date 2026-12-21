@@ -2,8 +2,16 @@
 export function TableIcon({kind}: {kind: 'user' | 'cash' | 'feedback' | 'income' | 'misery' | 'ship' | 'cards' | 'token' | 'advances' | 'map' | 'commodities' | 'activity' | 'notes' | 'players' | 'agreements'}) {
     return <svg className="table-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {kind === 'user' && <><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></>}
-        {kind === 'feedback' && <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-7 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2ZM8 8h8M8 12h5"/>}
+        {kind === 'user' && <>
+            <circle cx="12" cy="12" r="9"/>
+            <circle cx="12" cy="9.5" r="3.25"/>
+            <path d="M5.5 18.2c2.1-5.2 10.9-5.2 13 0"/>
+        </>}
+        {kind === 'feedback' && <>
+            <rect x="7" y="3" width="6" height="4" rx=".5"/>
+            <path d="M7 4.5H5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h3M13 4.5h2a2 2 0 0 1 2 2v1M7 11h5m-5 4h2"/>
+            <path d="M18.5 10.5a2.12 2.12 0 0 1 3 3L15 20l-4 1 1-4Z"/>
+        </>}
         {kind === 'cash' && <><circle cx="11" cy="11" r="7"/><path d="M10 7h3M9 10h4M9 13h4M11 7v7M17 7a7 7 0 0 1-1 13"/></>}
         {kind === 'income' && <path d="M4 19h16M5 15l5-5 4 3 6-9M14 4h6v6"/>}
         {kind === 'misery' && <><circle cx="12" cy="12" r="9"/><path d="M8 9h1m6 0h1M8 17q4-6 8 0"/></>}

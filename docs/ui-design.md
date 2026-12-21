@@ -56,7 +56,7 @@ Paths are relative to [web/src](../web/src/).
   separate hit target outside its border.
 - Patronage commits directly from the exposed leader beside its protection cost and projected cash
   balances. Keep one claim action per leader, including while preparing a plan.
-- Human seats open feedback from the speech bubble in the header. Opening the form preserves the
+- Human seats open **Send feedback** from the clipboard and pencil in the header. The form preserves the
   current game action. On phones the form opens as a bottom sheet. Hide the form and backdrop
   while capturing the table and selecting an area. Players can drag to select an
   image, or move the selection with arrow keys and resize it with Shift and arrow keys. Preview,
