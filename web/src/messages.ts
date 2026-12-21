@@ -144,6 +144,7 @@ export const en: Record<string, string> = {
     'playtest.leaveEffect': 'Exclude this game from the comparison. You’ll keep the same opponents and game history.',
     'playtest.confirmLeave': 'Confirm withdrawal',
     'playtest.title': 'Playtest',
+    'playtest.feedback': 'Automata feedback',
     'playtest.question': 'How did your opponents play?',
     'playtest.difficulty': 'Difficulty',
     'playtest.rating.1': 'Very easy',

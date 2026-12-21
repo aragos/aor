@@ -66,16 +66,15 @@ export function PlaytestOptions({write}: {write: WritePlaytest}) {
 }
 
 /** Keep the survey draft with its private seat while the player closes and reopens the results. */
-export function GameResults({snapshot, open, close, write}: {
-    snapshot: Snapshot; open: boolean; close: () => void; write?: WritePlaytest;
-}) {
+export function GameResults({snapshot, write}: {snapshot: Snapshot; write?: WritePlaytest}) {
+    const finished = snapshot.game.stage === 'FINISHED';
+    const [view, setView] = useState<'scores' | 'playtest' | null>(finished ? 'scores' : 'playtest');
     const version = snapshot.playtest?.version;
     const survey = !!write && !version;
     const action = usePlaytestAction(write, !!version);
     const {act, busy, error} = action;
     const [difficulty, setDifficulty] = useState<Rating>();
     const [comment, setComment] = useState('');
-    const finished = snapshot.game.stage === 'FINISHED';
     const reveal = useRef<HTMLHeadingElement>(null);
     const previous = useRef(version);
     useEffect(() => {
@@ -86,11 +85,13 @@ export function GameResults({snapshot, open, close, write}: {
             setDifficulty(undefined);
         }
     }, [version, survey]);
-    if (!open) return null;
-    return <CardInspectionDialog label={t(finished ? 'game.finalScores' : 'playtest.title')}
+    const playtestTitle = t(version ? 'playtest.title' : 'playtest.feedback');
+    const showScores = finished && (view === 'scores' || !write);
+    const close = () => setView(null);
+    const dialog = view && <CardInspectionDialog label={showScores ? t('game.finalScores') : playtestTitle}
         close={close} className="final-scores-dialog">
         <button type="button" className="close-detail" aria-label={t('table.close')} onClick={close}>×</button>
-        {finished ? <FinalScores snapshot={snapshot}/> : <h2>{t('playtest.title')}</h2>}
+        {showScores ? <FinalScores snapshot={snapshot}/> : <h2>{playtestTitle}</h2>}
         {write && snapshot.playtest && <section className="playtest-results" data-html2canvas-ignore aria-busy={busy}>
             {version ? <>
                 <h3 tabIndex={-1} ref={reveal}>{t(`playtest.version.${version}`)}</h3>
@@ -129,4 +130,13 @@ export function GameResults({snapshot, open, close, write}: {
             {error && <p role="alert" className="error">{error}</p>}
         </section>}
     </CardInspectionDialog>;
+    return <>
+        <div className="result-controls">
+            {finished && <button type="button" className="secondary final-scores-toggle" aria-haspopup="dialog"
+                onClick={() => setView('scores')}>{t('game.finalScores')}</button>}
+            {write && <button type="button" className="secondary" aria-haspopup="dialog"
+                onClick={() => setView('playtest')}>{playtestTitle}</button>}
+        </div>
+        {dialog}
+    </>;
 }
