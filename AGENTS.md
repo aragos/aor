@@ -1,7 +1,13 @@
 # Project guidelines
 
-Apply the user's global `AGENTS.md` for reusable coding conventions. Start new tasks on focused
-feature branches; preserve existing work, using a separate worktree when isolation is needed.
+Apply the user's global `AGENTS.md` for reusable coding conventions.
+
+## Worktree isolation
+
+Keep the primary project checkout on `main`. Never switch it to a feature branch. Before editing,
+run `git worktree list` and create or reuse an isolated worktree on a focused feature branch for
+the task. Edit, build, test and commit there. If the primary checkout is dirty or on another
+branch, preserve that work and proceed in your own worktree.
 
 ## Read only the relevant owner
 
@@ -40,6 +46,8 @@ proposals, test inventories or execution diaries. Preserve reviewed rulings and 
 - Browser changes require `npm run build` from `web` and affected interactions using production
   StrictMode and live offers. Serialize Gradle builds per checkout; batch browser suites and reuse
   an installed server via `AOR_BROWSER_SERVER`.
+- Always use **Peter's workspace** on Render for this project. The user has confirmed this choice
+  for future sessions, including when no workspace is selected.
 - A release request authorizes fetching/preserving remote changes, pushing `main`, waiting for CI on
   that exact commit, promoting it to `release` without force, and verifying Render reports it live.
   Verify saved-game compatibility before promotion, then `/api/health` and the web entry point.

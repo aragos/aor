@@ -10,6 +10,16 @@ class ReplayContractTest {
     private val header = GameHeader(players, players.first().id)
 
     @Test
+    fun eventRebuildCreditStartsOnTheRecordedTurn() {
+        val upgraded = header.copy(eventRebuildBonusFromTurn = 3)
+        val before = GameState(upgraded, turnNumber = 2)
+        val after = before.copy(turnNumber = 3)
+
+        assertEquals(RebuiltMarkerBonus.EXCLUDE, before.rebuiltMarkerBonus)
+        assertEquals(RebuiltMarkerBonus.INCLUDE, after.rebuiltMarkerBonus)
+    }
+
+    @Test
     fun invalidOptionFragmentsAreNeverTrustedEntityReferences() {
         for (command in
             listOf(

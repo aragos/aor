@@ -10,8 +10,8 @@ enum class MarkerPlacementOrigin {
 /**
  * Whether replacing a domination marker lost to an event earns expansion-bonus credit.
  *
- * [commandValue] is the locale-independent setup value recorded in the replay log. Both policies
- * count ordinary expansion and exclude rebuilding a marker voluntarily exchanged for a token.
+ * [commandValue] is the policy name in offline campaign fixtures. Both policies count ordinary
+ * expansion and exclude rebuilding a marker voluntarily exchanged for a token.
  */
 enum class RebuiltMarkerBonus(val commandValue: String) {
     EXCLUDE("exclude"),
@@ -23,12 +23,6 @@ enum class RebuiltMarkerBonus(val commandValue: String) {
             MarkerPlacementOrigin.EVENT_REBUILD -> this == INCLUDE
             MarkerPlacementOrigin.VOLUNTARY_REBUILD -> false
         }
-
-    companion object {
-        fun parse(value: String): RebuiltMarkerBonus =
-            entries.singleOrNull { policy -> policy.commandValue == value }
-                ?: throw RuleViolation(ViolationCode.INVALID_REBUILT_MARKER_BONUS)
-    }
 }
 
 /**

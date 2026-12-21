@@ -45,6 +45,12 @@ from turn 1 in new games. Existing saves are archived and activate after the las
 recorded play, including superseded revisions. Exports without the activation field retain the
 older full-occupancy rule during replay.
 
+The expansion bonus counts markers rebuilt after events from `eventRebuildBonusFromTurn`
+(turn 1 in new games). Startup archives active, unfinished saves and enables the correction after
+the last turn with recorded Expansion play, including superseded revisions. This preserves draws
+and leaves any Expansion already played in part under its original rules. Older exports without
+this field exclude event rebuilds. Voluntary rebuilds never count.
+
 Automatic Chaos ordering applies from the header's `automaticChaosOrderFromTurn`. Startup archives
 older saves and activates the rule after the last recorded token reveal, including superseded
 revisions. Earlier turns and exports without this field replay their original tie choices.

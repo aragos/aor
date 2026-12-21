@@ -1,7 +1,22 @@
 package dev.aragos.aor
 
-/** Make the new reach rule available after the last Expansion with recorded play. */
-internal object CaravanTransitMigration {
+/** Preserve all Expansion decisions, including play later superseded by a rewind. */
+internal enum class ExpansionRuleMigration(
+    private val field: String,
+    private val rule: String,
+) {
+    CARAVAN("darkCaravanFromTurn", "caravan-transit"),
+    EVENT_REBUILD_BONUS("eventRebuildBonusFromTurn", "event-rebuild-bonus");
+
+    private fun needsUpgrade(source: StoredGame): Boolean =
+        when (this) {
+            CARAVAN -> source.header.darkCaravanFromTurn == null
+            EVENT_REBUILD_BONUS ->
+                source.header.eventRebuildBonusFromTurn == null &&
+                    source.status == GameStatus.ACTIVE &&
+                    source.state().stage != Stage.FINISHED
+        }
+
     fun run(store: ManagedGameStore): List<String> =
         store.ids().mapNotNull { id ->
             repeat(10) {
@@ -13,12 +28,12 @@ internal object CaravanTransitMigration {
                     root["fileVersion"]?.asInt() != 7 ||
                         rulesVersion !in setOf(RULES_VERSION, LEGACY_RULES_VERSION) ||
                         CatalogVersion.entries.none { it.wireValue == dataVersion } ||
-                        header?.hasNonNull("darkCaravanFromTurn") == true
+                        header?.hasNonNull(field) == true
                 ) {
                     return@mapNotNull null
                 }
                 val source = store.read(id)
-                if (source.header.darkCaravanFromTurn != null) return@mapNotNull null
+                if (!needsUpgrade(source)) return@mapNotNull null
                 try {
                     store.checkpoint(id, source.revision) { contents, archive ->
                         candidate(GameDocuments.read(id, contents), archive)
@@ -32,14 +47,16 @@ internal object CaravanTransitMigration {
         }
 
     private fun candidate(source: StoredGame, archive: String): StoredGame {
+        val firstTurn =
+            source.latestRecordedTurn { before, _ ->
+                before.turnNumber.takeIf { before.stage == Stage.EXPANSION }
+            } + 1
         val header =
-            source.header.copy(
-                darkCaravanFromTurn =
-                    source.latestRecordedTurn { before, _ ->
-                        before.turnNumber.takeIf { before.stage == Stage.EXPANSION }
-                    } + 1
-            )
-        val upgraded =
+            when (this) {
+                CARAVAN -> source.header.copy(darkCaravanFromTurn = firstTurn)
+                EVENT_REBUILD_BONUS -> source.header.copy(eventRebuildBonusFromTurn = firstTurn)
+            }
+        val checkpoint =
             source.copy(
                 header = header,
                 revisions =
@@ -48,16 +65,17 @@ internal object CaravanTransitMigration {
                             id = source.revision + 1,
                             parent = source.revision,
                             author = header.creatorId,
-                            command = "upgrade-caravan-transit",
+                            command = "upgrade-$rule",
                             entries = emptyList(),
-                            adminAuthor = "system-caravan-transit",
+                            adminAuthor = "system-$rule",
                             at = System.currentTimeMillis(),
                             storageArchive = archive,
                         ),
             )
+        val upgraded = GameAbandonment.reconcile(source, checkpoint)
         GameDocuments.validate(upgraded)
         check(upgraded.state() == source.state().copy(header = header)) {
-            "The Caravan upgrade must preserve recorded gameplay."
+            "The $rule upgrade must preserve recorded gameplay."
         }
         return upgraded
     }

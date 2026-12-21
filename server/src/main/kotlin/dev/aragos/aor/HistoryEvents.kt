@@ -511,8 +511,7 @@ internal object HistoryEvents {
         event: (HistoryEventKind) -> HistoryEventView,
     ): HistoryEventView? =
         when (val command = entry.command) {
-            is RuleOptionCommand,
-            is Command.SetRebuiltMarkerBonus -> null
+            is RuleOptionCommand -> null
             Command.Start -> event(HistoryEventKind.START)
             is Command.BidCapital ->
                 event(HistoryEventKind.BID_CAPITAL).copy(amount = command.amount)

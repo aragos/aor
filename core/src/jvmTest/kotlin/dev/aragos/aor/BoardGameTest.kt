@@ -761,6 +761,7 @@ class BoardGameTest {
 
         assertThat(rebuilt.flow.markerOrigins[id("venice")])
             .isEqualTo(MarkerPlacementOrigin.VOLUNTARY_REBUILD)
+        assertThat(ExpansionBonusProjection.from(rebuilt).leader).isNull()
     }
 
     @Test
@@ -892,7 +893,7 @@ class BoardGameTest {
     }
 
     @Test
-    fun rebuildingAnEventReducedMarkerRetainsItsConfiguredBonusOrigin() {
+    fun rebuildingAnEventReducedMarkerRecordsItsOrigin() {
         val state =
             expansion(BoardState().replaceWithToken(id("venice"), p1).board)
                 .copy(
@@ -908,49 +909,6 @@ class BoardGameTest {
 
         assertThat(rebuilt.flow.markerOrigins[id("venice")])
             .isEqualTo(MarkerPlacementOrigin.EVENT_REBUILD)
-    }
-
-    @Test
-    fun eventRebuiltMarkersEarnTheBonusWhenTheOptionIncludesThem() {
-        val state =
-            expansion(BoardState().placeMarker(id("venice"), p1, PieceSide.WHITE).board)
-                .copy(
-                    rebuiltMarkerBonus = RebuiltMarkerBonus.INCLUDE,
-                    flow =
-                        TurnFlow(
-                            actor = p3,
-                            cursor = 2,
-                            phaseStarted = true,
-                            markerOrigins =
-                                mapOf(id("venice") to MarkerPlacementOrigin.EVENT_REBUILD),
-                        ),
-                )
-
-        val ended = state.act("pass", p3)
-
-        assertThat(ended.prompts())
-            .containsExactly(Prompt.System(SystemNeed.Draw(p1, "hand-4", state.deck.first())))
-    }
-
-    @Test
-    fun eventRebuiltMarkersDoNotEarnTheBonusWithTheDefaultOption() {
-        val state =
-            expansion(BoardState().placeMarker(id("venice"), p1, PieceSide.WHITE).board)
-                .copy(
-                    flow =
-                        TurnFlow(
-                            actor = p3,
-                            cursor = 2,
-                            phaseStarted = true,
-                            markerOrigins =
-                                mapOf(id("venice") to MarkerPlacementOrigin.EVENT_REBUILD),
-                        )
-                )
-
-        val ended = state.act("pass", p3)
-
-        assertThat(ended.prompts())
-            .containsExactly(Prompt.System(SystemNeed.GameRoll(GameRollKind.SHORTAGE, 3)))
     }
 
     @Test

@@ -10,50 +10,36 @@ class ExpansionReplayTest {
     private val p3 = PlayerId("p3")
 
     @Test
-    fun bothEventRebuildPoliciesConserveTokensWhileOnlyIncludeDrawsTheBonus() {
-        val results =
-            RebuiltMarkerBonus.entries.associateWith { policy ->
-                val marker = BoardState().placeMarker(id("venice"), p1).board
-                val initial = game(marker, pool = 4).copy(rebuiltMarkerBonus = policy)
-                val reduced =
-                    initial
-                        .withBoardChange(marker.replaceWithToken(id("venice"), p1))
-                        .copy(flow = initial.flow.copy(eventReduced = setOf(id("venice"))))
-                val ended =
-                    reduced.play(
-                        "p1: place 4 venice",
-                        "p1: pass",
-                        "p2: pass",
-                        "p3: pass",
-                    )
-                val rewarded =
-                    if (policy == RebuiltMarkerBonus.INCLUDE) {
-                        ended.play("!draw p1 hand-4 ${ended.deck.first()}")
-                    } else ended
-                val owner = rewarded.playerState(p1)
-                listOf(
-                    owner.stockTokens,
-                    owner.poolTokens,
-                    rewarded.board.tokenCount(p1),
-                    rewarded.board.markerCount(p1),
-                    owner.hand.size,
-                )
-            }
+    fun eventRebuildBonusDrawConservesTokens() {
+        val expanded = rebuildVenice(gameAfterEvent())
 
-        assertThat(results)
-            .containsExactly(
-                RebuiltMarkerBonus.EXCLUDE,
-                listOf(36, 0, 0, 1, 1),
-                RebuiltMarkerBonus.INCLUDE,
-                listOf(36, 0, 0, 1, 2),
-            )
+        val rewarded = expanded.play("!draw p1 hand-4 ${expanded.deck.first()}")
+
+        assertThat(rewarded.playerState(p1).hand).hasSize(2)
+        assertThat(rewarded.board.markerCount(p1)).isEqualTo(1)
+        assertThat(rewarded.playerState(p1).stockTokens).isEqualTo(36)
+        assertThat(physicalPieces(rewarded, p1)).isEqualTo(36)
     }
 
     @Test
-    fun voluntaryRebuildWithIncludeDoesNotDrawABonusAndConservesTokens() {
-        val state =
-            game(markerSupplyBoard(owner = p1, count = 25), pool = 4)
-                .copy(rebuiltMarkerBonus = RebuiltMarkerBonus.INCLUDE)
+    fun historicalEventRebuildConservesTokensWithoutDrawingABonus() {
+        val initial = gameAfterEvent()
+        val historical =
+            initial.copy(header = initial.header.copy(eventRebuildBonusFromTurn = null))
+
+        val ended = rebuildVenice(historical)
+
+        assertThat(ended.prompts())
+            .containsExactly(Prompt.System(SystemNeed.GameRoll(GameRollKind.SHORTAGE, 3)))
+        assertThat(ended.playerState(p1).hand).hasSize(1)
+        assertThat(ended.board.markerCount(p1)).isEqualTo(1)
+        assertThat(ended.playerState(p1).stockTokens).isEqualTo(36)
+        assertThat(physicalPieces(ended, p1)).isEqualTo(36)
+    }
+
+    @Test
+    fun voluntaryRebuildDoesNotDrawABonusAndConservesTokens() {
+        val state = game(markerSupplyBoard(owner = p1, count = 25), pool = 4)
 
         val ended =
             state.play(
@@ -192,6 +178,17 @@ class ExpansionReplayTest {
         assertThat(lost.flow.cathedralUses).isEmpty()
         assertThat(physicalPieces(lost, p1)).isEqualTo(36)
     }
+
+    private fun gameAfterEvent(): GameState {
+        val marker = BoardState().placeMarker(id("venice"), p1).board
+        val initial = game(marker, pool = 4)
+        return initial
+            .withBoardChange(marker.replaceWithToken(id("venice"), p1))
+            .copy(flow = initial.flow.copy(eventReduced = setOf(id("venice"))))
+    }
+
+    private fun rebuildVenice(state: GameState): GameState =
+        state.play("p1: place 4 venice", "p1: pass", "p2: pass", "p3: pass")
 
     private fun game(board: BoardState = BoardState(), pool: Int = 20): GameState {
         val ids = listOf(p1, p2, p3)

@@ -188,6 +188,10 @@ not migrations. [AGENTS.md](../AGENTS.md#invariants) owns preservation requireme
 Retired format-6 conversion endpoints/legacy decoders are unavailable; already-upgraded files retain
 audit revisions/exact archives. Unsupported files remain admin-exportable.
 
+The [expansion bonus correction](engine.md#replay-and-identity) checkpoints active, unfinished
+games at startup. Keep older writers offline after cutover. They cannot replay the new upgrade
+revision or reliably reproduce draws in newly created games.
+
 1. Before an engine change, retain a complete private backup, export logs and run `:server:verifyGameLogs`
    with the proposed engine. It replays all active logs without writes/live randomness.
 2. A syntax/rules/catalog upgrade needs an implemented, tested event mapping. Preserve every `!` outcome

@@ -15,12 +15,8 @@ internal object CardSurplusQualification {
         view: GameView,
         observation: BotObservation,
     ): Map<String, String>? {
-        if (
-            state.rebuiltMarkerBonus != RebuiltMarkerBonus.EXCLUDE ||
-                !includes(state.header.players.size, state.rules) ||
-                observation.decision != "buy-card"
-        )
-            return null
+        if (observation.decision != "buy-card") return null
+        if (!includes(state.header.players.size, state.rules)) return null
         val price = view.cardPurchaseOffer?.cost ?: return null
         val stabilization = view.stabilizationCost ?: return null
         if (

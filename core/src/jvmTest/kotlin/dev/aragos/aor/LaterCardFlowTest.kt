@@ -48,6 +48,32 @@ class LaterCardFlowTest {
     }
 
     @Test
+    fun expansionProjectionCountsBothMarketsRebuiltAfterBlackDeath() {
+        val state = blackDeathRebuilds()
+
+        val bonus = ExpansionBonusProjection.from(state)
+
+        assertThat(bonus.players)
+            .containsExactly(
+                ExpansionBonusPlayerView(p1, 1),
+                ExpansionBonusPlayerView(p2, 2),
+                ExpansionBonusPlayerView(p3, 0),
+            )
+            .inOrder()
+        assertThat(bonus.leader).isEqualTo(p2)
+    }
+
+    @Test
+    fun twoBlackDeathRebuildsBeatOneNewMarketForTheExpansionCard() {
+        val state = blackDeathRebuilds()
+
+        val ended = state.play("p3: pass")
+
+        assertThat(ended.prompts())
+            .containsExactly(Prompt.System(SystemNeed.Draw(p2, "hand-5", "spice")))
+    }
+
+    @Test
     fun piratesKeepsTheCardRoundSuspendedUntilBothVictimsAnswer() {
         val initial =
             running("pirates-vikings")
@@ -287,6 +313,26 @@ class LaterCardFlowTest {
         assertThat(played.playerState(p1).cash).isEqualTo(90)
         assertThat(played.effects.leaders.last().role).isEqualTo(CardLeaderRole.EXPOSED)
         assertThat(played.effects.leaders.last().mongolEnhanced).isTrue()
+    }
+
+    private fun blackDeathRebuilds(): GameState {
+        val played =
+            running("black-death")
+                .marker("genoa", p2)
+                .marker("milan", p2)
+                .copy(deck = listOf("spice"), deckHistory = DeckHistory(nextDraw = 5))
+                .play("p1: play hand-1 area vii", "p1: pass", "p2: pass", "p3: pass")
+        val expansion =
+            played.turnOrder.fold(played) { state, actor ->
+                state.play("$actor: pass", "$actor: pass", "$actor: stabilize cash")
+            }
+        return expansion.play(
+            "p1: place 5 venice",
+            "p1: pass",
+            "p2: place 4 genoa",
+            "p2: place 2 milan",
+            "p2: pass",
+        )
     }
 
     private fun running(vararg cards: String): GameState {

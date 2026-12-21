@@ -19,7 +19,7 @@ internal class QualifiedSetups(resource: String) {
 
     private fun parse(row: JsonNode): Setup {
         require(row.field("rebuiltMarkerBonus").string() == "exclude") {
-            "Automata qualification only covers publicly playable game setups."
+            "The frozen qualification study used the historical event rebuild rule."
         }
         return Setup(
             playerCount = row.field("count").integer(),
@@ -40,7 +40,5 @@ internal class QualifiedSetups(resource: String) {
     fun includes(playerCount: Int, rules: RuleOptions): Boolean =
         Setup(playerCount, rules) in setups
 
-    fun includes(state: GameState): Boolean =
-        state.rebuiltMarkerBonus == RebuiltMarkerBonus.EXCLUDE &&
-            includes(state.header.players.size, state.rules)
+    fun includes(state: GameState): Boolean = includes(state.header.players.size, state.rules)
 }
