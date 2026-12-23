@@ -109,18 +109,29 @@ object PlayerEconomy {
         val calculation =
             (0 until spaces).fold(initial) { partial, offset ->
                 val from = MiseryStep.entries[player.misery.ordinal - offset]
-                val to = MiseryStep.entries[from.ordinal - 1]
-                val difference =
-                    requireNotNull(from.value) { "Relief starts at a numeric misery box." } -
-                        requireNotNull(to.value) { "Relief ends at a numeric misery box." }
-                val price = if (enlightened) (difference + 1) / 2 else difference
-                val ratingSpent = minOf(partial.remainingRating, price)
+                val step = reliefStep(from, partial.remainingRating, enlightened)
                 ReliefCalculation(
-                    remainingRating = partial.remainingRating - ratingSpent,
-                    steps = partial.steps + MiseryReliefStep(from, to, price, ratingSpent),
+                    remainingRating = partial.remainingRating - step.ratingSpent,
+                    steps = partial.steps + step,
                 )
             }
         return MiseryReliefQuote(calculation.steps)
+    }
+
+    /** One projected space using unspent MR dollars. The buyer must have a tier available. */
+    fun reliefStep(
+        from: MiseryStep,
+        remainingRating: Int,
+        enlightened: Boolean,
+    ): MiseryReliefStep {
+        require(remainingRating >= 0) { "Remaining relief rating cannot be negative." }
+        require(from != MiseryStep.ZERO) { "Relief cannot move below zero misery." }
+        val to = MiseryStep.entries[from.ordinal - 1]
+        val difference =
+            requireNotNull(from.value) { "Relief starts at a numeric misery box." } -
+                requireNotNull(to.value) { "Relief ends at a numeric misery box." }
+        val price = if (enlightened) (difference + 1) / 2 else difference
+        return MiseryReliefStep(from, to, price, minOf(remainingRating, price))
     }
 
     fun buyRelief(

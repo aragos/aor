@@ -18,10 +18,7 @@ object QualifiedPurchasePolicy {
      */
     fun responses(observation: BotObservation, view: GameView): Map<String, String> {
         if (observation.decision != "purchase-advances") return emptyMap()
-        val candidates =
-            observation.candidates
-                .filter { it.family == "advance" || it.command == "pass" }
-                .sortedBy(BotCandidate::command)
+        val candidates = observation.purchaseCandidates()
         if (candidates.size < 2) return emptyMap()
         val projection = PurchaseComparison(observation, view)
         val choices = candidates.associate { it.command to projection.features(it) }
@@ -40,19 +37,25 @@ object QualifiedPurchasePolicy {
     }
 }
 
+/** Patronage stays with Hard. Lexical order resolves ties between positive alternatives. */
+internal fun BotObservation.purchaseCandidates(): List<BotCandidate> =
+    candidates
+        .filter { it.family == "advance" || it.command == "pass" }
+        .sortedBy(BotCandidate::command)
+
 /** Current authorized quotes only. Recompute after every accepted purchase. */
 internal class PurchaseComparison(
     private val observation: BotObservation,
     private val view: GameView,
 ) {
-    private val self = view.players.single { it.id.value == observation.playerId }
+    val self = view.players.single { it.id.value == observation.playerId }
     private val quotes = view.advanceOffers.associateBy(AdvanceOfferView::advance)
     private val remaining = 1.0 - (observation.context["endgame"] ?: 0.0)
     private val priority = 1.0 - view.turnOrder.indexOf(self.id) / (view.players.size - 1.0)
     private val markets by lazy { PurchaseMarkets(view, self) }
 
     fun features(candidate: BotCandidate): PurchaseFeatures {
-        if (candidate.command == "pass") return PurchaseFeatures(pass = 1.0)
+        if (candidate.command == "pass") return PurchaseFeatures(quote = null)
         val advance =
             checkNotNull(observation.advancePlanning?.steps[candidate.command]?.advance) {
                 "An advance candidate requires its projected purchase step."
@@ -79,9 +82,8 @@ internal class PurchaseComparison(
             }
         val before = checkNotNull(self.misery.value) { "A buyer must still be active." }
         return PurchaseFeatures(
-            cashCost = price,
+            quote = quote,
             cashShare = price / maxOf(1, self.cash),
-            discount = quote.effectiveDiscount.toDouble(),
             earlyRoutes = priority * access.funded,
             followups = next.affordable,
             fundedRoutes = access.funded,

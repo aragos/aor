@@ -1,14 +1,15 @@
 package dev.aragos.aor.ai
 
+import dev.aragos.aor.AdvanceQuote
+
 /**
- * Frozen purchase-v1 inputs. The zero vector with [pass] set to one represents stopping. Prices,
+ * Frozen purchase-v1 inputs. A null [quote] represents stopping, with [pass] set to one. Prices,
  * credits, income and gaps use dollars. Misery is the change in printed track value. Follow-ups,
  * routes and rivals are counts. [earlyRoutes] weights funded routes by turn priority.
  */
 internal class PurchaseFeatures(
-    val cashCost: Double = 0.0,
+    val quote: AdvanceQuote?,
     val cashShare: Double = 0.0,
-    val discount: Double = 0.0,
     val earlyRoutes: Double = 0.0,
     val followups: Int = 0,
     val fundedRoutes: Int = 0,
@@ -19,7 +20,6 @@ internal class PurchaseFeatures(
     val leaderCredit: Int = 0,
     val military: Double = 0.0,
     val misery: Int = 0,
-    val pass: Double = 0.0,
     val reliefRating: Int = 0,
     val reliefTier: Double = 0.0,
     val reserveGap: Double = 0.0,
@@ -29,6 +29,37 @@ internal class PurchaseFeatures(
     val savings: Int = 0,
     val unlocked: Int = 0,
 ) {
+    val cashCost: Double = quote?.price?.toDouble() ?: 0.0
+    val discount: Double = quote?.effectiveDiscount?.toDouble() ?: 0.0
+    val pass: Double = if (quote == null) 1.0 else 0.0
+
+    /** Stable input names used by the strategy campaign in addition to its forecast features. */
+    fun asMap(): Map<String, Double> =
+        mapOf(
+            "cashCost" to cashCost,
+            "cashShare" to cashShare,
+            "discount" to discount,
+            "earlyRoutes" to earlyRoutes,
+            "followups" to followups.toDouble(),
+            "fundedRoutes" to fundedRoutes.toDouble(),
+            "futureCredit" to futureCredit,
+            "handExposure" to handExposure,
+            "income" to income,
+            "lateSpend" to lateSpend,
+            "leaderCredit" to leaderCredit.toDouble(),
+            "military" to military,
+            "misery" to misery.toDouble(),
+            "pass" to pass,
+            "reliefRating" to reliefRating.toDouble(),
+            "reliefTier" to reliefTier,
+            "reserveGap" to reserveGap,
+            "rivals" to rivals.toDouble(),
+            "routeValue" to routeValue,
+            "routes" to routes.toDouble(),
+            "savings" to savings.toDouble(),
+            "unlocked" to unlocked.toDouble(),
+        )
+
     /**
      * Sum weighted differences in the same lexicographic order as the independent study. Subtract
      * before multiplying so close decisions and exact ties agree with the frozen model.
