@@ -61,11 +61,13 @@ data class GameSnapshot(
     val planWriteReceipt: PlanWriteReceipt? = null,
     val automation: AutomationView? = null,
     val agreements: AgreementsView,
-    /** Live discussion version shared with bot work. Historical views omit the live version. */
-    val agreementVersion: Int?,
     val agreementReceipts: List<UUID>,
     val playtest: PlaytestView? = null,
-)
+) {
+    /** Counts only discussion events visible at this revision, including in historical views. */
+    val agreementVersion: Int
+        get() = AgreementService.publicVersion(agreements)
+}
 
 data class PlanWriteReceipt(val operationId: String, val version: String)
 
@@ -605,7 +607,6 @@ class GameService(
             automation = BotAutomation.view(stored, player),
             playtest = if (historical) null else stored.playtestView(player),
             agreements = Agreements.view(stored, player, historical),
-            agreementVersion = if (historical) null else AgreementService.publicVersion(stored),
             agreementReceipts =
                 if (historical) emptyList()
                 else

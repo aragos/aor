@@ -374,6 +374,7 @@ class AgreementsTest {
 
         val view = Agreements.view(historic, second, historical = true)
 
+        assertThat(AgreementService.publicVersion(view)).isEqualTo(1)
         assertThat(view.offers.single().responses).isEmpty()
         assertThat(view.offers.single().agreed).isFalse()
         assertThat(view.offers.single().pendingResponders).isEmpty()
