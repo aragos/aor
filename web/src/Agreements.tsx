@@ -211,7 +211,7 @@ export function AgreementPanel({snapshot, busy, write}: {snapshot: Snapshot; bus
     </div>;
 }
 
-export function AgreementReminders({snapshot, open}: {snapshot: Snapshot; open: () => void}) {
+export function AgreementReminders({snapshot, open}: {snapshot: Snapshot; open?: () => void}) {
     const view = snapshot.agreements;
     const viewer = snapshot.viewerId;
     if (!view?.windowId || !viewer) return null;
@@ -220,6 +220,6 @@ export function AgreementReminders({snapshot, open}: {snapshot: Snapshot; open: 
     if (!reminders.length) return null;
     return <aside className="agreement-reminders" aria-label={t('agreements.yourAgreements')}>
         {reminders.map(offer => <p key={offer.id}><SignedTerms snapshot={snapshot} offer={offer}/></p>)}
-        <button className="secondary" type="button" onClick={open}>{t('agreements.view')}</button>
+        {open && <button className="secondary" type="button" onClick={open}>{t('agreements.view')}</button>}
     </aside>;
 }

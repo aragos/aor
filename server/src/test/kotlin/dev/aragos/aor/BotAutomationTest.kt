@@ -919,6 +919,118 @@ class BotAutomationTest(private val postgres: Boolean) {
         }
 
     @Test
+    fun aBotCanAnswerAHumanOfferDuringCardPlayReview() =
+        AutomationFixture(postgres).use { fixture ->
+            val review = fixture.reviewFirstCardPlayer(tokens = listOf(2, 3, 1))
+            val proposal =
+                AgreementRequest(
+                    operationId = UUID.randomUUID(),
+                    expectedRevision = review.revision,
+                    operation = AgreementOperation.PROPOSE_PAYOUT,
+                    target = PlayerId("p2"),
+                    size = PayoutSize.MEDIUM,
+                )
+            fixture.service.writeAgreement(fixture.game.gameId, fixture.access(), proposal)
+            val work = fixture.control("claim", review.epoch, now = System.currentTimeMillis())
+            val seat = work.agreementSeats.single()
+            val reply =
+                checkNotNull(
+                    BotAgreementDecisions.negotiate(seat, UUID.randomUUID(), work.revision)
+                ) {
+                    "The remaining bot must answer the human's offer."
+                }
+
+            val answered =
+                AgreementService.botWrite(
+                    fixture.service,
+                    fixture.game.gameId,
+                    fixture.access(),
+                    seat.seat,
+                    fixture.runnerId,
+                    work.epoch,
+                    reply.copy(expectedAgreementVersion = work.agreementVersion),
+                )
+
+            assertThat(answered.paused).isTrue()
+            assertThat(answered.observations).isEmpty()
+            assertThat(answered.revision).isEqualTo(review.revision)
+            val snapshot = fixture.reopened().get(fixture.game.gameId, fixture.access())
+            assertThat(snapshot.prompt?.players).containsExactly(PlayerId("p1"))
+            assertThat(snapshot.automation?.pausedAfterPhase).isEqualTo(Stage.PLAY_CARDS)
+            assertThat(snapshot.agreementVersion).isEqualTo(answered.agreementVersion)
+            assertThat(snapshot.agreements.offers.single().responses.single().player)
+                .isEqualTo(PlayerId("p2"))
+        }
+
+    @Test
+    fun aReviewLeaseCanRenewButCannotPlayTheNextBotsCards() =
+        AutomationFixture(postgres).use { fixture ->
+            fixture.prepareFirstTurn()
+            val work = fixture.setPhasePause(enabled = true, expectedEpoch = fixture.claim().epoch)
+            val review = fixture.finishBotCardPlay(work)
+            val claimed = fixture.control("claim", review.epoch)
+            val renewed = fixture.control("renew", claimed.epoch, now = 2000)
+
+            val failure =
+                assertFailsWith<ServiceFailure> {
+                    fixture.submit(renewed, work.observations.single(), "pass", now = 2100)
+                }
+
+            assertThat(review.agreementSeats).isEmpty()
+            assertThat(renewed.leaseUntil).isGreaterThan(claimed.leaseUntil)
+            assertThat(renewed.agreementSeats.single().playing).isFalse()
+            assertThat(renewed.observations).isEmpty()
+            assertThat(failure.code).isEqualTo("BOT_PAUSED")
+        }
+
+    @Test
+    fun aReviewLeaseFencesOtherReaders() =
+        AutomationFixture(postgres).use { fixture ->
+            val review = fixture.reviewFirstCardPlayer(tokens = listOf(3, 2, 1))
+            val claimed = fixture.control("claim", review.epoch)
+
+            val failure =
+                assertFailsWith<ServiceFailure> {
+                    BotAutomation.read(
+                        fixture.service,
+                        fixture.game.gameId,
+                        fixture.access(),
+                        UUID.randomUUID().toString(),
+                        claimed.epoch,
+                        now = 1100,
+                    )
+                }
+
+            assertThat(failure.code).isEqualTo("BOT_RUNNER_BUSY")
+        }
+
+    @Test
+    fun aHumanPassRevokesTheReviewLease() =
+        AutomationFixture(postgres).use { fixture ->
+            val review = fixture.reviewFirstCardPlayer(tokens = listOf(2, 3, 1))
+            val claimed = fixture.control("claim", review.epoch)
+
+            val next = fixture.humanCommand("pass")
+
+            assertThat(next.automation?.paused).isFalse()
+            assertThat(next.automation?.epoch).isGreaterThan(claimed.epoch)
+            assertThat(fixture.service.store.read(fixture.game.gameId).botRunner?.runnerId).isNull()
+        }
+
+    @Test
+    fun aManualCardPlayPausePreventsNegotiation() =
+        AutomationFixture(postgres).use { fixture ->
+            fixture.prepareFirstTurn()
+            val paused = fixture.control("pause", fixture.claim().epoch)
+
+            val claimed = fixture.control("claim", paused.epoch)
+
+            assertThat(claimed.paused).isTrue()
+            assertThat(claimed.leaseUntil).isEqualTo(0L)
+            assertThat(claimed.agreementSeats).isEmpty()
+        }
+
+    @Test
     fun eachAutomatedCardPlayerPausesBeforeTheNextPlayerActs() =
         AutomationFixture(postgres).use { fixture ->
             fixture.prepareFirstTurn()
@@ -1389,6 +1501,12 @@ private class AutomationFixture(
             }
             error("The fixture must reach the last automated expansion activity.")
         }
+    }
+
+    fun reviewFirstCardPlayer(tokens: List<Int>): BotWork {
+        prepareFirstTurn(tokens)
+        val work = setPhasePause(enabled = true, expectedEpoch = claim().epoch)
+        return finishBotCardPlay(work)
     }
 
     fun finishBotCardPlay(work: BotWork): BotWork {

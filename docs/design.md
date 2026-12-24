@@ -201,6 +201,16 @@ at a time. For a favor it weighs its own and its rivals' payouts, quotes a retur
 own possible card plays, and considers the proposed exchange before accepting. For an attack it considers
 opponents whose score is at least its own. Humans can name any active opponent.
 
+The creator’s browser negotiates for every eligible bot throughout ordinary Play Cards. A change
+in the discussion wakes the runner even if the current player hasn’t played a card or passed.
+The first time a bot would play ahead of a human in that window, it waits for the creator to
+let play proceed. This gives the table time to initiate offers even when the bots have proposed
+nothing. Bots keep negotiating while they wait. A new invitation or counteroffer that needs a
+human reply gives the table another opportunity to negotiate before bot play continues.
+The creator’s own **Always decline** preference skips the wait when no other human remains.
+Permission to proceed is local to the running table and discussion window. Reloading or taking over
+in another tab can prompt the creator again.
+
 Once the required players agree, a matching legal card takes precedence over the bot's ordinary
 card choice. After a reload the bot consults its public plays since quorum or its own signature,
 whichever came later. If the round ends or immunity makes the play impossible, ordinary play
@@ -236,8 +246,11 @@ runner when an automated seat finishes its own phase activity containing a decis
 Activity. A shared sealed batch counts once, on reveal. Urban Ascendancy card purchases, passes
 omitted from Activity, turn-order tie choices, and automatic outcomes do not trigger a pause.
 Activity offers Resume for phase reviews and explicit pauses, including after rewinds.
-A successful human game command or turning the setting off also releases a review pause. Manual
-and history-edit pauses require explicit resume. The setting and pause survive reload. Older saves
+A successful human game command or turning the setting off also releases a review pause. During
+an automatic review in ordinary Play Cards, the creator can hold a lease for agreements alone.
+The review still blocks game commands from automated seats. Resume or a human game command
+invalidates the agreement-only lease. Manual and history-edit pauses also stop negotiation and
+require explicit resume. The setting and pause survive reload. Older saves
 can omit the reviewed seat, and games without this setting default to continuous play. When a qualifying
 activity hands off to pending authority outcomes in the next turn phase, its revision commits the
 action and holds those outcomes. Resume appends the outcomes in a new authority revision. This

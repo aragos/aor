@@ -78,6 +78,9 @@ async function playUntilHandoff(game, viewer) {
     for (let step = 0; step < 600; step++) {
         const state = await game.snapshot(viewer);
         if (!state.prompt?.players.includes(viewer.id) || state.submitted.includes(viewer.id)) {
+            if (state.game.stage === 'PLAY_CARDS') {
+                await page.evaluate("document.querySelector('.bot-card-continue:not(:disabled)')?.click()");
+            }
             await pause(75);
             continue;
         }

@@ -8,6 +8,8 @@ import {createBotWorkerClient} from './botWorkerClient';
 export function useBotAutomation(snapshot: Snapshot | null, token: string | undefined,
     humanBusy: {current: boolean}, changed: () => Promise<void>) {
     const [status, setStatus] = useState<BotRunnerStatus>('starting');
+    const [review, setReview] = useState<{epoch: number; version: number}>();
+    const released = useRef<{gameId: string; windowId: string; offers: Set<string>} | null>(null);
     const [operating, setOperating] = useState(false);
     const [blockedEpoch, setBlockedEpoch] = useState<number | null>(null);
     const [phasePauseError, setPhasePauseError] = useState(false);
@@ -23,13 +25,16 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
     const automation = snapshot?.automation;
     const canControl = automation?.canControl ?? false;
     const paused = automation?.paused ?? false;
+    const windowId = snapshot?.agreements?.windowId;
+    const agreementVersion = snapshot?.agreementVersion;
+    const canNegotiate = !!automation?.pausedAfterPhase && !!windowId;
     const epoch = automation?.epoch ?? 0;
     const blocked = blockedEpoch === epoch;
     const ended = snapshot?.game.stage === 'FINISHED' || (snapshot?.status !== undefined && snapshot.status !== 'ACTIVE');
     const viewer = snapshot?.viewerId;
 
     useEffect(() => {
-        if (!gameId || !canControl || paused || ended || operating || blocked) return;
+        if (!gameId || !canControl || (paused && !canNegotiate) || ended || operating || blocked) return;
         const path = `/api/games/${gameId}/bots`;
         const worker = createBotWorkerClient();
         const running = startBotRunner(epoch, {
@@ -51,7 +56,16 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
             think: worker.think,
             changed: () => current.current.changed(),
             suspended: () => humanBusy.current,
-            status: value => {
+            releasedOffers: id => released.current?.gameId === gameId && released.current.windowId === id
+                ? released.current.offers : undefined,
+            autoDeclineSeat: () => current.current.snapshot?.agreements?.alwaysDecline ? viewer ?? null : null,
+            status: (value, version) => {
+                // A first claim can refresh the table into a new epoch before this effect restarts.
+                // Only the runner attached to that snapshot may present its continue button.
+                if (value === 'negotiating' && version !== undefined) {
+                    setReview(previous => previous?.epoch === epoch && previous.version === version
+                        ? previous : {epoch, version});
+                }
                 setStatus(value);
                 if (value === 'stopped' || value === 'uncertain') setBlockedEpoch(epoch);
             },
@@ -62,13 +76,26 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
             running.stop(); worker.stop();
             if (active.current === running) active.current = null;
         };
-    }, [gameId, viewer, token, canControl, paused, epoch, ended, operating, blocked, humanBusy, playtesting]);
+    }, [gameId, viewer, token, canControl, paused, canNegotiate, epoch, ended, operating, blocked, humanBusy, playtesting]);
 
-    useEffect(() => {active.current?.wake();}, [snapshot?.revision, snapshot?.game.activity?.decisionEntry, snapshot?.submissionVersion]);
+    useEffect(() => {active.current?.wake();}, [snapshot?.revision, snapshot?.game.activity?.decisionEntry,
+        snapshot?.submissionVersion, agreementVersion, snapshot?.agreements?.alwaysDecline]);
     useEffect(() => () => {
         controls.current?.abort();
         phasePauseRequest.current?.abort();
     }, [gameId, viewer, token]);
+
+    const reviewingCards = canControl && !paused && status === 'negotiating'
+        && review?.epoch === epoch && !!windowId;
+    const readyToPlay = reviewingCards && review.version === agreementVersion && !operating;
+    function continueCards() {
+        if (!readyToPlay || !gameId || !windowId || !snapshot?.agreements || humanBusy.current) return;
+        const pending = snapshot.agreements.offers.filter(offer =>
+            offer.windowId === windowId && offer.pendingResponders.length);
+        released.current = {gameId, windowId, offers: new Set(pending.map(offer => offer.id))};
+        setStatus('thinking');
+        active.current?.wake();
+    }
 
     async function control(operation: 'pause' | 'resume') {
         const live = current.current.snapshot;
@@ -119,6 +146,6 @@ export function useBotAutomation(snapshot: Snapshot | null, token: string | unde
 
     return {
         status: ended ? 'finished' as const : paused ? 'paused' as const : status,
-        operating, control, savingPhasePause, phasePauseError, setPhasePause,
+        reviewingCards, readyToPlay, continueCards, operating, control, savingPhasePause, phasePauseError, setPhasePause,
     };
 }

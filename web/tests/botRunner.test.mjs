@@ -22,6 +22,8 @@ function fixture(context, overrides = {}) {
             submitted.push({state, decision, command, operationId, thinkMillis});
             return work();
         },
+        releasedOffers: () => undefined, autoDeclineSeat: () => null,
+        negotiate: async () => null,
         think: async decision => `answer ${decision.seat}`,
         changed: async () => {}, suspended: () => false,
         status: state => states.push(state), uuid: () => `operation-${++nextId}`,
@@ -300,4 +302,77 @@ test('off-turn agreement response reconciles its durable receipt without another
     await settle();
     assert.equal(submits, 1);
     assert.equal(states.at(-1), 'waiting');
+});
+
+function cardWork(remainingPlayers, offers = []) {
+    const table = {windowId: '1/0', remainingPlayers, offers};
+    return work([job('p2')], {agreementVersion: offers.length, agreementSeats: [
+        {seat: 'p2', playing: true, table}, {seat: 'p3', playing: false, table},
+    ]});
+}
+
+test('a leading bot waits even when the human would be making the first offer', async context => {
+    const {submitted, states} = fixture(context, {runner: async () => cardWork(['p2', 'p1', 'p3'])});
+    await settle();
+
+    assert.equal(states.at(-1), 'negotiating');
+    assert.equal(submitted.length, 0);
+});
+
+test('bot rounds continue when the only human has already passed', async context => {
+    const {submitted} = fixture(context, {runner: async () => cardWork(['p2', 'p3'])});
+    await settle();
+
+    assert.equal(submitted.length, 1);
+});
+
+test('a solo player who always declines does not need to release card play', async context => {
+    const {submitted} = fixture(context, {
+        runner: async () => cardWork(['p2', 'p1', 'p3']), autoDeclineSeat: () => 'p1',
+    });
+    await settle();
+
+    assert.equal(submitted.length, 1);
+});
+
+test('a new counteroffer after release gives the human another chance to reply', async context => {
+    const {states, submitted} = fixture(context, {
+        runner: async () => cardWork(['p2', 'p1'], [{id: 'new', pendingResponders: ['p1']}]),
+        releasedOffers: () => new Set(['previous']),
+    });
+    await settle();
+
+    assert.equal(states.at(-1), 'negotiating');
+    assert.equal(submitted.length, 0);
+});
+
+test('release skips already reviewed invitations and plays from the fresh seat input', async context => {
+    const live = cardWork(['p2', 'p1'], [{id: 'seen', pendingResponders: ['p1']}]);
+    const {submitted} = fixture(context, {
+        runner: async () => live,
+        releasedOffers: id => id === '1/0' ? new Set(['seen']) : undefined,
+        think: async job => job.agreementSeat === live.agreementSeats[0] ? 'promised play' : 'pass',
+    });
+    await settle();
+
+    assert.equal(submitted[0].command, 'promised play');
+});
+
+test('an offer arriving during off-turn computation wakes the runner without a timer tick', async context => {
+    const thinking = deferred();
+    const old = {seat: 'p2', playing: false};
+    const current = {...old};
+    const replies = [];
+    const {runner} = fixture(context, {
+        runner: async () => work([], {agreementSeats: [old]}),
+        work: async () => work([], {agreementSeats: [current]}),
+        negotiate: seat => seat === old ? thinking.promise : Promise.resolve({operation: 'DECLINE', offerId: 'new'}),
+        submitAgreement: async (_, seat, action) => {replies.push({seat, action}); return work();},
+    });
+    await settle();
+    runner.wake();
+    thinking.resolve(null);
+    await settle();
+
+    assert.deepEqual(replies, [{seat: 'p2', action: {operation: 'DECLINE', offerId: 'new'}}]);
 });

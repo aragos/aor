@@ -40,6 +40,7 @@ function observe() {
         while (Number(document.querySelector('.game-table')?.dataset.revision ?? -1) <= revision ||
                 !document.querySelector('.decision-panel[data-action-ready="true"]') ||
                 document.querySelector('.save-status')) {
+            document.querySelector('.bot-card-continue:not(:disabled)')?.click();
             const error = document.querySelector('.decision-panel .error');
             if (error) throw Error(error.textContent);
             await frame();

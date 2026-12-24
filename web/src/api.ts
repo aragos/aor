@@ -222,7 +222,7 @@ export type PlaytestVersion = 'INCUMBENT' | 'IMPROVED';
 export interface Snapshot {
     /** Only the participant sees enrollment. The version is revealed after responding or skipping. */
     playtest?: {version?: PlaytestVersion | null} | null;
-    agreements?: AgreementsView; agreementReceipts?: string[];
+    agreements?: AgreementsView; agreementVersion?: number | null; agreementReceipts?: string[];
     statistics?: GameStatisticsPoint[];
     automation?: BotAutomation | null;
     planning?: PlanningView | null;
