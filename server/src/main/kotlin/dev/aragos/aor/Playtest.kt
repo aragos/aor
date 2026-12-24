@@ -2,6 +2,7 @@ package dev.aragos.aor
 
 import com.fasterxml.jackson.databind.JsonNode
 import dev.aragos.aor.ai.PURCHASE_VERSION
+import dev.aragos.aor.ai.STRATEGY_VERSION
 import java.util.UUID
 import kotlin.random.Random
 
@@ -68,6 +69,7 @@ data class Playtest(
         val policies = game.bots.values.map(AutomatedPlayer::policyVersion).distinct()
         require(
             policies.size == 1 &&
+                policies.single() != STRATEGY_VERSION &&
                 (policies.single() == PURCHASE_VERSION) == (version == PlaytestVersion.IMPROVED)
         ) {
             "Every opponent must use the assigned playtest version."

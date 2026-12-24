@@ -36,7 +36,8 @@ Production is a Render Docker service, PostgreSQL 18 and Firebase email/password
 | `AOR_FEEDBACK_RESEND_API_KEY` | Server-side Resend sending key for feedback notifications |
 | `AOR_FEEDBACK_EMAIL_FROM` / `AOR_FEEDBACK_EMAIL_TO` | Verified sender address / administrator mailbox |
 | `AOR_PUBLIC_ORIGIN` | HTTPS origin for inbox links, defaults to `RENDER_EXTERNAL_URL` |
-| `AOR_PURCHASE_POLICY` | Defaults to `true`. Set `false` to stop new purchase assignments and enrollment while keeping saved controllers playable. |
+| `AOR_STRATEGY_POLICY` | Defaults to `true`. Set `false` and restart to return new ordinary games to the preceding Hard routes. Existing games retain the recorded version. |
+| `AOR_PURCHASE_POLICY` | Defaults to `true`. Set `false` to stop new December 19 assignments and enrollment. The strategy switch is independent. |
 | `AOR_GAME_CREATION_POLICY` | `approved` (default) or `registered` |
 | `AOR_STORAGE` | Image: `postgres`; local: inferred from database URL, else `file` |
 | `AOR_DATABASE_URL` / `DATABASE_URL` | Secret PostgreSQL URL; first takes precedence |

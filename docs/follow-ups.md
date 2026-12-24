@@ -30,6 +30,9 @@ with their [README owners](../README.md#find-the-owner); no gameplay defaults aw
 
 ## Opponent evaluation
 
+- Check when three- and six-player Hard spends all its cash on a negative token bid.
+  Compare the value of early play with the loss of purchases and stabilization cash.
+  Include positive bids above stock and test whether human opponents can exploit the pattern.
 - Run the complete training matrix/independent strength evaluation before claiming measured difficulty
   separation or trained advantage. Artifact coverage gaps block promotion; fixtures do not prove strength.
 - Consider observation-safe sampled continuations, beliefs and learned leaf values after reproducible

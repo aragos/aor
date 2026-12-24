@@ -75,6 +75,19 @@ const market = 'aor-hard-2026-11-21-1';
 const expansion = 'aor-hard-2026-11-22-1';
 const transfer = 'aor-hard-2026-11-22-2';
 const purchase = 'aor-hard-2026-12-19-1';
+const strategy = 'aor-hard-2026-12-23-1';
+
+test('strategy seats load the exact count-specific predecessor checkpoint', () => {
+    for (const [count, version] of [
+        [3, 'aor-hard-2026-12-02-1'],
+        [4, 'aor-hard-2026-12-02-1'],
+        [5, 'aor-hard-2026-11-30-1'],
+        [6, 'aor-hard-2026-12-01-1'],
+    ]) {
+        assert.deepEqual(hardCheckpoint(strategy, count), hardCheckpoint(version, count));
+    }
+    for (const count of [2, 7]) assert.throws(() => hardCheckpoint(strategy, count));
+});
 
 test('purchase routing keeps each qualified table’s original Hard model and market behavior', () => {
     for (const count of [3, 4]) {

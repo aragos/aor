@@ -3,15 +3,9 @@ package dev.aragos.aor
 import dev.aragos.aor.ai.BotDifficulty
 import dev.aragos.aor.ai.BotObservation
 import dev.aragos.aor.ai.BotObservations
-import dev.aragos.aor.ai.CARD_SURPLUS_VERSION
-import dev.aragos.aor.ai.MARKET_BID_VERSION
-import dev.aragos.aor.ai.MarketBidPolicy
-import dev.aragos.aor.ai.PURCHASE_VERSION
 import dev.aragos.aor.ai.PhaseInitiativeInput
 import dev.aragos.aor.ai.PhaseInitiativePolicy
 import dev.aragos.aor.ai.QUALIFIED_OPENING_AND_PATRONAGE_VERSION
-import dev.aragos.aor.ai.QualifiedHardPolicy
-import dev.aragos.aor.ai.QualifiedPurchasePolicy
 import dev.aragos.aor.ai.hardCheckpointVersions
 import java.security.MessageDigest
 import java.util.UUID
@@ -483,7 +477,9 @@ internal object BotAutomation {
     internal fun work(game: StoredGame, now: Long): BotWork {
         val runner = requireRunner(game)
         val paused = runner.paused || !active(game)
-        val choices = if (!paused && runner.leaseUntil > now) readyChoices(game) else emptyMap()
+        val leased = !paused && runner.leaseUntil > now
+        val choices = if (leased) readyChoices(game) else emptyMap()
+        val agreementSeats = if (leased) BotAgreementSeat.from(game, choices) else emptyList()
         return BotWork(
             revision = game.revision,
             epoch = runner.epoch,
@@ -510,53 +506,14 @@ internal object BotAutomation {
                                 choice,
                                 state.header.rulesVersion,
                             )
-                        val purchases = bot.policyVersion == PURCHASE_VERSION
-                        val marketBids = purchases || bot.policyVersion == MARKET_BID_VERSION
-                        val qualified =
-                            bot.policyVersion == QUALIFIED_OPENING_AND_PATRONAGE_VERSION ||
-                                marketBids
-                        val observation =
-                            when {
-                                qualified &&
-                                    state.header.players.size == 3 &&
-                                    baseline.decision == "buy-tokens" ->
-                                    QualifiedHardPolicy.genoaOpening(
-                                        baseline,
-                                        view,
-                                    )
-                                qualified &&
-                                    state.header.players.size == 4 &&
-                                    baseline.decision == "purchase-advances" ->
-                                    QualifiedHardPolicy.patronage(
-                                        baseline,
-                                        view,
-                                    )
-                                else -> baseline
-                            }
+                        val policy = ProjectedBotPolicy(bot.policyVersion, state)
+                        val observation = policy.observation(baseline, view)
                         val commandResponses =
-                            when {
-                                purchases &&
-                                    observation.decision == "purchase-advances" &&
-                                    PurchaseQualification.appliesTo(state) ->
-                                    QualifiedPurchasePolicy.responses(observation, view)
-                                bot.policyVersion == CARD_SURPLUS_VERSION ->
-                                    CardSurplusQualification.responses(state, view, observation)
-                                marketBids &&
-                                    baseline.decision == "buy-tokens" &&
-                                    MarketBidQualification.includes(state) ->
-                                    MarketBidPolicy.responses(
-                                        observation,
-                                        view,
-                                    )
-                                qualified &&
-                                    state.header.players.size == 4 &&
-                                    baseline.decision == "expand" ->
-                                    QualifiedHardPolicy.attackResponses(
-                                        baseline,
-                                        view,
-                                    )
-                                else -> null
-                            }
+                            policy.responses(
+                                observation,
+                                view,
+                                agreementSeats.firstOrNull { it.seat == seat },
+                            )
                         val checkpoint = bot.policyVersion in hardCheckpointVersions
                         val initiative =
                             if (checkpoint && observation.decision == "buy-tokens") {
@@ -580,7 +537,7 @@ internal object BotAutomation {
                                 else bot.policyVersion,
                             initiative = initiative,
                             finish = finish,
-                            commandResponses = commandResponses?.takeIf { it.isNotEmpty() },
+                            commandResponses = commandResponses.takeIf { it.isNotEmpty() },
                         )
                     },
             operationReceipts =
@@ -591,9 +548,7 @@ internal object BotAutomation {
                         .flatten()
                         .map { it.operationId.toString() },
             agreementVersion = AgreementService.publicVersion(game),
-            agreementSeats =
-                if (!paused && runner.leaseUntil > now) BotAgreementSeat.from(game, choices)
-                else emptyList(),
+            agreementSeats = agreementSeats,
         )
     }
 

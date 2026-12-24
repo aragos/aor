@@ -865,10 +865,10 @@ class GameService(
     ): StoredGame {
         if (players.isEmpty()) return this
         val version =
-            PurchaseQualification.controllerVersion(
+            StrategyQualification.controllerVersion(
                 header.players.size,
                 rules,
-                incumbent = study?.version == PlaytestVersion.INCUMBENT,
+                study?.version,
             )
         return copy(
             bots =

@@ -4,6 +4,7 @@ const expansionVersion = 'aor-hard-2026-11-22-1';
 const transferVersion = 'aor-hard-2026-11-22-2';
 const marketBidVersion = 'aor-hard-2026-12-07-1';
 const purchaseVersion = 'aor-hard-2026-12-19-1';
+const strategyVersion = 'aor-hard-2026-12-23-1';
 const qualifiedVersion = 'aor-hard-2026-12-02-1';
 const timingVersion = 'aor-hard-2026-11-30-1';
 const sixPlayerExpansionVersion = 'aor-hard-2026-12-01-1';
@@ -56,16 +57,17 @@ export function hardCheckpoint(version: string, playerCount: number) {
         if (playerCount === 4) return fourPlayerTiming;
         if (playerCount === 6) return sixPlayerExpansion;
     }
-    // The purchase response is applied once to the predecessor's choice by botWorkerClient.
-    if (version === qualifiedVersion || version === purchaseVersion) {
+    // Each strategy response is applied once to the count-specific checkpoint's choice.
+    if (version === qualifiedVersion || version === purchaseVersion || version === strategyVersion) {
         if (playerCount === 3) return {...threePlayerExpansion, market: true};
         if (playerCount === 4) return fourPlayerTiming;
     }
-    if (version === timingVersion) {
+    if (version === timingVersion || version === strategyVersion) {
         if (playerCount === 4) return fourPlayerTiming;
         if (playerCount === 5) return fivePlayerTiming;
     }
-    if ((version === sixPlayerExpansionVersion || version === 'aor-hard-2026-12-11-1') && playerCount === 6) {
+    if (playerCount === 6 && (version === sixPlayerExpansionVersion ||
+            version === 'aor-hard-2026-12-11-1' || version === strategyVersion)) {
         return sixPlayerExpansion;
     }
     const transfer = version === transferVersion;

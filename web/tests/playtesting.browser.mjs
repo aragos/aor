@@ -93,7 +93,7 @@ async function opening() {
     assert(state.playtest && state.playtest.version == null, 'Enrolled but still blind');
     assert(state.automation.players.every(bot => bot.policyVersion === 'hard'),
         'The participant snapshot masks both assigned controller versions');
-    assert.doesNotMatch(await page.evaluate('document.body.innerText'), /aor-hard-|original Hard|new Hard/i);
+    assert.doesNotMatch(await page.evaluate('document.body.innerText'), /aor-hard-|earlier purchase policy|December 19 purchase policy/i);
     return state;
 }
 
@@ -166,8 +166,8 @@ async function reveal() {
     await page.wait(`document.querySelector('dialog[open]')?.textContent.includes('You played against')`, 'reveal');
     const {playtest} = await page.snapshot();
     assert(['INCUMBENT', 'IMPROVED'].includes(playtest.version));
-    const label = playtest.version === 'INCUMBENT' ? 'original' : 'new';
-    assert.match(await page.evaluate('document.body.innerText'), new RegExp(`You played against ${label} Hard`));
+    const label = playtest.version === 'INCUMBENT' ? 'earlier' : 'December 19';
+    assert.match(await page.evaluate('document.body.innerText'), new RegExp(`You played against Hard with the ${label} purchase policy`));
     assert.equal(await page.evaluate(`document.querySelector('${survey} textarea')`), null);
     assert.doesNotMatch(await page.evaluate("document.querySelector('.result-controls').textContent"), /Automata feedback/);
     return playtest.version;

@@ -82,7 +82,7 @@ data class PublicApplicationConfig(
     val authMode: String,
     val firebase: Map<String, String>?,
     val pollIntervalMs: Int,
-    val automataVersion: String = PurchaseQualification.latestVersion,
+    val automataVersion: String = StrategyQualification.latestVersion,
 )
 
 /** Application authorization uses verified UIDs; player-facing names never grant access. */
