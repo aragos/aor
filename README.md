@@ -1,51 +1,65 @@
-# Automata research, December 19, 2026
+# Automata research · December 24, 2026
 
-This archive preserves the three ongoing lines of work and their earlier commits.
-The [December 9 index](https://github.com/aragos/aor/tree/archive/automata-research-20261209)
-covers prior experiments. Private game exports, worker databases and local credentials stay outside Git.
+**The December 23 Hard strategy qualified at all four table sizes.** It changes token
+bids and advance purchases at 3–6 seats and commodity timing at 3 seats. The
+[December 24 release](https://github.com/aragos/aor/commit/dc61c9d000931b9900c6c4a08753eaad993dc3f1)
+uses it for all 228 supported new-game setups. Existing assignments and the two
+opt-in purchase study arms remain intact.
 
-## Ongoing work
+## What changed in simulated play
 
-| Branch | Snapshot | Contents |
-| --- | --- | --- |
-| `feat/automata-strategy-plan` | [01c140892fa9](https://github.com/aragos/aor/tree/01c140892fa9c4cec25be4de0b68ff72ea9ea8b7) | Offline purchase study, frozen pilot model, strategy experiments and notifications |
-| `feat/human-strategy-campaign` | [541d69a2d82e](https://github.com/aragos/aor/tree/541d69a2d82e69a66d12d4cb2e80320ec2a4c867) | Four-player replay, challenger policies and paired evaluation |
-| `feat/parallel-strategy-investigators` | [3ef949c6cc33](https://github.com/aragos/aor/tree/3ef949c6cc33848c5d221847752b5c0efe97cc25) | Strategy lab workers, challenger queue and reporting |
+Each row compares the same focal seat on paired deals against incumbent opponents.
+Ties split first place. Changes and adjusted one-sided lower bounds use percentage
+points. A negative Chaos change means fewer eliminations.
 
-## Restoring a snapshot
+| Seats | Setups | Pairs | Earlier Hard → strategy first place | Gain | Lower bound | Chaos change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 64 | 60,096 | 33.19% → 54.98% | +21.793 | +20.946 | −4.356 |
+| 4 | 60 | 60,000 | 25.27% → 42.38% | +17.107 | +16.272 | −4.103 |
+| 5 | 56 | 60,200 | 20.14% → 44.65% | +24.512 | +23.722 | −12.537 |
+| 6 | 48 | 60,192 | 16.76% → 27.10% | +10.341 | +9.638 | −17.619 |
 
-Fetch the archive and use the full commit ID from the [branch map](refs.tsv) to create
-a new branch in a separate worktree. For example, to inspect the human strategy campaign, run
+The [independent evaluation](qualification/report.md) also passed against opponents
+using the candidate, a mix of both policies and opponents with a fixed bidding
+counterstrategy. The withheld Standard draw-three setups supported transfer at
+every table size. These results apply to groups of simulated setups. Strength
+against people remains unknown.
+
+## How to use the evidence
+
+- [Research findings](findings.md) explain the purchase pilot, failed expansion
+  experiments, component comparisons, extreme bids and open card-play questions.
+- [Development](campaign/development.md) and [diagnostics](campaign/diagnosis.md)
+  cover the fits, controls and paired comparisons that informed model selection.
+- [Original evaluation](campaign/report.md) and [fresh qualification](qualification/report.md)
+  show why 227 setups became 228 with the same model. [Setup results](screens.tsv)
+  pair the two screens by zero-based setup ID.
+- [Release checks](qualification/checks.md) connect the model, opponent versions,
+  independent audit, browser parity and [latency measurements](qualification/latency.tsv).
+
+## Source snapshots
+
+The archive keeps these histories as ancestors. Each link opens the implementation
+at its recorded commit. The two experimental branches developed independently from
+the December 18 campaign code.
+
+| Snapshot | Contents |
+| --- | --- |
+| [Campaign plan](https://github.com/aragos/aor/blob/01c140892fa9c4cec25be4de0b68ff72ea9ea8b7/docs/automata-campaign.md) | Purchase study, experiment design, budgets and qualification rules |
+| [Briefings](https://github.com/aragos/aor/tree/0ffaf0a695fd9690c76324d9b3fa3c3bad3e2a59/scripts/automata_campaign/notifications) | Reporting completed comparisons and keeping independent outcomes sealed |
+| [Card experiments](https://github.com/aragos/aor/blob/90b7f9a36ece93b60ac378049c2e79328dcf46f9/docs/automata-campaign.md#card-play) | Black Death and leader diagnostics, proposed interventions and rehearsal |
+| [Qualification harness](https://github.com/aragos/aor/tree/9da5e3b70f557a101b44421a7473ec731ad975a1/scripts/automata_campaign/strategy) | Fresh paired comparison, verification and ledger audit |
+| [Production integration](https://github.com/aragos/aor/tree/2743294038cd405bd0c533fe520b0978d51f999c) | Frozen scorer, routing, compatibility and browser checks |
+
+The [branch map](refs.tsv) includes the earlier snapshots. See the
+[December 19 archive](https://github.com/aragos/aor/tree/913abd7ded79fc3aa5b0163c69ac443ba2ad9b69)
+for the prior campaign index and release handoffs. To inspect a snapshot in isolation,
+fetch this archive and use a full commit ID from the map.
 
 ```sh
-git fetch origin archive/automata-research-20261219
-git worktree add -b inspect/human-strategy ../aor-human-strategy 541d69a2d82e69a66d12d4cb2e80320ec2a4c867
+git fetch origin archive/automata-research-20261224
+git worktree add -b inspect/qualification ../aor-qualification 9da5e3b70f557a101b44421a7473ec731ad975a1
 ```
 
-## Other research branches
-
-| Branch | Snapshot |
-| --- | --- |
-| `feat/campaign-agreement-handoff` | [630d1cbd53b7](https://github.com/aragos/aor/tree/630d1cbd53b7ee3e6b822f22c806018da2a4f924) |
-| `feat/campaign-bid-discovery` | [b2bd6ba33048](https://github.com/aragos/aor/tree/b2bd6ba3304826697528cf70026e27953c77e779) |
-| `feat/campaign-capability-priority` | [5a5bf9312334](https://github.com/aragos/aor/tree/5a5bf9312334b76868c07cff91291b2160f0521f) |
-| `feat/campaign-discovery-backlog` | [851df39b13b0](https://github.com/aragos/aor/tree/851df39b13b03f73e54527a3b4caab9ced69871f) |
-| `feat/campaign-report-clarity` | [47e07be57ef0](https://github.com/aragos/aor/tree/47e07be57ef04c3aa6a0d36841211866def6b1e0) |
-| `feat/hard-campaign-preparation` | [f8394e79882e](https://github.com/aragos/aor/tree/f8394e79882ee7232d941f0e6e45164f49ad6dae) |
-| `feat/human-feedback-campaign` | [62b65b5ef151](https://github.com/aragos/aor/tree/62b65b5ef151af1692357c6696f9558e61efd471) |
-| `feat/parallel-discovery-reserve` | [658353bb2b45](https://github.com/aragos/aor/tree/658353bb2b458c74560e70d15efcddc724cd0c10) |
-| `feat/strategy-lab-campaign-readiness` | [d9464ca3a9eb](https://github.com/aragos/aor/tree/d9464ca3a9ebf86308678ec5c0cfd8b67191c73b) |
-| `feat/strategy-lab-proactive-refill` | [1afa9c23ad5c](https://github.com/aragos/aor/tree/1afa9c23ad5c323921b25a1d7c1e81a3de385322) |
-| `feat/training-disk-usage` | [77d1b329e949](https://github.com/aragos/aor/tree/77d1b329e9492dda8fb54e4a4bf3b11485a89689) |
-| `research/agent-strategy-lab` | [789af7017401](https://github.com/aragos/aor/tree/789af7017401c92fdfd55720921fe03f4a8e50a5) |
-| `research/four-player-plan-factorial` | [21ed6c7aa70d](https://github.com/aragos/aor/tree/21ed6c7aa70d543e9c14c88e5bd12a4414a02908) |
-
-## Release handoffs
-
-Each generated checkout stays detached at its release commit. Its
-`scripts/automata_campaign` directory matches the corresponding tools snapshot.
-
-| Release | Campaign tools |
-| --- | --- |
-| [2077c130cb2c](https://github.com/aragos/aor/tree/2077c130cb2c64eaec7e58d118004b2c9b7ae3f4) | [630d1cbd53b7](https://github.com/aragos/aor/tree/630d1cbd53b7ee3e6b822f22c806018da2a4f924) |
-| [0a1e33e93c80](https://github.com/aragos/aor/tree/0a1e33e93c8038c006310d2e11f53eba21dd6b13) | [b748c0b542d8](https://github.com/aragos/aor/tree/b748c0b542d86c782b3d597c882f23029aeef0d4) |
+The tables summarize completed simulations. Private run directories, per-deal
+receipts, playtest data, worker configuration and mail state stay outside Git.
