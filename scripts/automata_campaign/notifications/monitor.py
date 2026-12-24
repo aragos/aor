@@ -76,9 +76,7 @@ def prepare(root, status, state, now, running, free_bytes):
     if new:
         subject = "AoR campaign alert — " + issues[new[0]][0]
         action = "\n\n".join(". ".join(issues[k]) for k in new)
-        bank = status.get("bank", "see status.json")
-        body = (f"{when} · Strategy campaign\n\n{action}\n\n"
-                f"Current block — {bank}\nLocal evidence on your Mac\n"
+        body = (f"{action}\n\nDetected {when}\n\nDetails on your Mac\n"
                 f"{root / 'status.json'}\n{root / 'worker.err.log'}")
         enqueue(state, "alert", subject, body, now)
 
@@ -89,13 +87,9 @@ def prepare(root, status, state, now, running, free_bytes):
     previous = state.get("previous", {})
     if status["state"] == "complete" and (root / "finished").exists():
         if not state.get("final"):
-            review = (root / "review.json").is_file()
-            title = "Review requested" if review else "Final results"
-            action = ("Please review the offline candidate and decide whether to proceed with "
-                      "release validation. No production changes have been made."
-                      if review else "The campaign has ended. No candidate is awaiting release.")
-            body = f"{action}\n\n" + briefing.render(root, status, previous)
-            enqueue(state, "final", f"AoR strategy campaign — {title}", body, now)
+            body = briefing.render(root, status, previous)
+            title = body.splitlines()[0].rstrip(".")
+            enqueue(state, "final", f"AoR final results — {title}", body, now)
             state["final"] = True
         return
 
@@ -108,8 +102,9 @@ def prepare(root, status, state, now, running, free_bytes):
         return
     if any(m["kind"] == "daily" for m in state.get("pending", [])):
         return
-    title = f"AoR research briefing — {day.strftime('%B %d')}"
-    body = f"Strategy campaign · {when}\n\n" + briefing.render(root, status, previous)
+    body = briefing.render(root, status, previous)
+    headline = body.splitlines()[0].rstrip(".")
+    title = f"AoR · {day.strftime('%b %d')} — {headline}"
     enqueue(state, "daily", title, body, now, snapshot=status)
     state["lastSlot"] = slot
 

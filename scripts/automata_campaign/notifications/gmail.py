@@ -28,6 +28,20 @@ def payload(result, field):
     raise Unavailable(f"Gmail omitted {field}")
 
 
+def format_body(body, reference):
+    """Emphasize the takeaway and section headings. All campaign text stays plain text."""
+    sections = []
+    for paragraph in body.strip().split("\n\n"):
+        lines = escape(paragraph).splitlines()
+        if not lines:
+            continue
+        if not sections or len(lines) > 1:
+            lines[0] = f"<strong>{lines[0]}</strong>"
+        sections.append("<p>" + "<br>".join(lines) + "</p>")
+    sections.append("<small>" + escape(reference) + "</small>")
+    return '\n'.join(sections)
+
+
 class Gateway:
     def __init__(self, process, recipient):
         self.process = process
@@ -82,11 +96,9 @@ class Gateway:
 
     def send(self, subject, body, reference):
         """Address only the verified account. Escape plain-text evidence before rendering."""
-        sections = ["<p>" + escape(p).replace("\n", "<br>") + "</p>"
-                    for p in body.strip().split("\n\n") if p]
-        sections.append("<small>" + escape(reference) + "</small>")
+        content = format_body(body, reference)
         message = dict(to=self.recipient, subject=subject, response_fields=["id"],
-                       payload=dict(mime_type="text/html", body=dict(content="\n".join(sections))))
+                       payload=dict(mime_type="text/html", body=dict(content=content)))
         receipt = payload(self.call("send_email", message), "id")
         if not isinstance(receipt, str) or not receipt:
             raise Unavailable("Missing Gmail message ID")

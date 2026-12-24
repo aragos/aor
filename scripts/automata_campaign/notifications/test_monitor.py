@@ -41,6 +41,16 @@ class MonitorTest(unittest.TestCase):
         self.now += 10*3600
         self.assertEqual(["daily"], self.tick())
 
+    def test_daily_subject_and_opening_give_the_outcome(self):
+        self.status["banks"]["confirm"] = dict(sealed=True, section="integration")
+        (self.root / "results").mkdir()
+        evidence = dict(decision=dict(counts={"4": dict(candidate=dict(gain=.035, lower=.01))}))
+        (self.root / "results/confirm.json").write_text(json.dumps(evidence))
+        self.tick()
+        item = self.state["pending"][0]
+        self.assertIn("repeat test against Hard at 4 players", item["subject"])
+        self.assertTrue(item["subject"].endswith(item["body"].splitlines()[0].rstrip(".")))
+
     def test_no_briefing_before_first_nine_am(self):
         self.now -= 1
         self.assertEqual([], self.tick())
@@ -72,6 +82,8 @@ class MonitorTest(unittest.TestCase):
         self.now -= 60
         self.status.update(state="needs_input", reason="Decide next experiment")
         self.assertEqual(["alert"], self.tick())
+        self.assertTrue(self.state["pending"][0]["body"].startswith(
+            "Your input is needed. Decide next experiment"))
 
     def test_review_immediate_and_once_only(self):
         self.now -= 60
@@ -121,6 +133,13 @@ class MonitorTest(unittest.TestCase):
     def test_reading_current_gmail_response(self):
         result = {"content": [{"type":"text", "text":'{"id":"sent-id"}'}]}
         self.assertEqual("sent-id", gmail.payload(result, "id"))
+
+    def test_email_emphasizes_the_result_and_escapes_all_dynamic_text(self):
+        html = gmail.format_body("A & B\n\nFindings\n<unsafe>\n\nNotes", "ref<1>")
+        self.assertIn("<strong>A &amp; B</strong>", html)
+        self.assertIn("<strong>Findings</strong><br>&lt;unsafe&gt;", html)
+        self.assertIn("<p>Notes</p>", html)
+        self.assertIn("<small>ref&lt;1&gt;</small>", html)
 
     def test_connector_errors_are_not_receipts(self):
         with self.assertRaises(gmail.Unavailable):

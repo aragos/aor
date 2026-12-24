@@ -10,9 +10,14 @@ stay on the Mac, outside the frozen worker package.
 - The 9 a.m. America/New_York briefing compares the current status with the last
   successfully delivered briefing. Setup after 9 a.m. sends the current day's report
   immediately. After a longer absence, only the most recent due day is scheduled.
-- Briefings use completed development blocks. Each describes the evidence from the
-  acting seat's perspective, including losses to Chaos and the controls that test a
-  proposed explanation. Final results wait for a completed status, report and finish marker.
+- The subject and opening give the main finding since the last delivered email, or
+  the current research question if testing continues. A completed comparison shows
+  first-place share by player count, with the reference strategy first. Changes are
+  in percentage points. Joint tests take priority over individual training rounds.
+  Game counts and budget usage follow the findings.
+- Development gains are preliminary. Independent outcomes wait for a completed status,
+  report and finish marker. The final message identifies the table sizes that qualify
+  for review and where to keep Hard. These decisions cover only the selected setups.
 - A separate user LaunchAgent watches the status and terminal files, runs at login and
   checks every minute as a fallback. Stops, pauses, explicit requests for input and final
   results trigger immediate mail once detected. A candidate for review never triggers a
