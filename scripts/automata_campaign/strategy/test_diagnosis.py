@@ -3,6 +3,7 @@ from itertools import chain
 import json
 import unittest
 
+import design
 import diagnosis
 
 
@@ -16,7 +17,7 @@ CONTRAST = {"gain": ("candidate", "hard")}
 
 
 def arm(win=0., trigger="survived", **changes):
-    observed = dict.fromkeys((*diagnosis.EARLY, *diagnosis.GAME), 0)
+    observed = dict.fromkeys(design.MEASURES, 0)
     eliminated = trigger != "survived"
     observed.update(trigger=trigger, chaosTurn=10 if eliminated else 0,
                     through7=1, fatalOverride=0)
@@ -25,11 +26,11 @@ def arm(win=0., trigger="survived", **changes):
                 switches=1, opportunities=2, nodes=2, nanos=800)
 
 
-def stream(pairs, cell=0, roster="incumbent"):
+def stream(pairs, cell=0, roster="incumbent", other="other"):
     count = CONFIG["cells"][cell]["count"]
     for seat in range(count):
         for i, (left, right) in enumerate(pairs):
-            arms = dict(candidate=left, hard=right, other=right)
+            arms = {"candidate": left, "hard": right, other: right}
             yield dict(seed=100 + seat * len(pairs) + i, seat=seat, cell=cell, count=count,
                        roster=roster, withheld=False, result=dict(arms=arms))
 
@@ -39,6 +40,29 @@ def details(rows):
 
 
 class DiagnosisTest(unittest.TestCase):
+    def test_card_counts_include_eliminated_players_and_separate_table_sizes(self):
+        pairs = [(arm(blackDeathPlays=1, selfHits=1, avoidableSelfHarm=1), arm()),
+                 (arm(trigger="advance", through7=0, chaosTurn=5, leaderPlays=2,
+                      protectedLeaders=1, protectionPaid=5), arm(leaderPlays=1, unfundedCredit=1))]
+        counts = details(chain(stream(pairs), stream(pairs, 1)))
+        for count in (3, 4):
+            with self.subTest(count=count):
+                result = counts[str(count)]
+                self.assertEqual(result["left"]["cardPlay"], dict(
+                    blackDeathPlays=count, selfHits=count, avoidableSelfHarm=count,
+                    leaderPlays=2 * count, unfundedCredit=0, protectedLeaders=count,
+                    protectionPaid=5 * count))
+                self.assertEqual(result["right"]["cardPlay"]["unfundedCredit"], count)
+
+    def test_markdown_uses_each_arms_own_card_denominators_and_marks_missing_rates(self):
+        pairs = [(arm(blackDeathPlays=1, selfHits=1, avoidableSelfHarm=1), arm()),
+                 (arm(blackDeathPlays=1, selfHits=1),
+                  arm(leaderPlays=2, unfundedCredit=1, protectedLeaders=2, protectionPaid=15))]
+        summary = diagnosis.analyze(stream(pairs), CONFIG, CONTRAST)
+        report = diagnosis.report("confirm", json.loads(json.dumps(summary, sort_keys=True)))
+        self.assertIn("| 3 | candidate | 6 | 6 (100.0%) | 3 (50.0%) | 0 | — | — | $0 |", report)
+        self.assertIn("| 3 | hard | 0 | — | — | 6 | 3 (50.0%) | 6 (100.0%) | $45 |", report)
+
     def test_decomposition_uses_all_deals_and_preserves_split_wins_in_each_group(self):
         result = details(stream([
             (arm(.5), arm()),
@@ -147,6 +171,15 @@ class DiagnosisTest(unittest.TestCase):
         report = diagnosis.report("final-planning", summary)
         self.assertIn("candidate minus other", report)
         self.assertIn("Planning nodes", report)
+
+    def test_ablation_reports_each_available_card_policy_comparison(self):
+        for key in ("without-black-death", "without-leader"):
+            with self.subTest(key=key):
+                rows = stream([(arm(), arm())] * 2, other=key)
+                summary = diagnosis.analyze(rows, CONFIG,
+                                            {**CONTRAST, "over-" + key: ("candidate", key)})
+                report = diagnosis.report("ablation", summary)
+                self.assertIn("candidate minus " + key, report)
 
     def test_selected_loss_findings_are_grounded_in_matching_replays(self):
         pairs = [(arm(trigger="cards"), arm(1, recovered7=2)),

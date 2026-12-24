@@ -11,6 +11,9 @@ LIMITS = dict(purchase=1_200_000, markets=3_000_000, cards=2_000_000, integratio
               qualification=3_000_000, retry=1_000_000)
 DURATION = 14 * 86400
 ROSTERS = ("incumbent", "adopting", "mixed", "counter")
+CARD_FAMILIES = ("black-death", "leader", "commodity")
+MARKET_FAMILIES = ("bid", "expansion")
+FAMILIES = ("names", "purchase", *MARKET_FAMILIES, *CARD_FAMILIES)
 COUNTS = ("3", "4", "5", "6")
 DEVELOPMENT = ("incumbent", "mixed", "pressure")
 HARD = {"purchase": "hard", "policies": {}}
@@ -139,7 +142,7 @@ def job(config, spec, offset, idx, model):
             }
             focus = focuses[emphasis][salt % 4]
             salt //= 4
-        breadth = {"commodity": 3, "bid": 8, "expansion": 16, "names": 12,
+        breadth = {"black-death": 1, "leader": 3, "commodity": 3, "bid": 8, "expansion": 16, "names": 12,
                    "purchase": 24 if focus == "ordinary" else 4}[family]
         req["sample"] = dict(family=family, focus=focus, skip=salt % breadth, salt=salt // breadth)
     return req
@@ -195,7 +198,9 @@ def validate(req, result):
             raise ValueError("Expected finite features for both sampled actions")
 
 TRIGGERS = ("survived", "cards", "finalCards", "advance", "stabilization", "other")
-MEASURES = ("chaosTurn", "fatalOverride", "through7", "cardMisery7", "recovered7", "relief7",
+CARD_MEASURES = ("blackDeathPlays", "selfHits", "avoidableSelfHarm", "leaderPlays",
+                 "unfundedCredit", "protectedLeaders", "protectionPaid")
+MEASURES = CARD_MEASURES + ("chaosTurn", "fatalOverride", "through7", "cardMisery7", "recovered7", "relief7",
             "stabilization7", "humanBody7", "holyIndulgence7", "markers7", "cash7", "misery7",
             "cardMisery", "recovered", "relief", "stabilization")
 
@@ -208,6 +213,11 @@ def validate_diagnostics(arm):
             or any(stats[k] > 1 for k in ("fatalOverride", "through7", "humanBody7",
                                           "holyIndulgence7"))):
         raise ValueError("Missing or invalid per-game diagnostics")
+    if not (stats["avoidableSelfHarm"] <= stats["selfHits"] <= stats["blackDeathPlays"]
+            and stats["unfundedCredit"] <= stats["leaderPlays"]
+            and stats["protectedLeaders"] <= min(stats["leaderPlays"], stats["protectionPaid"])
+            and bool(stats["protectedLeaders"]) == bool(stats["protectionPaid"])):
+        raise ValueError("Inconsistent card play diagnostics")
     eliminated = arm["score"] is None
     if (type(arm["turns"]) is not int or arm["turns"] < 1
             or (not eliminated and not number(arm["score"]))

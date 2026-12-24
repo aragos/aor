@@ -6,6 +6,7 @@ import dev.aragos.aor.AdvancePurchases;
 import dev.aragos.aor.AdvanceQuote;
 import dev.aragos.aor.CardChoiceKind;
 import dev.aragos.aor.CardChoiceView;
+import dev.aragos.aor.EventId;
 import dev.aragos.aor.GameView;
 import dev.aragos.aor.PlannedAction;
 import dev.aragos.aor.PlayerEconomy;
@@ -73,23 +74,67 @@ final class StrategyOptions {
         return new PurchasePlanner.Tree(tree.hard(), List.copyOf(result));
     }
 
+    // Only a pass can be shared by the card evaluators. A hand reference is local to this
+    // decision, so classify by its definition rather than the spelling of the play command.
+    static final List<String> CARDS = List.of("commodity", "black-death", "leader");
+
+    static String cardFamily(ReleasedHard.Decision work, String command) {
+        if (!command.startsWith("play ")) return null;
+        var reference = command.split(" ", 3)[1];
+        var definition = work.view().getHand().stream()
+            .filter(card -> card.getReference().equals(reference))
+            .findFirst().orElseThrow().getDefinition();
+        return switch (definition.getKind()) {
+            case LEADER -> "leader";
+            case EVENT -> definition.getId().equals(EventId.BLACK_DEATH.getCardId())
+                ? "black-death" : null;
+            case COMMODITY -> command.contains(" commodity ") ? "commodity" : null;
+        };
+    }
+
+    static List<PurchaseOptions.Option> cards(String family, ReleasedHard.Decision work, String hard) {
+        if (!work.observation().getDecision().equals("play-cards")
+                || !(hard.equals("pass") || family.equals(cardFamily(work, hard)))) return List.of();
+        // Bare play and explicit zero protection resolve identically. Keep Hard's exact
+        // spelling for its own play and prefer bare play for the remaining leaders.
+        var unique = new LinkedHashMap<String, BotCandidate>();
+        work.observation().getCandidates().stream()
+            .filter(c -> c.getCommand().equals("pass") || family.equals(cardFamily(work, c.getCommand())))
+            .sorted(Comparator.comparing((BotCandidate c) -> !hard.equals(c.getCommand()))
+                .thenComparing(BotCandidate::getCommand))
+            .forEach(c -> {
+                var command = c.getCommand();
+                var key = command.endsWith(" protect 0")
+                    ? command.substring(0, command.length() - " protect 0".length()) : command;
+                unique.putIfAbsent(key, c);
+            });
+        var candidates = List.copyOf(unique.values());
+        if (candidates.isEmpty() || !candidates.getFirst().getCommand().equals(hard))
+            throw new IllegalArgumentException("The card decision requires the selected offer.");
+        if (candidates.size() == 1 && hard.equals("pass")) return List.of();
+        return switch (family) {
+            case "black-death" -> StrategyEvents.options(work, candidates);
+            case "leader" -> StrategyLeaders.options(work, candidates);
+            case "commodity" -> new StrategyOptions(work).commodities(candidates);
+            default -> throw new IllegalArgumentException("Unknown card family " + family);
+        };
+    }
+
     private static boolean accepts(String family, String command) {
         return switch (family) {
             case "bid" -> command.startsWith("buy-tokens ");
             case "expansion" -> command.equals("pass") || command.startsWith("place ")
                 || command.startsWith("attack ") || command.equals("buy-expansion-card");
-            case "commodity" -> command.equals("pass")
-                || command.startsWith("play ") && command.contains(" commodity ");
             case "names", "purchase" -> command.equals("pass") || command.startsWith("buy-advance ");
             default -> throw new IllegalArgumentException("Unknown strategy family " + family);
         };
     }
 
     static boolean eligible(String family, ReleasedHard.Decision work, String hard) {
+        if (CARDS.contains(family)) return cards(family, work, hard).size() > 1;
         var decision = switch (family) {
             case "bid" -> "buy-tokens";
             case "expansion" -> "expand";
-            case "commodity" -> "play-cards";
             case "names", "purchase" -> "purchase-advances";
             default -> throw new IllegalArgumentException("Unknown strategy family " + family);
         };
@@ -102,6 +147,10 @@ final class StrategyOptions {
     /** The baseline can include a routed reply or an override made earlier in this controller. */
     static List<PurchaseOptions.Option> options(String family, ReleasedHard.Decision work,
                                                String hard, Set<String> publicDiscards) {
+        if (CARDS.contains(family)) {
+            var slate = cards(family, work, hard);
+            return slate.isEmpty() ? List.of(new PurchaseOptions.Option(hard, Map.of(), 0)) : slate;
+        }
         if (!eligible(family, work, hard)) return List.of(new PurchaseOptions.Option(hard, Map.of(), 0));
         if (family.equals("purchase")) return StrategyPurchase.options(work, hard, publicDiscards);
         var candidates = work.observation().getCandidates().stream()
@@ -122,7 +171,6 @@ final class StrategyOptions {
         return switch (family) {
             case "bid" -> projection.bids(candidates);
             case "expansion" -> projection.expansions(candidates, work);
-            case "commodity" -> projection.commodities(candidates);
             default -> throw new IllegalArgumentException("Unknown strategy family " + family);
         };
     }

@@ -1,15 +1,18 @@
 # Offline strategy campaign
 
-This runner implements the [larger campaign](../../../docs/automata-campaign.md). A local
-rehearsal is safe during the [purchase study](../purchase/STUDY.md). A full campaign must
-start later in a separate directory. Completing the study will not start a campaign.
-Nothing here edits production policies, saved games or release routing.
+This runner adds [card play](../../../docs/automata-campaign.md#card-play) to the next
+offline campaign. Keep the December 18 campaign running from its own frozen directory.
+Use fresh directories for rehearsal and any separately authorized full run. Nothing
+here edits production policies, saved games or release routing.
 
 ## Build the reference
 
 Use the strategy branch with the [purchase prerequisites](../purchase/README.md), Python 3.9+
 and a JDK 21 home in `JDK`. Use absolute paths for the private pilot, study and new run
-directories. Pin the intended release and use the matching built distributions. Repeat
+directories. Set `PREVIOUS` to the December 18 campaign directory. Repeat `--previous`
+for each earlier strategy run, including rehearsals. The packager verifies each
+manifest against its verification receipt and excludes all reserved seeds without
+reading the ledger. Use the matching built distributions for the pinned reference. Repeat
 parity after arena or release changes. The reference check requires clean production sources.
 
 ```sh
@@ -21,29 +24,42 @@ python3 -B "$p/baseline.py" --jdk "$JDK" --output "$e"
 python3 -B "$p/routed_check.py" --jdk "$JDK" --output "$e"
 ```
 
-Run the purchase and observation regressions with the same installed libraries and the
+Run the purchase, card and observation regressions with the same installed libraries and the
 Truth jar from the JVM test dependencies.
 
 ```sh
 truth=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.google.truth/truth/1.4.5" -name 'truth-1.4.5.jar' -print -quit)
 cp="$e/reference:server/build/install/server/lib/*:$truth"
-"$JDK/bin/javac" -proc:none --release 21 -cp "$cp" -d "$e/reference" "$s/StrategyOptionsTest.java" "$s/StrategyDiagnosticsTest.java"
+"$JDK/bin/javac" -proc:none --release 21 -cp "$cp" -d "$e/reference" "$s"/Strategy*Test.java
 "$JDK/bin/java" -XX:ActiveProcessorCount=1 -cp "$cp" StrategyOptionsTest
 "$JDK/bin/java" -XX:ActiveProcessorCount=1 -cp "$cp" StrategyDiagnosticsTest
+"$JDK/bin/java" -XX:ActiveProcessorCount=1 -cp "$cp" StrategyEventsTest
+"$JDK/bin/java" -XX:ActiveProcessorCount=1 -cp "$cp" StrategyLeadersTest
+```
+
+To reproduce the [card play observations](../../../docs/automata-campaign.md#card-play),
+run the audit from the repository root. It observes all seats across 32 synthetic games,
+counts leaders only during ordinary card play and leaves Hard’s decisions unchanged.
+
+```sh
+"$JDK/bin/javac" -proc:none --release 21 -cp "$cp" -d "$e/reference" "$s/CardAudit.java"
+"$JDK/bin/java" -XX:ActiveProcessorCount=1 -cp "$cp" CardAudit
 ```
 
 ## Rehearse locally
 
 ```sh
-python3 -B "$s/freeze.py" "$DEMO" --smoke --pilot "$PILOT" --study "$STUDY" --jdk "$JDK" --evidence "$e"
+python3 -B "$s/freeze.py" "$DEMO" --smoke --previous "$PREVIOUS" --pilot "$PILOT" --study "$STUDY" --jdk "$JDK" --evidence "$e"
 python3 -B "$DEMO/runtime/campaign.py" verify
 python3 -B "$DEMO/runtime/campaign.py" run
 ```
 
 Verification checks the seven real Hard routes, matches the prior learner and available
-planner traces, and exercises all five intervention families, focused purchases and rival configurations.
-Timing is excluded from cross-host equality. The local rehearsal executes 188 additional
-games across six small blocks. Replication uses one setup per count and the five sampling
+planner traces, and exercises all seven intervention families, focused purchases and
+rival configurations. Fixed examples must exercise a Black Death self-hit with a
+safer alternative, a usable leader discount and a model that changes card play.
+Timing is excluded from cross-host equality. The local rehearsal executes 220 additional
+games across eight small blocks. Replication uses one setup per count and the seven sampling
 checks use four players. It never reads unfinished study outcomes and cannot issue
 a qualification. Its frozen manifest cannot be promoted to a full run.
 
@@ -56,12 +72,12 @@ the full-inventory replication and controls. The campaign evaluates guarded purc
 and new fits independently. A missing or failed qualification retains Hard.
 
 ```sh
-python3 -B "$s/freeze.py" "$RUN" --pilot "$PILOT" --study "$STUDY" --jdk "$JDK" --evidence "$e"
+python3 -B "$s/freeze.py" "$RUN" --previous "$PREVIOUS" --previous "$DEMO" --pilot "$PILOT" --study "$STUDY" --jdk "$JDK" --evidence "$e"
 ```
 
-An optional repeated `--lead` takes `bid`, `expansion` or `commodity` as a development
-priority. The input contains no player data. Keep the [playtest reports](../../../docs/automata-playtest.md)
-outside the run. Reproduce a suspected weakness using simulated play.
+An optional repeated `--lead` takes `bid`, `expansion`, `black-death`, `leader` or
+`commodity` as a development priority. The input contains no player data. Keep the
+[playtest reports](../../../docs/automata-playtest.md) outside the run. Reproduce a suspected weakness using simulated play.
 
 For Callisto, verify its identity against the trusted SSH host key and expected hostname.
 Use the [installer](../callisto/stage.py) and an SSH alias already configured for unattended
@@ -135,14 +151,18 @@ the experiment to reach those limits.
   spending on other decisions.
 - The first implementation balances sample counts across incumbent, mixed and pressure
   rivals in a 2:1:1 ratio. It ranks revisits by a positive lower bound per measured
-  worker CPU second. A family stops after two misses. At most three rounds each run
-  for bids and expansion and four for commodity timing. Bidding and expansion compete
-  separately and together. Commodity training then uses the selected background.
+  worker CPU second. Each family stops after two consecutive misses or three rounds.
+  After bids and expansion, sample the first eligible Black Death decision and one
+  of the first three eligible decisions for leaders and commodities. Compare the
+  fitted card models individually and together against the selected background.
+  Check per-player-count self-hits, unfunded discounts and protection spending
+  in the sealed comparison reports.
   The scheduler meters CPU and uses fixed blocks, with no exact CPU percentage quotas.
 - Train a bid response to a table of candidate copies. Compare removing each component,
   including reverting just purchases to Hard, under common rivals and confirm the selected combination on fresh games. The dedicated
   counter style stays outside development. The controller replans on the next real offer.
-  Purchase affordability forecasts outside Purchase omit unquoted leader discounts.
+  Leader forecasts add the offered credit to the existing price quote. Other
+  affordability forecasts outside Purchase omit unquoted leader discounts.
   Expansion alternatives hold routes fixed and account for available pieces and slots.
 - Lock the complete controller and its per-count choices. Independently screen 1,800 pairs per setup. Lock selected IDs
   and balanced sample sizes before any final games. Each selected count receives at least

@@ -23,12 +23,12 @@ import java.util.function.Function;
 public final class StrategyArena {
     private static final ThreadMXBean CPU = ManagementFactory.getThreadMXBean();
     private static final Set<String> FAMILIES =
-        Set.of("bid", "expansion", "commodity", "names", "purchase");
+        Set.of("bid", "expansion", "names", "purchase");
     private enum Roster { INCUMBENT, ADOPTING, MIXED, PRESSURE, COUNTER }
     private enum Purchase { HARD, LEARNER, GUARDED, ADAPTIVE, COMBINED, RULE, SHORT, LOCKED, BASKET }
 
     private static String family(String name) {
-        if (!FAMILIES.contains(name)) throw new IllegalArgumentException("Unknown family " + name);
+        if (!FAMILIES.contains(name) && !StrategyOptions.CARDS.contains(name)) throw new IllegalArgumentException("Unknown family " + name);
         return name;
     }
 
@@ -171,10 +171,10 @@ public final class StrategyArena {
 
         @Override
         public String choose(int seat, ReleasedHard.Decision work, String hard) {
+            if (work.observation().getDecision().equals("play-cards")) return cards(seat, work, hard);
             String family = switch (work.observation().getDecision()) {
                 case "buy-tokens" -> "bid";
                 case "expand" -> "expansion";
-                case "play-cards" -> "commodity";
                 default -> null;
             };
             if (family == null) return hard;
@@ -185,6 +185,54 @@ public final class StrategyArena {
                 return selected;
             }
             return decide(seat, family, work, hard, null, Set.of());
+        }
+
+        /**
+         * Score each family against the same incumbent. Only a pass admits competing
+         * families. Compare predicted win shares above their own tuned thresholds,
+         * breaking exact ties by stable family and command order. Never chain overrides.
+         */
+        private String cards(int seat, ReleasedHard.Decision work, String hard) {
+            boolean self = seat == match.focal;
+            var spec = self ? focal : match.rival(seat);
+            var probe = match.probe;
+            boolean collecting = self && sample == null && probe != null
+                && StrategyOptions.CARDS.contains(probe.family);
+            long start = self ? System.nanoTime() : 0;
+            boolean applicable = false;
+            String selected = hard;
+            double best = 0;
+            for (var family : StrategyOptions.CARDS) {
+                var model = spec.policies.get(family);
+                if (model == null) continue;
+                var slate = StrategyOptions.cards(family, work, hard);
+                if (slate.size() < 2) continue;
+                applicable = true;
+                for (var option : slate.subList(1, slate.size())) {
+                    double margin = model.gain(option, slate.getFirst()) - model.threshold();
+                    if (margin > best) {
+                        selected = option.command();
+                        best = margin;
+                    }
+                }
+            }
+            if (!self) {
+                if (!selected.equals(hard)) rivalSwitches++;
+                return selected;
+            }
+            if (collecting) {
+                // Intervene only when the background's actual choice belongs to this family.
+                var slate = StrategyOptions.cards(probe.family, work, selected);
+                if (slate.size() > 1) {
+                    applicable = true;
+                    if (eligible++ == probe.skip) {
+                        sample = Sample.draw(slate, selected, probe.salt);
+                        if (force) selected = sample.other;
+                    }
+                }
+            }
+            if (applicable) recordChoice(hard, selected, start);
+            return selected;
         }
 
         @Override
@@ -221,7 +269,6 @@ public final class StrategyArena {
                 return selected;
             }
             if (preview == null && !applicable) return hard;
-            opportunities++;
             if (collecting && applicable && probe.focus.accepts(work)) {
                 // Intervene relative to the actual background action, including earlier learned choices.
                 var slate = StrategyOptions.options(probe.family, work, selected, publicDiscards);
@@ -230,11 +277,16 @@ public final class StrategyArena {
                     if (force) selected = sample.other;
                 }
             }
+            recordChoice(hard, selected, start);
+            return selected;
+        }
+
+        private void recordChoice(String hard, String selected, long start) {
+            opportunities++;
             if (!selected.equals(hard)) switches++;
             long elapsed = System.nanoTime() - start;
             nanos += elapsed;
             maxNanos = Math.max(maxNanos, elapsed);
-            return selected;
         }
 
         Map<String, Object> receipt(Map<String, Object> game) {

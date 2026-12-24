@@ -1,6 +1,6 @@
 # A larger campaign for Hard
 
-Campaign design · 18 December 2026 · [Offline runner and recovery](../scripts/automata_campaign/strategy/README.md)
+Next campaign design · 20 December 2026 · [Offline runner and recovery](../scripts/automata_campaign/strategy/README.md)
 
 **Learn across tables and qualify each table size separately.** The campaign estimates
 how an action changes the acting seat’s chance of winning. It starts with purchases,
@@ -9,15 +9,16 @@ It diagnoses where a strategy loses ground, changes which decisions it studies n
 and tests the resulting policies in complete games. A successful campaign produces
 one offline proposal with a controller or a Hard fallback for each supported setup.
 
-Keep the [current study](../scripts/automata_campaign/purchase/STUDY.md) intact. Wait for its
-final report before consuming additional simulation capacity. Use the existing
-[strategy plan](automata-strategy-plan.md) for the research basis and implementation constraints.
+The campaign frozen on 18 December tests commodity timing during card play. Leave its
+workers, ledger and models unchanged. The next campaign adds Black Death and leaders
+on fresh deals. It keeps the [purchase study](../scripts/automata_campaign/purchase/STUDY.md)
+as its reference. See the [strategy plan](automata-strategy-plan.md) for the research basis.
 
 The runner implements the offline experiments, automated qualification and review package.
 The [schedule](../scripts/automata_campaign/strategy/program.py) uses bounded blocks and measured
 CPU time to prioritize follow-ups.
 New production controllers, browser performance validation and volunteer assignment remain
-separate work. The campaign requires an explicit launch after the purchase study.
+separate work. The next campaign requires a separate launch decision.
 
 ## What the evidence warrants
 
@@ -77,14 +78,14 @@ If relevant choices remain absent, the mechanism stays unverified.
 
 Start with **1.2 million executions**. If at least one player count clears purchase development,
 proceed automatically up to **12 million executions or 14 elapsed days**, whichever
-comes first. This is about 14 times the completed pilot. The clock starts at first dispatch
-after the current study. Unused capacity can expire. No automatic extensions.
+comes first. This is about 14 times the completed pilot. The clock starts at the new campaign’s
+first dispatch. Unused capacity can expire. No automatic extensions.
 
 | Block | Maximum executions | What earns the next investment |
 | --- | ---: | --- |
 | Purchase replication and explanation | 1,200,000 | Recheck the original advantage, diagnose losses and test new purchases at each player count. |
 | Token bids and flexible expansion | 3,000,000 | Test the value of the next token, initiative, purchase cash and fallback markets together. |
-| Commodity timing and liquidity | 2,000,000 | Test when cash now is worth more than waiting for a better payout. |
+| Card play | 2,000,000 | Test Black Death targets, leader use and protection, and commodity timing separately and together. |
 | Refit, challenge and combine | 1,800,000 | Select one affordable controller after testing the parts separately and together. |
 | Independent qualification | 3,000,000 | Test the exact controller that could ship, including its fallback and compute limit. |
 | Interruptions and retries | 1,000,000 | Preserve incomplete attempts and rerun missing receipts only. |
@@ -195,10 +196,52 @@ and [handwritten controls](../scripts/automata_campaign/ongoing/OPERATIONS.md). 
 inside the expansion budget. Preserve commitments and postpone changing negotiations until
 there is an independent way to test counterpart responses and human expectations.
 
+## Card play
+
+The [arena](../scripts/automata_campaign/arena/StrategyArena.java) honors agreements first.
+Each experiment compares the acting seat’s choice with another offered play in the same
+family or a legal pass. Passing ends this card window. A mandatory final play cannot
+be deferred. An unrelated event stays with Hard. When Hard passes, several policies
+may propose a play. Compare each predicted gain over that same pass after subtracting
+its tuned threshold. Take the largest positive margin, then reconsider after the actual
+play. Exact ties use the fixed family and command order.
+
+- **[Black Death](../scripts/automata_campaign/arena/StrategyEvents.java).** Should we
+  hold the card, spare our own markets or take a loss to hit the leading rival? Hard’s
+  existing model files omit the two area-loss weights. The experiment uses the engine’s
+  loss quotes for each legal area, including separate counts for the highest-scoring
+  active rivals. Reports count a self-hit as avoidable when another area reduces own
+  marker or square-token losses without increasing either and costs **each** active
+  rival at least as many of each. Geography, replacement choices and future income
+  can still make two areas strategically different. This measure imposes no veto.
+- **[Leaders](../scripts/automata_campaign/arena/StrategyLeaders.java).** Should we take
+  the display slot now, hold for a purchase, or pay to discourage Patronage? The
+  reference four- and five-seat models enable leader timing. Three and six seats
+  rely on nominal credits. Compare available leaders, including the existing bounded
+  protection offers. Flag an ordinary play as unfunded when the leader offers credit
+  on an unowned advance, pays no immediate rebate and offers no saving on an affordable
+  purchase that avoids Chaos. This uses post-play cash before stabilization.
+  A later card can still fund the purchase. Track actual protection paid separately
+  from potential rival savings. Final plays retain rebates and protection costs
+  without assuming another purchase phase.
+
+In a diagnostic sample of the pinned Hard reference (all seats, Standard map, default
+options, seeds 92017–92024 at each of three through six players), 48 of 59 Black
+Death plays hit the acting seat. Eight met the per-rival avoidability test. Of 570
+ordinary leader plays, 143 were unfunded at play time. At three and six players,
+Hard paid protection on none of 94 exposed leaders. At four and five it paid on
+32 of 137. These 32 games identify choices worth testing. They cannot establish
+a win-rate effect or estimate the frequency in hosted games.
+
+Read these counts alongside the number of plays and paired first-place outcomes. A
+policy that never plays Black Death can avoid all self-hits and still lose more games.
+Development and independent qualification use the same win and safety criteria as
+the other decisions.
+
 ## The unattended loop
 
 Run fixed development blocks of at most 200,000 executions. Include three through six
-seats in purchases, bids, expansion and commodity timing. Exclude the Standard map
+seats in purchases, bids, expansion and card play. Exclude the Standard map
 with draw-three from fitting and tuning. Keep the counter opponent for final testing.
 
 1. **Sample one decision per deal.** Reuse the opening, focal seat, rivals and seed.
@@ -217,18 +260,19 @@ with draw-three from fitting and tuning. Keep the counter opponent for final tes
    the effect of refitting without the selected feature. The same deal never chooses
    and independently verifies its own explanation.
 4. **Challenge recurring play.** Test the policies in whole games, including positions
-   they create. Compare bidding and expansion separately and together. Test commodity
-   timing on the resulting policy. Train a rival response against a table of candidate
+   they create. Compare bidding and expansion separately and together. Test each card family and
+   their combination on the resulting policy. Train a rival response against a table of candidate
    copies. Compare the combined policy with versions that remove one component at a time.
 5. **Decide separately for each count.** Use completed development comparisons to choose
    components and confirm the combination on fresh games. Keep the existing Hard policy
    for unsupported counts. Neither a pooled gain nor a successful table size can qualify
    another count.
 
-The runner gives bids, expansion and commodity timing at least one training round.
+The runner gives bids, expansion and each card family one to three training rounds.
 It prioritizes revisits by the sum of positive lower bounds across player counts per
-worker CPU second. Two consecutive misses retire a family. Bids and expansion each have
-at most three rounds and commodities have at most four.
+worker CPU second. Two consecutive misses retire a family. Each card round allows
+50,000 paired training deals and 100,000 executions for repeated play. This leaves
+200,000 executions for the joint card comparison within the original budget.
 
 The runner saves the decisions and reports for completed blocks. The ledger, synthetic
 seeds and frozen code preserve the underlying comparisons across restarts. Review the

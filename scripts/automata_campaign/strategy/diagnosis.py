@@ -20,7 +20,8 @@ TRIGGERS = tuple(key for key in design.TRIGGERS if key != "survived")
 PRIORITY = {
     "replication": (("learner", "hard"), ("combined", "hard")),
     "purchase-controls": (("guarded", "learner"), ("adaptive", "guarded")),
-    "ablation": (("candidate", "hard"), ("candidate", "without-purchase")),
+    "ablation": (("candidate", "hard"), ("candidate", "without-purchase"),
+                 ("candidate", "without-black-death"), ("candidate", "without-leader")),
 }
 
 
@@ -33,10 +34,11 @@ def _interval(estimates):
 
 
 class _Arm:
-    """One fixed-size set of counters per setup and roster, plus raw trigger counts."""
+    """One fixed-size set of counters per setup and roster, plus raw card and trigger counts."""
 
     def __init__(self):
         self.by_setup = defaultdict(Counter)
+        self.card_play = Counter()
         self.triggers = Counter()
         self.losses = Counter()
         self.fatal = 0
@@ -53,6 +55,8 @@ class _Arm:
             group[key] += arm[key]
         for key in GAME:
             group[key] += diag[key]
+        for key in design.CARD_MEASURES:
+            self.card_play[key] += diag[key]
         if through:
             group["through"] += 1
             for key in EARLY:
@@ -80,6 +84,7 @@ class _Arm:
                     switchRate=mean("switches") / opportunities if opportunities else None,
                     nodes=mean("nodes"), nanosPerGame=mean("nanos"),
                     fullGame={key: mean(key) for key in GAME},
+                    cardPlay=dict(self.card_play),
                     turn7={key: mean(key) / through if through else None for key in EARLY},
                     triggers={key: self.triggers[key] for key in TRIGGERS},
                     losses={key: self.losses[key] for key in TRIGGERS},
@@ -236,6 +241,35 @@ def _hypotheses(n, result):
     return lines
 
 
+def _card_play(comparison):
+    """Keep the play counts visible as either policy can change how often it plays a card."""
+    def rate(total, plays):
+        return f"{total:,} ({total / plays:.1%})" if plays else "—"
+
+    lines = ["", "Card use by the focal player across all deals. Counts are raw. Percentages "
+             "use all Black Death plays or all leader plays in that row.", "",
+             "| Seats | Policy | Black Death | Self-hits | Avoidable | Leaders | Unfunded "
+             "credit | Protected | Gross protection |",
+             "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for n, outcome in sorted(comparison["counts"].items()):
+        for side in ("left", "right"):
+            plays = outcome[side]["cardPlay"]
+            events, leaders = plays["blackDeathPlays"], plays["leaderPlays"]
+            lines.append(f"| {n} | {comparison[side]} | {events:,} | "
+                         f"{rate(plays['selfHits'], events)} | "
+                         f"{rate(plays['avoidableSelfHarm'], events)} | {leaders:,} | "
+                         f"{rate(plays['unfundedCredit'], leaders)} | "
+                         f"{rate(plays['protectedLeaders'], leaders)} | "
+                         f"${plays['protectionPaid']:,} |")
+    lines += ["", "A self-hit costs the player markers or tokens. It counts as avoidable "
+              "when another offered area would cost fewer of one type and no more of the "
+              "other, while costing each active rival at least as many of both. Unfunded "
+              "credit flags ordinary leader plays with a discount on an unowned advance, "
+              "no rebate and no eligible discounted purchase affordable immediately. "
+              "Later income or other strategic benefits can justify either play."]
+    return lines
+
+
 def _details(comparison):
     counts = sorted(comparison["counts"].items())
     lines = [
@@ -250,6 +284,7 @@ def _details(comparison):
                      f"{_points(c['gain'])} | {c['losingSetups']}/{c['setups']} | "
                      f"{c['sharedSetups']} · {_points(c['sharedGain'])} | "
                      f"{left['chaos']:.1%} / {right['chaos']:.1%} | {_points(c['extraChaos'])} |")
+    lines += _card_play(comparison)
     lines += ["", "First-place contributions use **all** deals as the denominator. "
               "Two eliminations contribute zero.", "",
               "| Seats | Only one eliminated | Contribution (pp) | Both survive | "

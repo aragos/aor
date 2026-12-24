@@ -32,6 +32,23 @@ class SeedTest(unittest.TestCase):
         self.assertEqual(1, chosen["offset"])
         self.assertFalse(streams._overlaps(chosen, [0]))
 
+    def test_retries_recheck_all_reservations_including_unused_last_deals(self):
+        # Small identity permutations reserve 2..5 and 10..13. After each collision
+        # the next candidate must pass both checks and the explicit exclusion.
+        previous = (dict(offset=start, stride=1, mix=1, capacity=4) for start in (2, 10))
+        attempts = [13, 1, 1, 5, 1, 1, 17, 1, 1, 18, 1, 1]
+        with patch.object(streams, "CAPACITY", 4), \
+                patch.object(streams.secrets, "randbits", side_effect=attempts):
+            chosen = streams.allocate([17], previous)
+        self.assertEqual(18, chosen["offset"])
+
+    def test_incompatible_reservations_are_rejected_before_sampling(self):
+        previous = dict(self.params, capacity=streams.CAPACITY)
+        for change in (dict(capacity=0), dict(stride=12), dict(mix=False),
+                       dict(offset=streams.SPACE)):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "reservation"):
+                streams.allocate([], [dict(previous, **change)])
+
     def test_absolute_index_must_be_inside_the_budget(self):
         for idx in (-1, 12_000_000):
             with self.subTest(index=idx), self.assertRaises(ValueError):

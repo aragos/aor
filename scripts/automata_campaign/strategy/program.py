@@ -11,12 +11,16 @@ from purchases import PLANNED, cheaper, purchases
 
 async def learn(run, section, name, base, family, opponent):
     """Each count can keep its own best challenger for later factorial testing."""
-    fitted = await train(run, section, name + "-fit", base, family, opponent=opponent)
+    # Nine card rounds share 1.8M executions, reserving 200k for the joint comparison.
+    card = family in design.CARD_FAMILIES
+    fitted = await train(run, section, name + "-fit", base, family, opponent=opponent,
+                         deals=50_000 if card else 99_360)
     arms = learned_arms(base, family, fitted)
     if not arms:
         return {}
     contrasts = {k: (k, "base") for k in arms}
-    spec = test_plan(run.config, dict(arms, base=base), opponent)
+    spec = test_plan(run.config, dict(arms, base=base), opponent,
+                     limit=100_000 if card else 200_000)
     results = await measured(run, name + "-test", section, spec, contrasts)
     offers = {}
     for n, scores in results["counts"].items():
@@ -67,7 +71,7 @@ async def explore(run, section, families, base, rounds):
 
 
 async def markets(run, base):
-    models = await explore(run, "markets", ("bid", "expansion"), base, rounds=3)
+    models = await explore(run, "markets", design.MARKET_FAMILIES, base, rounds=3)
     if not models:
         return base
     arms = {key: overlay(base, {key: value}) for key, value in models.items()}
@@ -80,13 +84,17 @@ async def markets(run, base):
 
 
 async def cards(run, base):
-    models = await explore(run, "cards", ("commodity",), base, rounds=4)
+    models = await explore(run, "cards", design.CARD_FAMILIES, base, rounds=3)
     if not models:
         return base
     candidate = overlay(base, models)
-    spec = test_plan(run.config, dict(candidate=candidate, base=base), candidate)
-    result = await measured(run, "joint-cards", "cards", spec, {"candidate": ("candidate", "base")})
-    return pick({"candidate": candidate}, result["counts"], base)
+    arms = {"candidate": candidate}
+    if len(models) > 1:
+        arms.update({key: overlay(base, {key: value}) for key, value in models.items()})
+    spec = test_plan(run.config, dict(arms, base=base), candidate)
+    contrasts = {key: (key, "base") for key in arms}
+    result = await measured(run, "joint-cards", "cards", spec, contrasts)
+    return pick(arms, result["counts"], base)
 
 
 async def reply(run, candidate):
@@ -108,7 +116,7 @@ def planned(controller, n):
 
 def ablations(candidate):
     arms = {"hard": design.HARD, "candidate": candidate}
-    for family in ("bid", "expansion", "commodity"):
+    for family in (*design.MARKET_FAMILIES, *design.CARD_FAMILIES):
         if any(family in policy(candidate, n)["policies"] for n in design.COUNTS):
             arms["without-" + family] = routes(lambda n: trim(policy(candidate, n), family))
     # Revert both the legacy planner and any newly trained purchase scorer.
@@ -194,7 +202,7 @@ async def qualify(run, candidate):
 
 async def rehearse(run):
     """Small real games exercise the protocol. No selection or qualification is possible."""
-    for family in ("names", "purchase", "bid", "expansion", "commodity"):
+    for family in design.FAMILIES:
         await train(run, "purchase", "sample-" + family, design.HARD, family,
                     rosters=("incumbent",))
     return dict(reason="Smoke exercise only. No candidate may qualify.", final=None)

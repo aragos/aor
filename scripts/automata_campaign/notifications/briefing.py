@@ -17,7 +17,7 @@ QUESTIONS = {
                  ("over-without-purchase", "Restoring learned purchases with other choices fixed")),
     "joint-markets": (("bid", "Bidding alone"), ("expansion", "Expansion alone"),
                       ("both", "Bidding and expansion together")),
-    "joint-cards": (("candidate", "Adding commodity timing"),),
+    "joint-cards": (("candidate", "Adding card play decisions"),),
 }
 PRIORITIES = {"ordinary": "ordinary play", "economy": "economic choices",
               "survival": "near-Chaos choices"}
@@ -25,7 +25,7 @@ STAGES = {
     "replication": "Retesting the original learner and planner at every table size.",
     "purchase": "Testing how purchases affect survival, future income and wins.",
     "markets": "Testing whether new bids and expansion choices work together.",
-    "cards": "Testing when to convert commodity cards to cash.",
+    "cards": "Testing commodity timing, Black Death targeting and leader play.",
     "integration": "Checking which improvements survive together against new responses.",
     "qualification": "The controller is locked. Outcomes stay private until evaluation ends.",
 }

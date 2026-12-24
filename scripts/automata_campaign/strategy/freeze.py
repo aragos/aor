@@ -21,8 +21,9 @@ import study_design as design
 from pilot import digest, read, save
 
 if __package__:
-    from . import streams
+    from . import design as strategy_design, streams
 else:
+    import design as strategy_design
     import streams
 
 
@@ -157,7 +158,7 @@ def check_protocol(study):
             raise ValueError(f"The prior qualification protocol changed in {script}")
 
 
-def freeze(out, jdk, evidence, pilot_dir, study_dir, smoke=False, leads=()):
+def freeze(out, jdk, evidence, pilot_dir, study_dir, smoke=False, leads=(), previous=()):
     if out.exists():
         raise FileExistsError(f"Use a new campaign directory instead of {out}")
     original, pilot_check = verified(pilot_dir)
@@ -171,7 +172,15 @@ def freeze(out, jdk, evidence, pilot_dir, study_dir, smoke=False, leads=()):
     current = read(evidence / "checkout-manifest.json")
     if any(prior[key] != current[key] for key in ("libraries", "javascript")):
         raise ValueError("Repeat compatibility evaluation for changed release artifacts")
-    allocation = streams.allocate(excluded_seeds(pilot_dir, study_dir, study))
+    # The allocation is fixed before dispatch. Never open a previous campaign's ledger.
+    reservations = {}
+    for directory in previous:
+        manifest = directory / "manifest.json"
+        fingerprint = digest(manifest)
+        if read(directory / "verified.json")["manifest"] != fingerprint:
+            raise ValueError("Expected a verified previous strategy campaign manifest")
+        reservations[fingerprint] = read(manifest)["streams"]
+    allocation = streams.allocate(excluded_seeds(pilot_dir, study_dir, study), reservations.values())
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as work:
@@ -185,7 +194,7 @@ def freeze(out, jdk, evidence, pilot_dir, study_dir, smoke=False, leads=()):
                 if not source.name.startswith("test_"):
                     shutil.copy2(source, runtime / source.name)
         # Only synthetic runtime inputs and aggregate provenance travel to the worker.
-        config.update(smoke=smoke, leads=sorted(set(leads)), priorEligible=eligible,
+        config.update(previous=sorted(reservations), smoke=smoke, leads=sorted(set(leads)), priorEligible=eligible,
                       pilot=pilot_check["manifest"], study=check["manifest"], streams=allocation,
                       reference=check["checks"][:len(read(runtime / "routed.json"))])
         config.pop("audit")  # This belongs to the preparation helper's earlier design.
@@ -204,11 +213,13 @@ def main():
     parser.add_argument("--pilot", type=Path, required=True)
     parser.add_argument("--study", type=Path, required=True)
     parser.add_argument("--smoke", action="store_true")
-    parser.add_argument("--lead", choices=("bid", "expansion", "commodity"),
+    parser.add_argument("--previous", type=Path, action="append", default=[],
+                        help="Exclude all reserved deals of a previous strategy campaign (repeatable)")
+    parser.add_argument("--lead", choices=(*strategy_design.MARKET_FAMILIES, *strategy_design.CARD_FAMILIES),
                         action="append", default=[])
     args = parser.parse_args()
     freeze(args.out.resolve(), args.jdk.resolve(), args.evidence.resolve(), args.pilot.resolve(),
-           args.study.resolve(), args.smoke, args.lead)
+           args.study.resolve(), args.smoke, args.lead, args.previous)
 
 
 if __name__ == "__main__":

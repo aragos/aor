@@ -49,10 +49,20 @@ def fixtures(root, config):
         yield dict(fixture["request"], roster="incumbent", model=model, trace=False, arms=arms), previous
     four = next(g["request"] for g in games if g["request"]["count"] == 4)
     base = dict(four, model=model, trace=False, roster="incumbent")
-    for key in ("bid", "expansion", "commodity", "names", "purchase"):
-        yield dict(base, arms={"base": design.HARD}, sample=dict(family=key, skip=0, salt=37)), {}
+    three = next(g["request"] for g in games if g["request"]["count"] == 3)
     six = next(g["request"] for g in games if g["request"]["count"] == 6)
     danger = dict(six, model=model, trace=False, roster="incumbent")
+    # Reserved regression deals include a six-seat avoidable self-hit and an ordinary
+    # three-seat leader with a usable discount. A missed opportunity cannot verify routing.
+    examples = {"black-death": dict(danger, seed=92020),
+                "leader": dict(three, seed=92017, model=model, trace=False, roster="incumbent")}
+    for key in design.FAMILIES:
+        yield dict(examples.get(key, base), arms={"base": design.HARD},
+                   sample=dict(family=key, skip=0, salt=37)), {}
+    policies = {"black-death": dict(weights={"ownLoss": -1., "rivalMarkers": 1.}, threshold=0.),
+                "leader": dict(weights={"unfundedCredit": -1., "protection": -1.}, threshold=0.)}
+    yield dict(examples["black-death"], arms=dict(hard=design.HARD,
+               cards=dict(design.HARD, policies=policies))), {}
     for focus in ("late", "danger", "economy"):
         yield dict(danger, arms={"base": design.HARD},
                    sample=dict(family="purchase", focus=focus, skip=0, salt=37)), {}
@@ -74,6 +84,14 @@ async def verify(root, config, hosts):
             for job, previous in fixtures(root, config):
                 result = await asyncio.wait_for(worker.play(job), 300)
                 arms = result["arms"]
+                family = job.get("sample", {}).get("family")
+                if family in ("black-death", "leader"):
+                    signal = "avoidableSelfHarm" if family == "black-death" else "affordableSaving"
+                    sample = result["sample"]
+                    if not sample or sample["baseline"].get(signal, 0) <= 0:
+                        raise ValueError(f"{host} missed the {family} intervention fixture")
+                if "cards" in arms and not arms["cards"]["switches"]:
+                    raise ValueError(f"{host} failed to apply card policies")
                 for key, reference in previous.items():
                     if key == "plan":
                         continue

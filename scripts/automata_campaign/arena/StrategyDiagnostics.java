@@ -26,6 +26,13 @@ final class StrategyDiagnostics {
 
     private final PlayerId focal;
     private final Map<String, Object> metrics = new LinkedHashMap<>();
+    private int blackDeathPlays;
+    private int selfHits;
+    private int avoidableSelfHarm;
+    private int leaderPlays;
+    private int unfundedCredit;
+    private int protectedLeaders;
+    private int protectionPaid;
     private int cardMisery;
     private int recovered;
     private int relief;
@@ -36,6 +43,24 @@ final class StrategyDiagnostics {
 
     StrategyDiagnostics(PlayerId focal) {
         this.focal = focal;
+    }
+
+    /** Count the selected play, including compelled plays, even when no model was active. */
+    void card(ReleasedHard.Decision work, String selected) {
+        var family = StrategyOptions.cardFamily(work, selected);
+        if (!"leader".equals(family) && !"black-death".equals(family)) return;
+        var features = StrategyOptions.cards(family, work, selected).getFirst().features();
+        if (family.equals("black-death")) {
+            blackDeathPlays++;
+            if (features.get("ownMarkers") > 0 || features.get("ownTokens") > 0) selfHits++;
+            avoidableSelfHarm += features.get("avoidableSelfHarm").intValue();
+        } else {
+            leaderPlays++;
+            unfundedCredit += features.getOrDefault("unfundedCredit", 0.).intValue();
+            int paid = features.get("protection").intValue();
+            if (paid > 0) protectedLeaders++;
+            protectionPaid += paid;
+        }
     }
 
     /** Quote Hard before applying the chosen move. Only a real terminal transition counts. */
@@ -115,6 +140,13 @@ final class StrategyDiagnostics {
             throw new IllegalStateException("Focal observations disagree with terminal game");
         }
         totals("");
+        metrics.put("blackDeathPlays", blackDeathPlays);
+        metrics.put("selfHits", selfHits);
+        metrics.put("avoidableSelfHarm", avoidableSelfHarm);
+        metrics.put("leaderPlays", leaderPlays);
+        metrics.put("unfundedCredit", unfundedCredit);
+        metrics.put("protectedLeaders", protectedLeaders);
+        metrics.put("protectionPaid", protectionPaid);
         metrics.put("trigger", trigger.label);
         metrics.put("chaosTurn", chaosTurn);
         metrics.put("fatalOverride", trigger == Cause.ADVANCE && replacedSafeRecommendation ? 1 : 0);

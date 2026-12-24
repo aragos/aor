@@ -243,6 +243,8 @@ public final class CampaignArena {
                         prefix -> ActivityPlanning.INSTANCE.preview(state, actor, prefix));
                     if (seat == focal) diagnostics.purchase(work.view(), hard, chosen);
                 } else if (controller != null) chosen = controller.choose(seat, work, chosen);
+                if (diagnostics != null && seat == focal && decision.equals("play-cards"))
+                    diagnostics.card(work, chosen);
                 if (originDigest == null && controller instanceof ForkController fork && fork.atOrigin()) {
                     if (actors.size() != 1 || seat != focal || !decision.equals("purchase-advances"))
                         throw new IllegalStateException("A fork requires a single focal purchase.");

@@ -15,6 +15,11 @@ import runner
 from test_diagnosis import arm
 
 
+# Two rotations at a four-seat table. Replication plays three arms, each probe plays two.
+REHEARSAL_DEALS = 8 * (1 + len(design.FAMILIES))
+REHEARSAL_EXECUTIONS = 8 * (3 + 2 * len(design.FAMILIES))
+
+
 def config():
     return dict(smoke=True, priorEligible=[], leads=[],
                 streams=dict(mix=33, stride=5, offset=70214),
@@ -74,8 +79,8 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual("paused", paused["state"])
         self.assertEqual(finished["deadline"], paused["deadline"])
         self.assertEqual("complete", finished["state"])
-        self.assertEqual(48, len(set(first.calls + second.calls)))
-        self.assertEqual(104, finished["charged"])
+        self.assertEqual(REHEARSAL_DEALS, len(set(first.calls + second.calls)))
+        self.assertEqual(REHEARSAL_EXECUTIONS, finished["charged"])
         self.assertFalse((self.root / "review.json").exists())
 
     def test_diagnostics_are_regenerated_from_sealed_evidence(self):
@@ -83,6 +88,7 @@ class RunnerTest(unittest.TestCase):
         path = self.root / "results/replication.md"
         original = path.read_text()
         self.assertIn("learner minus hard", original)
+        self.assertIn("Black Death", original)
         path.unlink()
         self.execute(Lane(lambda _: self.fail("Unexpected new work")))
         self.assertEqual(original, path.read_text())
@@ -101,7 +107,7 @@ class RunnerTest(unittest.TestCase):
         finished = self.execute(remote, local)
         self.assertIn(remote.calls[0], local.calls)
         self.assertEqual(3, finished["retryCharged"])
-        self.assertEqual(104, finished["completedExecutions"]["local"])
+        self.assertEqual(REHEARSAL_EXECUTIONS, finished["completedExecutions"]["local"])
 
     def test_corrupt_reply_reissues_the_same_seed_with_a_new_reservation(self):
         def corrupt_first(job):
@@ -112,8 +118,8 @@ class RunnerTest(unittest.TestCase):
         finished = self.execute(lane)
         self.assertEqual(lane.calls[0], lane.calls[1])
         self.assertEqual(finished["retryCharged"], 3)
-        self.assertEqual(finished["charged"], 107)
-        self.assertEqual(finished["completedExecutions"], {"local": 104})
+        self.assertEqual(finished["charged"], REHEARSAL_EXECUTIONS + 3)
+        self.assertEqual(finished["completedExecutions"], {"local": REHEARSAL_EXECUTIONS})
 
     def test_indefinitely_corrupt_worker_stops_at_four_charged_attempts(self):
         def corrupt(job):
@@ -139,7 +145,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual([remote.calls[0]] * 2, remote.calls)
         self.assertIn(remote.calls[0], local.calls)
         self.assertEqual(6, status["retryCharged"])
-        self.assertEqual({"local": 104}, status["completedExecutions"])
+        self.assertEqual({"local": REHEARSAL_EXECUTIONS}, status["completedExecutions"])
 
     def test_invalid_result_stops_without_producing_review(self):
         def reject(job):
@@ -183,6 +189,16 @@ class ProtocolTest(unittest.TestCase):
         del self.result["arms"]["alternative"]["diagnostics"]["cardMisery7"]
         with self.assertRaisesRegex(ValueError, "diagnostics"):
             design.validate(self.job, self.result)
+
+    def test_impossible_card_totals_rejected_even_when_a_probe_misses(self):
+        for change in (dict(selfHits=1), dict(blackDeathPlays=1, avoidableSelfHarm=1),
+                       dict(unfundedCredit=1), dict(protectedLeaders=1, protectionPaid=1),
+                       dict(leaderPlays=1, protectedLeaders=1), dict(protectionPaid=5)):
+            with self.subTest(change=change):
+                for arm in self.result["arms"].values():
+                    arm["diagnostics"].update(dict.fromkeys(design.CARD_MEASURES, 0), **change)
+                with self.assertRaisesRegex(ValueError, "card play diagnostics"):
+                    design.validate(self.job, self.result)
 
     def test_contradictory_elimination_rejected(self):
         self.result["arms"]["base"]["score"] = None

@@ -118,7 +118,8 @@ class ProgramTest(unittest.TestCase):
     def test_worst_case_section_and_total_charges(self):
         run = SimulatedRun()
         asyncio.run(program.execute(run))
-        for name in ("bid-3-test", "expansion-3-test", "commodity-4-test", "reply-test",
+        for name in ("bid-3-test", "expansion-3-test", "commodity-3-test", "reply-test",
+                     "black-death-3-test", "leader-3-test",
                      "purchase-2-test", "purchase-ablation", "joint-markets", "joint-cards",
                      "ablation", "confirm"):
             self.assertIn(name, run.banks)
@@ -179,8 +180,35 @@ class ProgramTest(unittest.TestCase):
             base = experiments.policy(arms["candidate"], n)
             reverted = experiments.policy(arms["without-purchase"], n)
             self.assertEqual(reverted["purchase"], "hard")
-            self.assertEqual(set(reverted["policies"]), {"bid", "commodity", "expansion"})
+            self.assertEqual(set(reverted["policies"]), {"bid", "commodity", "expansion", "black-death", "leader"})
             self.assertEqual(reverted["policies"], experiments.trim(base, "purchase")["policies"])
+
+    def test_cards_compare_components_and_joint_play_on_the_same_background(self):
+        run = SimulatedRun(eligible=[])
+        asyncio.run(program.execute(run))
+        arms = run.banks["joint-cards"]["arms"]
+        self.assertEqual(set(arms), {"candidate", "base", "black-death", "leader", "commodity"})
+        for n in design.COUNTS:
+            combined = experiments.policy(arms["candidate"], n)
+            base = experiments.policy(arms["base"], n)
+            for family in design.CARD_FAMILIES:
+                single = experiments.component(base, family, combined["policies"][family])
+                self.assertEqual(experiments.policy(arms[family], n), single)
+                removed = run.banks["ablation"]["arms"]["without-" + family]
+                self.assertEqual(experiments.policy(removed, n), experiments.trim(combined, family))
+
+    def test_leader_priority_keeps_the_other_card_experiments(self):
+        run = SimulatedRun(abstain=True)
+        run.config["leads"] = ["leader"]
+        asyncio.run(program.cards(run, design.HARD))
+        self.assertEqual(run.events[:3], ["leader-1-fit", "black-death-1-fit", "commodity-1-fit"])
+
+    def test_black_death_samples_first_opportunity_on_every_deal(self):
+        config = configuration()
+        spec = experiments.sample_plan(config, design.HARD, "black-death")
+        probes = [design.job(config, spec, 1, i, {})["sample"] for i in range(32)]
+        self.assertEqual({0}, {p["skip"] for p in probes})
+        self.assertGreater(len({p["salt"] for p in probes}), 1)
 
     def test_qualification_locks_all_groups_before_reading_independent_results(self):
         run = SimulatedRun(planned=(3, 6))
@@ -228,17 +256,18 @@ class ProgramTest(unittest.TestCase):
         result = asyncio.run(program.execute(run))
         self.assertIsNone(result["final"])
         self.assertEqual(run.events, ["replication", "sample-names", "sample-purchase",
-                                      "sample-bid", "sample-expansion", "sample-commodity"])
+                                      "sample-bid", "sample-expansion", "sample-black-death",
+                                      "sample-leader", "sample-commodity"])
         self.assertFalse(run.sealed)
         self.assertEqual({3, 4, 5, 6}, {g["count"] for g in run.banks["replication"]["layout"]})
-        self.assertEqual(run.costs["purchase"], 188)
+        self.assertEqual(run.costs["purchase"], 220)
 
     def test_abstaining_models_allow_guarded_followups_and_retire_after_two_misses(self):
         run = SimulatedRun(abstain=True, eligible=[])
         asyncio.run(program.execute(run))
         self.assertEqual(experiments.policy(run.banks["purchase-2-fit"]["arms"]["base"], "6"),
                          purchases.GUARDED)
-        for family in ("bid", "expansion", "commodity"):
+        for family in ("bid", "expansion", "commodity", "black-death", "leader"):
             self.assertEqual([k for k in run.banks if k.startswith(family + "-")],
                              [family + "-1-fit", family + "-2-fit"])
         self.assertNotIn("joint-markets", run.banks)
@@ -254,6 +283,8 @@ class ProgramTest(unittest.TestCase):
         self.assertIn("Block fatal overrides", report)
         self.assertIn("Keep survival forecasts", report)
         self.assertIn("Keep learned purchases with other decisions fixed", report)
+        self.assertIn("Keep Black Death timing and targeting", report)
+        self.assertIn("Keep leader timing and protection", report)
         self.assertIn("results/final-planning.md", report)
 
     def test_follow_up_changes_sampled_states_on_identical_origins(self):

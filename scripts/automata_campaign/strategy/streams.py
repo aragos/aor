@@ -33,11 +33,28 @@ def _overlaps(allocation, excluded):
     return False
 
 
-def allocate(excluded):
-    """Freeze one permutation avoiding all prior streams, including unused final deals."""
+def _reservation(allocation):
+    """Read only the seed reservation, independent of how far the earlier run got."""
+    if (not isinstance(allocation, dict) or type(allocation.get("capacity")) is not int
+            or allocation["capacity"] != CAPACITY
+            or any(type(allocation.get(key)) is not int or not 0 <= allocation[key] < SPACE
+                   for key in ("offset", "stride", "mix"))
+            or allocation["stride"] % 2 == 0 or allocation["mix"] % 2 == 0):
+        raise ValueError("Unsupported previous campaign seed reservation")
+    return {"streams": allocation}
+
+
+def allocate(excluded, previous=()):
+    """Exclude individual seeds and full reservations from earlier strategy manifests.
+
+    Keep the explicit exclusions reusable. Stream earlier reservations anew on each
+    attempt so each prior campaign costs constant memory even if a collision occurs.
+    """
+    reservations = tuple(_reservation(allocation) for allocation in previous)
     prior = set(excluded)
     while True:
         allocation = dict(offset=secrets.randbits(48), stride=secrets.randbits(48) | 1,
                           mix=secrets.randbits(48) | 1, excluded=len(prior), capacity=CAPACITY)
-        if not _overlaps(allocation, prior):
+        reserved = (seed(config, i) for config in reservations for i in range(CAPACITY))
+        if not _overlaps(allocation, prior) and not _overlaps(allocation, reserved):
             return allocation

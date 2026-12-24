@@ -14,6 +14,7 @@ import learning
 
 # Orient each comparison consistently even when the incumbent chose the higher value.
 ANCHOR = {"bid": "amount", "expansion": "attack", "commodity": "sell",
+          "black-death": "ownLoss", "leader": "play",
           "purchase": "survival.headroom", "names": None}
 SEEDS = (0, 1, 2)
 PARTITIONS = ("train", "tune", "check")

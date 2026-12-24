@@ -17,7 +17,7 @@ public final class StrategyDiagnosticsTest {
         model = CampaignArena.JSON.readTree(path.toFile());
     }
 
-    private JsonNode request(int seed, int seat, String purchase) {
+    private ObjectNode request(int seed, int seat, String purchase) {
         ObjectNode match = CampaignArena.JSON.valueToTree(Map.of(
             "seed", seed, "count", 6, "seat", seat, "adopters", List.of(),
             "map", "standard", "drawThree", false, "deckModification", false,
@@ -72,11 +72,48 @@ public final class StrategyDiagnosticsTest {
         assertThat(data.required("stabilization").intValue()).isEqualTo(2);
     }
 
+    private void retargetingChangesTheRecordedSelfHit() throws Exception {
+        var job = request(92020, 0, "hard");
+        var arms = (ObjectNode) job.required("arms");
+        var model = arms.putObject("retarget").put("purchase", "hard")
+            .putObject("policies").putObject("black-death").put("threshold", 0);
+        model.putObject("weights").put("ownLoss", -1.).put("rivalMarkers", 1.);
+
+        JsonNode result = CampaignArena.JSON.valueToTree(StrategyArena.play(arena, job));
+
+        var reference = result.at("/arms/focal/diagnostics");
+        assertThat(reference.required("blackDeathPlays").intValue()).isEqualTo(2);
+        assertThat(reference.required("selfHits").intValue()).isEqualTo(2);
+        assertThat(reference.required("avoidableSelfHarm").intValue()).isEqualTo(1);
+        var retargeted = result.at("/arms/retarget/diagnostics");
+        assertThat(retargeted.required("blackDeathPlays").intValue()).isGreaterThan(0);
+        assertThat(retargeted.required("avoidableSelfHarm").intValue()).isEqualTo(0);
+    }
+
+    private void leaderModelCanDeferUnfundedPlays() throws Exception {
+        var job = request(92020, 0, "hard");
+        var arms = (ObjectNode) job.required("arms");
+        var model = arms.putObject("defer").put("purchase", "hard")
+            .putObject("policies").putObject("leader").put("threshold", 0);
+        model.putObject("weights").put("unfundedCredit", -1.);
+
+        JsonNode result = CampaignArena.JSON.valueToTree(StrategyArena.play(arena, job));
+
+        var reference = result.at("/arms/focal/diagnostics");
+        assertThat(reference.required("leaderPlays").intValue()).isEqualTo(5);
+        assertThat(reference.required("unfundedCredit").intValue()).isEqualTo(3);
+        var deferred = result.at("/arms/defer/diagnostics");
+        assertThat(deferred.required("leaderPlays").intValue()).isGreaterThan(0);
+        assertThat(deferred.required("unfundedCredit").intValue()).isEqualTo(0);
+    }
+
     public static void main(String[] args) throws Exception {
         var tests = new StrategyDiagnosticsTest();
         tests.observationsPreserveHardPlay();
         tests.turnSevenStopsBeforeLaterRecovery();
         tests.frozenLearnerOverridesSafeRecommendation();
         tests.finalCardPlayHasItsOwnTrigger();
+        tests.retargetingChangesTheRecordedSelfHit();
+        tests.leaderModelCanDeferUnfundedPlays();
     }
 }

@@ -68,7 +68,11 @@ QUESTIONS = {
         "survival": "Keep survival forecasts",
         "economy": "Keep economic forecasts",
     },
-    "ablation": {"over-without-purchase": "Keep learned purchases with other decisions fixed"},
+    "ablation": {
+        "over-without-purchase": "Keep learned purchases with other decisions fixed",
+        "over-without-black-death": "Keep Black Death timing and targeting",
+        "over-without-leader": "Keep leader timing and protection",
+    },
 }
 
 
@@ -116,6 +120,8 @@ def diagnostics(db, final=None, *, smoke=False):
             lines.append(f"- [{name}](results/{name}.json) used these sampling priorities for {focus}.")
         for key, label in QUESTIONS.get(name, {}).items():
             for count, scores in sorted(decision["counts"].items()):
+                if key not in scores:
+                    continue
                 effect = scores[key]
                 if not effect["changed"]:
                     result = "No change in play"
