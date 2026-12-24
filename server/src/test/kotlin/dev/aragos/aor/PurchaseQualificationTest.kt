@@ -133,24 +133,24 @@ class PurchaseQualificationTest {
 
         assertThat(version).isEqualTo(CARD_SURPLUS_VERSION)
     }
+}
 
-    /** Reproduce the study's cell order over public setups before applying any policy routing. */
-    private fun studyInventory(): List<Pair<Int, RuleOptions>> {
-        val switches = listOf(false, true)
-        val rules =
-            MapRule.entries
-                .sortedBy(MapRule::commandValue)
-                .map { RuleOptions(map = it) }
-                .flatMap { setup -> switches.map { setup.copy(drawThreeKeepTwo = it) } }
-                .flatMap { setup -> switches.map { setup.copy(deckModification = it) } }
-                .flatMap { setup ->
-                    InitialCardRule.entries.sortedBy(InitialCardRule::commandValue).map {
-                        setup.copy(initialCard = it)
-                    }
+/** Reproduce the study's cell order over public setups before applying any policy routing. */
+internal fun studyInventory(): List<Pair<Int, RuleOptions>> {
+    val switches = listOf(false, true)
+    val rules =
+        MapRule.entries
+            .sortedBy(MapRule::commandValue)
+            .map { RuleOptions(map = it) }
+            .flatMap { setup -> switches.map { setup.copy(drawThreeKeepTwo = it) } }
+            .flatMap { setup -> switches.map { setup.copy(deckModification = it) } }
+            .flatMap { setup ->
+                InitialCardRule.entries.sortedBy(InitialCardRule::commandValue).map {
+                    setup.copy(initialCard = it)
                 }
-                .flatMap { setup -> switches.map { setup.copy(immediateMasterArtDiscard = it) } }
-        return (3..6).flatMap { count ->
-            rules.filter { it.supportsInitialDeal(count) }.map { count to it }
-        }
+            }
+            .flatMap { setup -> switches.map { setup.copy(immediateMasterArtDiscard = it) } }
+    return (3..6).flatMap { count ->
+        rules.filter { it.supportsInitialDeal(count) }.map { count to it }
     }
 }

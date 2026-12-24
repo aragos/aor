@@ -1,6 +1,7 @@
 package dev.aragos.aor
 
 import com.google.common.truth.Truth.assertThat
+import dev.aragos.aor.ai.STRATEGY_VERSION
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -40,7 +41,7 @@ class BotApplicationTest {
                     .containsExactly("HARD", "HARD")
                     .inOrder()
                 assertThat(automation["players"].map { it["policyVersion"].asText() }.distinct())
-                    .containsExactly("aor-hard-2026-12-19-1")
+                    .containsExactly(STRATEGY_VERSION)
                 assertThat(automation.has("runnerId")).isFalse()
                 assertThat(automation["players"].any { it.has("seed") }).isFalse()
             }

@@ -114,7 +114,7 @@ try {
             const seats = new Set(report.decisions.map(row => row.seat));
             assert.deepEqual(seats, new Set(handoff.automation.players.map(bot => bot.id)));
             for (const decision of report.decisions) {
-                assert.equal(decision.version, 'aor-hard-2026-12-19-1');
+                assert.equal(decision.version, 'aor-hard-2026-12-23-1');
                 assert(!decision.timed, 'Ordinary games must not submit timing data.');
                 assert(decision.matched, 'The worker receives the same seat and seed as the offered job.');
                 assert.equal(decision.raw, decision.baseline);

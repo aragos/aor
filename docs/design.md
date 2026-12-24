@@ -271,6 +271,17 @@ After a history edit the server checks the effective setup again before applying
 Other setups keep their existing route. Research runs with a frozen earlier opponent still
 measure that opponent. Verify equivalence or compare afresh before adopting a later candidate.
 
+The December 23 [strategy controller](../ai/src/commonMain/kotlin/dev/aragos/aor/ai/StrategyPolicy.kt)
+adjusts token bids and advance purchases at three through six seats, plus commodity timing at
+three seats. The [selection](../server/src/main/resources/automata/strategy-2026-12-23.json)
+applies to ordinary new games that count event rebuilds. The worker uses its existing checkpoint.
+The server composes the strategy with any applicable market bid and replaces the December 19
+purchase evaluator. It uses the acting seat’s offers, current projections and publicly revealed
+discards. An agreed card play takes precedence. Threshold ties keep the predecessor’s choice.
+A strategy seat outside the selection after a history edit falls back to the earlier Hard
+controller for those settings. Existing seats and both opt-in purchase study arms keep their
+recorded behavior.
+
 ### Optional playtesting
 
 Only the sole human in an eligible new game can opt in. Every automated seat in that game

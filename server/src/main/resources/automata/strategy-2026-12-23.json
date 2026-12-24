@@ -1,0 +1,2054 @@
+[
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 3,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 4,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 5,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "european",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "commodity-only",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": false,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-events",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": false,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "any",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": false,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  },
+  {
+    "count": 6,
+    "deckModification": true,
+    "drawThree": true,
+    "immediateMasterArtDiscard": true,
+    "initialCard": "no-crusades",
+    "map": "standard",
+    "rebuiltMarkerBonus": "include"
+  }
+]

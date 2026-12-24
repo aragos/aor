@@ -52,7 +52,7 @@ async function openBotRoom(count, version, options = {}) {
     assert.equal(opening.game.rules.map, options.map === 'european' ? 'EUROPEAN' : 'STANDARD');
 }
 
-async function verifyOpeningTokenPurchases(marketBids) {
+async function verifyOpeningTokenPurchases() {
     await page.evaluate(`window.observeTokenBids = true`);
     await send('bid-capital 40');
     const choosing = await waitState(snapshot => snapshot.legalChoices.commands.includes('choose-capital venice'),
@@ -64,8 +64,8 @@ async function verifyOpeningTokenPurchases(marketBids) {
     assert.deepEqual(sealed.game.revealedTokenPurchases, {});
     const revealed = await send('buy-tokens 0');
     const bids = await page.evaluate('window.observedTokenBids');
-    assert.equal(Object.values(bids.jobs).some(job => Object.keys(job.responses).length > 0), marketBids,
-        'The live setup determines whether workers receive market bid replacements');
+    assert(Object.values(bids.jobs).some(job => Object.keys(job.responses).length > 0),
+        'At least one live strategy seat receives token bid replacements');
     for (const bot of sealed.automation.players) {
         const job = bids.jobs[bot.id];
         const baseline = bids.workers[bot.id];
@@ -335,20 +335,16 @@ try {
     await waitState(snapshot => snapshot.status === 'ABANDONED', 'creator consent includes separate bot agreements');
     await page.wait(`document.querySelector('.bot-controls').textContent.includes('ended')`, 'terminal automation status');
     assert.equal(await page.evaluate(`document.querySelector('.bot-controls button') === null`), true, 'Closed games expose no automation mutation');
-    for (const [count, version] of [
-        [3, 'aor-hard-2026-12-19-1'],
-        [4, 'aor-hard-2026-12-19-1'],
-        [5, 'aor-hard-2026-11-30-1'],
-        [6, 'aor-hard-2026-12-01-1'],
-    ]) {
-        await openBotRoom(count, version);
-        if (count === 4) await verifyOpeningTokenPurchases(false);
+    const strategy = 'aor-hard-2026-12-23-1';
+    for (const count of [3, 4, 5, 6]) {
+        await openBotRoom(count, strategy);
+        if (count === 4) await verifyOpeningTokenPurchases();
     }
-    await openBotRoom(3, 'aor-hard-2026-12-02-1', {map: 'european'});
-    await openBotRoom(4, 'aor-hard-2026-12-07-1', {map: 'european', 'deck-modification': 'enabled'});
-    await verifyOpeningTokenPurchases(true);
-    await openBotRoom(4, 'aor-hard-2026-12-19-1', {map: 'european'});
-    await verifyOpeningTokenPurchases(true);
+    await openBotRoom(3, strategy, {map: 'european'});
+    await openBotRoom(4, strategy, {map: 'european', 'deck-modification': 'enabled'});
+    await verifyOpeningTokenPurchases();
+    await openBotRoom(4, strategy, {map: 'european'});
+    await verifyOpeningTokenPurchases();
     console.log('Local automated opponents passed: fixed-Hard creation, versioned worker decisions, private bids, draft preservation, single-tab lease/takeover, setup and token flow, pending-worker rewind, explicit resume, phone layout and final abandonment.');
 } finally {
     page.ws.close();

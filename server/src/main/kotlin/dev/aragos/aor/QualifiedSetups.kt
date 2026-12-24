@@ -3,7 +3,10 @@ package dev.aragos.aor
 import com.fasterxml.jackson.databind.JsonNode
 
 /** A frozen list of publicly playable configurations from a controller's qualification study. */
-internal class QualifiedSetups(resource: String) {
+internal class QualifiedSetups(
+    resource: String,
+    private val rebuildRule: RebuiltMarkerBonus = RebuiltMarkerBonus.EXCLUDE,
+) {
     private data class Setup(val playerCount: Int, val rules: RuleOptions)
 
     private val setups =
@@ -18,8 +21,8 @@ internal class QualifiedSetups(resource: String) {
             }
 
     private fun parse(row: JsonNode): Setup {
-        require(row.field("rebuiltMarkerBonus").string() == "exclude") {
-            "The frozen qualification study used the historical event rebuild rule."
+        require(row.field("rebuiltMarkerBonus").string() == rebuildRule.commandValue) {
+            "Expected the frozen ${rebuildRule.commandValue} event rebuild rule."
         }
         return Setup(
             playerCount = row.field("count").integer(),
@@ -42,3 +45,12 @@ internal class QualifiedSetups(resource: String) {
 
     fun includes(state: GameState): Boolean = includes(state.header.players.size, state.rules)
 }
+
+/** A rollback switch changes assignment to new games only. */
+internal fun newAssignmentsEnabled(variable: String): Boolean =
+    when (System.getenv(variable)) {
+        null,
+        "true" -> true
+        "false" -> false
+        else -> error("$variable must be true or false.")
+    }

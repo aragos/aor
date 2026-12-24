@@ -9,6 +9,8 @@ import dev.aragos.aor.ai.MarketBidPolicy
 import dev.aragos.aor.ai.PURCHASE_VERSION
 import dev.aragos.aor.ai.QUALIFIED_OPENING_AND_PATRONAGE_VERSION
 import dev.aragos.aor.ai.QualifiedPurchasePolicy
+import dev.aragos.aor.ai.STRATEGY_VERSION
+import dev.aragos.aor.ai.StrategyPolicy
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -83,12 +85,83 @@ class BotAutomationTest(private val postgres: Boolean) {
         resumeStoredCheckpoint("aor-hard-2026-11-22-2")
 
     @Test
-    fun newPurchaseSeatKeepsQualifiedFourPlayerMarketBids() =
+    fun storedPurchaseSeatCanResumeAndSubmitItsSealedBid() =
+        resumeStoredCheckpoint(PURCHASE_VERSION)
+
+    @Test
+    fun storedStrategySeatCanResumeAndSubmitItsSealedBid() =
+        resumeStoredCheckpoint(STRATEGY_VERSION)
+
+    @Test
+    fun strategyReceivesTheMarketAdjustedBidBeforeChoosingItsReplacement() =
         AutomationFixture(
                 postgres,
                 bots = 3,
                 rules = RuleOptions(map = MapRule.EUROPEAN),
                 version = null,
+            )
+            .use { fixture ->
+                fixture.prepareTokenPurchase()
+                val job = fixture.claim().observations.single()
+                val state = fixture.service.store.read(fixture.game.gameId).state()
+                val view = state.viewForDecision(job.seat)
+                val market = MarketBidPolicy.responses(job.observation, view)
+                val strategy =
+                    StrategyPolicy.responses(job.observation, view, state.publiclyDiscardedCards)
+
+                assertThat(job.policyVersion).isEqualTo(STRATEGY_VERSION)
+                assertThat(market).isNotEmpty()
+                assertThat(strategy).isNotEmpty()
+                for (candidate in job.observation.candidates) {
+                    val raw = candidate.command
+                    val predecessor = market[raw] ?: raw
+                    assertThat(job.commandResponses.orEmpty()[raw] ?: raw)
+                        .isEqualTo(strategy[predecessor] ?: predecessor)
+                }
+            }
+
+    @Test
+    fun strategyUsesItsOwnPurchaseScorerOnAPreviouslyQualifiedSetup() =
+        AutomationFixture(postgres, version = null).use { fixture ->
+            fixture.prepareBotAdvance()
+            val job = fixture.claim().observations.single()
+            val state = fixture.service.store.read(fixture.game.gameId).state()
+            val expected =
+                StrategyPolicy.responses(
+                    job.observation,
+                    state.viewForDecision(job.seat),
+                    state.publiclyDiscardedCards,
+                )
+
+            assertThat(job.policyVersion).isEqualTo(STRATEGY_VERSION)
+            assertThat(expected).isNotEmpty()
+            assertThat(job.commandResponses).isEqualTo(expected)
+        }
+
+    @Test
+    fun strategySeatFallsBackToIncumbentPurchasesUnderHistoricalScoring() =
+        AutomationFixture(postgres, version = STRATEGY_VERSION).use { fixture ->
+            fixture.prepareBotAdvance()
+            val job = fixture.claim().observations.single()
+            val current = fixture.service.store.read(fixture.game.gameId).state()
+            val state = current.copy(header = current.header.copy(eventRebuildBonusFromTurn = null))
+            val view = state.viewForDecision(job.seat)
+            val expected = QualifiedPurchasePolicy.responses(job.observation, view)
+
+            val responses =
+                ProjectedBotPolicy(STRATEGY_VERSION, state).responses(job.observation, view, null)
+
+            assertThat(expected).isNotEmpty()
+            assertThat(responses).isEqualTo(expected)
+        }
+
+    @Test
+    fun storedPurchaseSeatKeepsQualifiedFourPlayerMarketBids() =
+        AutomationFixture(
+                postgres,
+                bots = 3,
+                rules = RuleOptions(map = MapRule.EUROPEAN),
+                version = PURCHASE_VERSION,
             )
             .use { fixture ->
                 fixture.prepareTokenPurchase()
@@ -104,7 +177,7 @@ class BotAutomationTest(private val postgres: Boolean) {
 
     @Test
     fun purchaseSeatProjectsResponsesFromTheActingSeatsLegalAdvanceOffers() =
-        AutomationFixture(postgres, version = null).use { fixture ->
+        AutomationFixture(postgres, version = PURCHASE_VERSION).use { fixture ->
             fixture.prepareBotAdvance()
             val job = fixture.claim().observations.single()
             val state = fixture.service.store.read(fixture.game.gameId).state()
