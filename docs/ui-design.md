@@ -158,6 +158,11 @@ Keep the discussion readable for spectators and after the phase.
 Show proposal and response controls only to eligible seats during ordinary Play Cards. Inspecting
 an invitation or receiving a response preserves the current card choice. In Game options, players
 can enable **Always decline agreement offers** for their seat in this game.
+
+When a bot would play ahead of a human, the creator can open **View agreements** or select
+**Let opponents play** in the decision panel. Keep the latter available in Agreements and
+enable it once the bots have considered the displayed discussion. Continuing does not answer
+offers or pass the human’s turn.
 [Table agreements](design.md#table-agreements) owns timing, payout bands and the meaning of consent.
 
 Plans distinguish drafts, saved review and explicit offline authority. Help lives on planning actions.

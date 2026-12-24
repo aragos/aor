@@ -114,6 +114,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
         else if (activityPinned) setWorkspace(previousWorkspace.current);
     }, [activityPinned, setWorkspace, workspace]);
     const agreements = liveSnapshot.agreements;
+    const reviewingCards = botAutomation?.reviewingCards && !actuallyActing && liveSnapshot.prompt;
     const showAgreements = !!agreements && (!!agreements.windowId || agreements.offers.length > 0);
     const notes = humanSeat && requestNotes &&
         <PlayerNotes key={humanSeat} open={workspace === 'notes'} request={requestNotes}/>;
@@ -419,14 +420,21 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                         <div className="decision-heading">
                             {spectator && <p className="eyebrow">{t('table.publicInformationOnly')}</p>}
                             {finished && <p className="eyebrow">{t('game.finished')}</p>}
-                            {!inactive && !finished && <div className={`decision-status ${actuallyActing ? 'is-ready' : 'is-waiting'}`} role="status">
+                            {reviewingCards && botAutomation ? <div className="decision-status is-ready">
+                                <strong role="status"><LabelMessage text={t('bots.beforeCards')}
+                                    values={{player: <PlayerLabels snapshot={liveSnapshot} ids={reviewingCards.players}/>}}/></strong>
+                                {workspace !== 'agreements' && <button type="button" className="secondary"
+                                    onClick={openAgreements}>{t('agreements.view')}</button>}
+                                <button type="button" className="bot-card-continue" disabled={requestBusy || !botAutomation.readyToPlay}
+                                    onClick={botAutomation.continueCards}>{t('bots.continueCards')}</button>
+                            </div> : !inactive && !finished && <div className={`decision-status ${actuallyActing ? 'is-ready' : 'is-waiting'}`} role="status">
                                 <strong>{t(actuallyActing ? 'table.yourMove' : 'prompt.waitingFor')}</strong>
                                 {!actuallyActing && liveSnapshot.prompt && <span className="waiting-players"><PlayerLabels snapshot={liveSnapshot} ids={liveSnapshot.prompt.players}/></span>}
                             </div>}
                             {!objectAction && <span className="mobile-selected">{province ? <ProvinceLabel snapshot={snapshot} id={province.id}/> : ''}</span>}
                             {snapshot.game.activity?.actor && snapshot.game.activity.decisionPlayer && snapshot.game.activity.actor !== snapshot.game.activity.decisionPlayer && <p className="interrupt-owner">{t('table.resumes')}: <PlayerLabel snapshot={snapshot} id={snapshot.game.activity.actor}/></p>}
                         </div>
-                    {workspace !== 'agreements' && <AgreementReminders snapshot={liveSnapshot} open={openAgreements}/>}
+                    {workspace !== 'agreements' && <AgreementReminders snapshot={liveSnapshot} open={reviewingCards ? undefined : openAgreements}/>}
                     <AbandonmentStatus snapshot={liveSnapshot} busy={requestBusy} write={writeAbandonment}/>
                     {expansionPlayer?.poolAvailable && <div className="pool-summary" role="status">
                         <PlayerLabel snapshot={snapshot} id={expansionPlayer.id}/>

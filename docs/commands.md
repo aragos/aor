@@ -243,11 +243,14 @@ Live snapshots project the public offers, signatures and responses in `agreement
 viewer's available operations. Successful writes keep the gameplay revision. Use the owner's
 `agreementReceipts` to reconcile an uncertain write. Exact retries are idempotent within the last
 64 writes per seat. Clients may send `expectedAgreementVersion` for optimistic concurrency across
-public agreement changes. The version counts proposals and response events.
+public agreement changes. Live snapshots and leased bot work share the same `agreementVersion`,
+which counts proposals and response events.
 
 Automated seats use `POST /api/games/{id}/bots/agreements`, with `runnerId`, `epoch`, `seat` and
 the `expectedAgreementVersion` from the leased runner's work. The route returns the updated bot
-work. The preference operation belongs to human seats. See the [agreement design](design.md#table-agreements).
+work. During an automatic phase review, leased work may contain `agreementSeats` while `paused`
+still blocks gameplay commands. The preference operation belongs to human seats.
+See the [agreement design](design.md#table-agreements).
 
 ## Private activity plans
 

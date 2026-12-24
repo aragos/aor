@@ -3,7 +3,15 @@ package dev.aragos.aor
 internal object AgreementService {
     /** Changes on public proposals and responses, including automatic declines. */
     fun publicVersion(game: StoredGame): Int =
-        game.agreements.offers.sumOf { 1 + it.responses.size }
+        publicVersion(game.agreements.offers, AgreementOffer::responses)
+
+    fun publicVersion(view: AgreementsView): Int =
+        publicVersion(view.offers, AgreementOfferView::responses)
+
+    private inline fun <T> publicVersion(
+        offers: List<T>,
+        responses: (T) -> List<AgreementResponse>,
+    ): Int = offers.size + offers.sumOf { responses(it).size }
 
     fun botWrite(
         service: GameService,

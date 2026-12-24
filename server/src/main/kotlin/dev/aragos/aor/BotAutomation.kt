@@ -54,7 +54,8 @@ data class BotOperationReceipt(
  * Receipts are bounded reconciliation facts and survive rewind; they never replay bot decisions.
  * [pauseAfterPhase] is the creator's game-wide pacing setting. [pausedAfterPhase] records the
  * reviewed phase and [pausedAfterPlayer] identifies the automated seat for a sequential activity. A
- * shared reveal or a phase pause saved before seat-level pacing has no seat.
+ * shared reveal or a phase pause saved before seat-level pacing has no seat. A phase review can
+ * hold a lease for table agreements only. An explicit pause always revokes the lease.
  */
 data class BotRunnerState(
     val epoch: Int = 0,
@@ -79,8 +80,8 @@ data class BotRunnerState(
         require(pausedAfterPlayer == null || pausedAfterPhase != null) {
             "A reviewed seat requires a completed phase."
         }
-        require(!paused || runnerId == null) {
-            "Paused automated players cannot retain an active browser lease."
+        require(!paused || pausedAfterPhase != null || runnerId == null) {
+            "An explicit pause cannot retain an active browser lease."
         }
         require(runnerId == null || GameDocuments.GAME_ID_PATTERN.matches(runnerId)) {
             "Browser runner identifiers must be canonical UUIDs."
@@ -124,7 +125,10 @@ data class BotDecisionWork(
     val commandResponses: Map<String, String>? = null,
 )
 
-/** Creator-only work. Each observation belongs only to its acting automated seat. */
+/**
+ * Creator-only work. Each observation belongs only to its acting automated seat. During a phase
+ * review, [paused] blocks commands but [agreementSeats] may still invite negotiation.
+ */
 data class BotWork(
     val revision: Int,
     val epoch: Int,
@@ -177,6 +181,8 @@ internal object BotAutomation {
                     paused = false,
                     pausedAfterPhase = null,
                     pausedAfterPlayer = null,
+                    runnerId = null,
+                    leaseUntil = 0,
                 )
         )
     }
@@ -316,36 +322,8 @@ internal object BotAutomation {
                             current.copy(botRunner = runner.copy(leaseUntil = now + LEASE_MILLIS))
                         }
                         "claim",
-                        "resume" -> {
-                            if (
-                                operation == "claim" &&
-                                    runner.runnerId != null &&
-                                    runner.runnerId != runnerId &&
-                                    runner.leaseUntil > now
-                            ) {
-                                throw ServiceFailure(409, "BOT_RUNNER_BUSY")
-                            }
-                            if (operation == "claim" && runner.paused) current
-                            else
-                                current.copy(
-                                    botRunner =
-                                        runner.copy(
-                                            epoch =
-                                                if (
-                                                    operation == "claim" &&
-                                                        runner.runnerId == runnerId &&
-                                                        runner.leaseUntil > now
-                                                ) {
-                                                    runner.epoch
-                                                } else nextEpoch(runner),
-                                            paused = false,
-                                            pausedAfterPhase = null,
-                                            pausedAfterPlayer = null,
-                                            runnerId = runnerId,
-                                            leaseUntil = now + LEASE_MILLIS,
-                                        )
-                                )
-                        }
+                        "resume" ->
+                            lease(current, runner, runnerId, now, resume = operation == "resume")
                         else -> throw ServiceFailure(400, "INVALID_REQUEST")
                     }
                 val closed = GameAbandonment.abandonForChaos(updated)
@@ -358,6 +336,35 @@ internal object BotAutomation {
                 } else closed
             }
         return work(stored, now)
+    }
+
+    private fun BotRunnerState.canLease(game: StoredGame): Boolean =
+        !paused || (pausedAfterPhase != null && game.state().stage == Stage.PLAY_CARDS)
+
+    private fun lease(
+        game: StoredGame,
+        runner: BotRunnerState,
+        runnerId: String,
+        now: Long,
+        resume: Boolean,
+    ): StoredGame {
+        if (!resume && !runner.canLease(game)) return game
+        val renewing = !resume && runner.leaseUntil > now
+        if (renewing && runner.runnerId != runnerId) throw ServiceFailure(409, "BOT_RUNNER_BUSY")
+        val next =
+            if (resume) {
+                runner.copy(paused = false, pausedAfterPhase = null, pausedAfterPlayer = null)
+            } else {
+                runner
+            }
+        return game.copy(
+            botRunner =
+                next.copy(
+                    epoch = if (renewing) runner.epoch else nextEpoch(runner),
+                    runnerId = runnerId,
+                    leaseUntil = now + LEASE_MILLIS,
+                )
+        )
     }
 
     fun read(
@@ -375,7 +382,9 @@ internal object BotAutomation {
         // A command that caused a phase pause can reconcile a lost response against its receipt.
         val phasePause = runner.pausedAfterPhase != null && epoch == runner.epoch - 1
         if (runner.epoch != epoch && !phasePause) throw ServiceFailure(409, "BOT_STALE_EPOCH")
-        if (!runner.paused && active(game)) requireLease(game, runnerId, epoch, now)
+        if (active(game) && (!runner.paused || runner.runnerId != null)) {
+            requireLease(game, runnerId, epoch, now)
+        }
         return work(game, now)
     }
 
@@ -422,6 +431,7 @@ internal object BotAutomation {
                     return@update current
                 }
                 requireLease(current, runnerId, epoch, now)
+                if (runner.paused) throw ServiceFailure(409, "BOT_PAUSED")
                 if (!active(current)) throw ServiceFailure(422, "GAME_INACTIVE")
                 if (current.revision != expectedRevision)
                     throw ServiceFailure(409, "STALE_REVISION")
@@ -476,9 +486,10 @@ internal object BotAutomation {
 
     internal fun work(game: StoredGame, now: Long): BotWork {
         val runner = requireRunner(game)
-        val paused = runner.paused || !active(game)
-        val leased = !paused && runner.leaseUntil > now
-        val choices = if (leased) readyChoices(game) else emptyMap()
+        val active = active(game)
+        val paused = runner.paused || !active
+        val leased = active && runner.leaseUntil > now && runner.canLease(game)
+        val choices = if (leased && !paused) readyChoices(game) else emptyMap()
         val agreementSeats = if (leased) BotAgreementSeat.from(game, choices) else emptyList()
         return BotWork(
             revision = game.revision,
@@ -577,7 +588,7 @@ internal object BotAutomation {
     internal fun requireLease(game: StoredGame, runnerId: String, epoch: Int, now: Long) {
         val runner = requireRunner(game)
         if (runner.epoch != epoch) throw ServiceFailure(409, "BOT_STALE_EPOCH")
-        if (runner.paused) throw ServiceFailure(409, "BOT_PAUSED")
+        if (!runner.canLease(game)) throw ServiceFailure(409, "BOT_PAUSED")
         if (runner.runnerId != runnerId) throw ServiceFailure(409, "BOT_RUNNER_BUSY")
         if (runner.leaseUntil <= now) throw ServiceFailure(409, "BOT_RUNNER_EXPIRED")
     }

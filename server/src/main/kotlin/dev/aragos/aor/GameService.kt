@@ -63,7 +63,11 @@ data class GameSnapshot(
     val agreements: AgreementsView,
     val agreementReceipts: List<UUID>,
     val playtest: PlaytestView? = null,
-)
+) {
+    /** Counts only discussion events visible at this revision, including in historical views. */
+    val agreementVersion: Int
+        get() = AgreementService.publicVersion(agreements)
+}
 
 data class PlanWriteReceipt(val operationId: String, val version: String)
 
