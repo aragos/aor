@@ -241,6 +241,7 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
     const selectedName = selectedCard ? snapshot.game.hand.find(card => card.reference === selectedCard)?.definition.messageId : null;
     const eligibleCapitalBid = snapshot.legalChoices.commands.includes('bid-capital');
     const prompt = eligibleCapitalBid ? 'bid-capital' : snapshot.prompt?.messageId.slice('prompt.'.length);
+    const purchaseContinuation = prompt?.startsWith('purchase-');
     const competitionProvince = snapshot.game.activity?.competitionProvince;
     const decisionTitle = prompt === 'cathedral' && competitionProvince
         ? <LabelMessage text={t('table.prompt.cathedralProvince')}
@@ -401,7 +402,10 @@ export function GameTable({snapshot: liveSnapshot, busy: requestBusy, submit: se
                     data-action-ready={actuallyActing && !inactive && !finished}>
                     <DecisionActions pass={!spectator && !inactive && canAct && <>
                         {snapshot.legalChoices.commands.includes('pass') &&
-                            <button type="button" className={`pass-action ${snapshot.prompt?.messageId.startsWith('prompt.purchase-') ? 'purchase-continuation' : ''} ${prompt === 'renaissance' ? 'renaissance-pass' : ''}`} disabled={busy} onClick={() => { void submit('pass'); }}>{planner.open && <>{t('plan.add')} · </>}{purchasePassLabel(snapshot)}</button>}
+                            <button type="button" className={`pass-action ${purchaseContinuation ? 'purchase-continuation' : ''} ${prompt === 'renaissance' ? 'renaissance-pass' : ''}`}
+                                disabled={busy} onClick={() => { void submit('pass'); }}>
+                                {planner.open && !purchaseContinuation && <>{t('plan.add')} · </>}{purchasePassLabel(snapshot)}
+                            </button>}
                         {snapshot.legalChoices.commands.includes('pass-renaissance') &&
                             <button type="button" className="pass-action renaissance-turn-pass" disabled={busy}
                                 onClick={() => { void submit('pass-renaissance'); }}>{t('action.pass-renaissance')}</button>}

@@ -50,11 +50,14 @@ async function checkPlanningTurnArrival(page, web) {
     await visit(1);
     await page.wait(`document.querySelector('.activity-planner')`, 'waiting player can prepare');
     await page.click('Prepare a plan');
-    await page.wait(`document.querySelector('.pass-action')?.textContent.includes('Add to plan')`, 'unsaved preview');
-    await page.click('Add to plan · Continue to advances');
+    await page.wait(`document.querySelector('.pass-action')?.textContent === 'Continue to advances'`, 'unsaved preview');
+    await page.click('Continue to advances');
     await page.wait(`document.querySelector('[data-advance="URBAN_ASCENDANCY"].available')`, 'planned advance');
     await page.evaluate(`document.querySelector('[data-advance="URBAN_ASCENDANCY"]').click()`);
     await page.wait(`document.querySelector('.decision-panel .advance-decision')`, 'prepared purchase choice');
+    await page.screenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'aor-plan-advance-desktop.png'), 1280, 900);
+    await page.screenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'aor-plan-advance-phone.png'), 390, 844, true);
+    await page.send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
     await page.evaluate(`(() => {
         window.arrivalDraft = document.querySelector('.decision-panel .advance-decision');
         const originalFetch = window.fetch;
@@ -79,8 +82,8 @@ async function checkPlanningTurnArrival(page, web) {
     for (const command of ['pass', 'buy-advance A', 'pass', 'stabilize cash']) await game.send(game.links[0], command);
     await page.wait(`document.querySelector('.decision-status.is-ready') && document.querySelector('.activity-planner[data-editing="true"]') && !document.querySelector('.decision-actions button:disabled')`,
         'turn arrival retains the unsaved preview with a refreshed quote');
-    assert.match(await page.evaluate(`document.querySelector('.pass-action').textContent`), /Add to plan/,
-        'Turn arrival keeps purchase planning controls');
+    assert.match(await page.evaluate(`document.querySelector('.buy-advance-action').textContent`), /^Add to plan · Buy advance/,
+        'Turn arrival keeps the selected advance in planning mode');
     assert.equal(await page.evaluate(`document.querySelector('.decision-panel .advance-decision') === window.arrivalDraft`), true,
         'Other purchases and turn arrival preserve the mounted purchase draft');
     assert.equal((await game.snapshot(game.links[1])).planning.saved, null,
@@ -127,14 +130,19 @@ export async function checkParallelPlanning(page, web) {
         await page.click('Prepare a plan');
         await enabled('.pass-action');
         await assertCompactPlan();
-        await page.click('Add to plan · Continue to advances');
+        await page.click('Continue to advances');
         await enabled('[data-advance="URBAN_ASCENDANCY"].available');
         await page.evaluate(`document.querySelector('[data-advance="URBAN_ASCENDANCY"]').click()`);
         await enabled('.buy-advance-action');
+        const addButtons = await page.evaluate(`[...document.querySelectorAll('.decision-actions button')]
+            .map(button => button.textContent).filter(text => text.includes('Add to plan'))`);
+        assert.equal(addButtons.length, 1, 'Only one action adds the selected advance to the plan');
+        assert.match(addButtons[0], /^Add to plan · Buy advance/);
+        assert.equal(await page.evaluate(`document.querySelector('.pass-action').textContent`), 'Continue to stabilization');
         await page.evaluate(`document.querySelector('.buy-advance-action').click()`);
         await waitPlan(2);
         await enabled('.pass-action');
-        await page.click('Add to plan · Continue to stabilization');
+        await page.click('Continue to stabilization');
         await page.wait(`[...document.querySelectorAll('.simple-action')].some(b => b.textContent.includes('Pay cash') && !b.disabled)`, 'planned stabilization');
         await page.evaluate(`[...document.querySelectorAll('.simple-action')].find(b=>b.textContent.includes('Pay cash')).click()`);
         await waitPlan(fullPlan.length);
@@ -265,7 +273,7 @@ export async function checkParallelPlanning(page, web) {
     await waitPlan(1);
     assert.deepEqual(await planEntries(), ['Upgrade ships · $10'], 'The upgrade replaces the skipped choice');
     await enabled('.pass-action');
-    await page.click('Add to plan · Continue to stabilization');
+    await page.click('Continue to stabilization');
     await page.wait(`[...document.querySelectorAll('.simple-action')].some(b => b.textContent.includes('Pay cash') && !b.disabled)`, 'revised stabilization');
     await page.evaluate(`[...document.querySelectorAll('.simple-action')].find(b=>b.textContent.includes('Pay cash')).click()`);
     await waitPlan(2);
