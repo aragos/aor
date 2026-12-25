@@ -124,6 +124,7 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .workspace-main > [role="tabpanel"] { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .workspace-bar { grid-area: tabs; display: flex; min-width: 0; border-bottom: 1px solid #d6ddcd; container: workspace-bar / inline-size; }
 .workspace-tabs { min-width: 0; flex: 1; }
+.workspace-tabs .table-icon { width: 20px; height: 20px; }
 .workspace-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
 .workspace-tabs { display: flex; align-items: stretch; min-height: 56px; gap: 1.25rem; padding: 0 1.5rem; } .workspace-tabs button { background: transparent; color: var(--ink); border: none; border-radius: 0; padding: .9rem .2rem; font-weight: 700; } .workspace-tabs button[aria-selected=true] { border-bottom: 3px solid #346e61; } .workspace-tabs small { margin-left: .5rem; color: var(--muted); }
 .decision-panel { border-left: 1px solid #d7dece; background: #f8faf2; padding: 1rem; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; } .interrupt-owner { font-size: .8rem; background: #eef0de; padding: .5rem; }
@@ -747,7 +748,7 @@ fieldset.choice-buttons {border: 0; margin: 0; padding: 0; min-width: 0;}
     .workspace-tabs { min-height: 0; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: .25rem; padding: .35rem 0; border-bottom: 0; border-right: 1px solid #d6ddcd; overflow-y: auto; }
     .workspace-tabs button { flex: none; min-height: 44px; padding: .55rem .4rem; border-left: 3px solid transparent; }
     .workspace-tabs button > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .workspace-tabs button > .table-icon { width: 22px; height: 22px; }
+    .workspace-tabs button > .table-icon { width: 24px; height: 24px; }
     .workspace-tabs button > small { display: none; }
     .workspace-tabs button[aria-selected=true] { border-bottom: 0; border-left-color: #346e61; background: #e8efdf; }
     .players-workspace { display: block; grid-area: workspace; min-width: 0; min-height: 0; overflow: auto; }
@@ -1160,7 +1161,7 @@ button.action-pane-toggle { position: relative; align-self: center; flex: 0 0 32
         grid-template-columns: auto; justify-items: center; gap: .1rem; padding-inline: 0;
     }
     .workspace-tabs [data-agreement-attention]::after {
-        position: absolute; grid-area: auto; inset-block-start: .25rem; inset-inline-end: .2rem;
+        position: absolute; grid-area: auto; inset-block-start: 2px; inset-inline-end: 2px;
     }
     .workspace-tabs [data-agreement-attention] .table-icon { grid-row: auto; }
     .workspace-tabs small.agreement-tab-status { grid-column: 1; font-size: .65rem; }

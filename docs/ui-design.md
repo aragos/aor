@@ -67,7 +67,7 @@ Paths are relative to [web/src](../web/src/).
   clicking outside, Escape or Close dismisses the menu. The table has no command log or text
   command entry.
   Personal card-buy permission applies only to a live, owned, legal Urban Ascendancy purchase.
-- Human seats use the **Notes** workspace after Activity, with a notebook icon on phones.
+- Human seats use the **Notes** workspace after Activity, marked with a quill.
   Switching workspaces, inspecting references and playing
   preserve drafts. **Save notes** stores the text for [this seat and game](design.md#private-notes).
   If a newer version exists, keep the draft available while the player reviews the saved text.
