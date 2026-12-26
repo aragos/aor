@@ -29,7 +29,12 @@ interface GameStore {
 
 /** Operational storage supports validated checkpoints without interpreting game rules. */
 interface ManagedGameStore : GameStore {
-    fun ids(after: String? = null, limit: Int = Int.MAX_VALUE): List<String>
+    /** Apply creation dates before counting matching IDs toward [limit]. */
+    fun ids(
+        after: String? = null,
+        limit: Int = Int.MAX_VALUE,
+        created: GameCreationDates = GameCreationDates(null, null),
+    ): List<String>
 
     /** Current consent only. Archived or withdrawn assignments are never study results. */
     fun playtestIds(after: String?, limit: Int): List<String> =
@@ -166,7 +171,7 @@ class FileGameStore(
             next
         }
 
-    override fun ids(after: String?, limit: Int): List<String> {
+    override fun ids(after: String?, limit: Int, created: GameCreationDates): List<String> {
         if (!Files.exists(directory)) return emptyList()
         return Files.list(directory).use { paths ->
             paths
@@ -181,6 +186,13 @@ class FileGameStore(
                 .map { it.fileName.toString().removeSuffix(".json") }
                 .sorted()
                 .filter { after == null || it > after }
+                .filter { id ->
+                    if (created.startMillis == null && created.endMillisExclusive == null) {
+                        return@filter true
+                    }
+                    val timestamp = json.readTree(document(id))["createdAt"] ?: return@filter false
+                    created.includes(timestamp.longInteger())
+                }
                 .limit(limit.toLong())
                 .toList()
         }

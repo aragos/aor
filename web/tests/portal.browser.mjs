@@ -85,6 +85,7 @@ export async function checkPortal(page, web) {
     await page.click('Administration');
     await page.evaluate(`document.querySelector('.game-list-filter select').value='all'; document.querySelector('.game-list-filter select').dispatchEvent(new Event('change', {bubbles:true}))`);
     await page.wait(`document.querySelectorAll('.admin-game').length === 6`, 'administrator list of every game');
+    await checkLogExport(page);
     await page.evaluate(`document.querySelector('.admin-game > summary').click()`);
     await page.click('Abandon game');
     await page.wait(`window.portalRequests.some(request=>request.path.endsWith('/status') && request.body.action==='abandon' && request.body.expectedRevision===4)`, 'revision checked lifecycle action');
@@ -111,11 +112,68 @@ export async function checkPortal(page, web) {
     await page.wait(`document.querySelector('.portal')`, 'regular registered player directory');
     assert.equal(await page.evaluate(`document.querySelectorAll('.game-list-tabs [role=tab]').length`), 2, 'Every registered player has Own games and Other games tabs');
     assert.equal(await page.evaluate(`document.getElementById('games-tab-admin')`), null, 'Administrative controls are separate from spectator access');
+    assert.equal(await page.evaluate("document.querySelector('.log-export')"), null);
     assert.equal(await page.evaluate("document.querySelector('.feedback-inbox-link, .feedback-inbox')"), null);
     assert.equal(await page.evaluate("window.portalRequests.some(r => r.path.startsWith('/api/admin/feedback'))"), false);
     await page.click('Other games');
     await page.wait(`document.querySelector('.game-directory').textContent.includes('Eastern trade routes')`, 'regular players can browse public games');
     console.log('Passed: spectator directory, unique player handles, independent turn favicon, creation, filters, administration, lifecycle and approvals.');
+}
+
+async function checkLogExport(page) {
+    const from = '.log-export input[name=createdFrom]';
+    const through = '.log-export input[name=createdThrough]';
+    const submit = '.log-export button[type=submit]';
+    const queries = () => page.evaluate(`window.portalRequests.filter(r => r.path.startsWith('/api/admin/logs'))
+        .map(r => Object.fromEntries(new URL(r.path, location.origin).searchParams))`);
+    await page.call(() => {
+        window.logDownloads = [];
+        window.portalLogGate = new Promise(resolve => {window.releaseLogPage = resolve;});
+        window.originalAnchorClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = async function () {
+            const bundle = await fetch(this.href).then(response => response.json());
+            window.logDownloads.push({name: this.download, ...bundle});
+        };
+    });
+    await page.fill(from, '2026-12-23');
+    await page.fill(through, '2026-12-22');
+    await page.wait(`document.querySelector('.log-export [role=alert]') && document.querySelector('${submit}').disabled`,
+        'Reversed export dates block the download');
+    assert.deepEqual(await queries(), []);
+
+    await page.fill(through, '2026-12-26');
+    await page.wait(`!document.querySelector('${submit}').disabled`, 'Corrected export dates');
+    await page.screenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'log-export-desktop.png'), 1280, 900);
+    await page.screenshot(join(process.env.AOR_BROWSER_ARTIFACTS, 'log-export-phone.png'), 390, 844, true);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), true, 'Log export fits a phone');
+    await assertTextContrast(page, 'Phone log export', '.log-export');
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.click('Export command logs');
+    await page.wait(`document.querySelector('${submit}').disabled`, 'Export button disabled while waiting for a page');
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.log-export input')].map(field => field.value)`),
+        ['2026-12-23', '2026-12-26']);
+    await page.evaluate('window.releaseLogPage()');
+    await page.wait('window.logDownloads.length === 1', 'Date-filtered game log bundle');
+    const bundle = await page.evaluate('window.logDownloads[0]');
+    const dates = {limit: '20', createdFrom: '2026-12-23', createdThrough: '2026-12-26'};
+    assert.equal(bundle.name, 'aor-game-logs.json');
+    assert.deepEqual(bundle.games.map(game => game.createdAt), [Date.UTC(2026, 11, 23), Date.UTC(2026, 11, 26)]);
+    assert.deepEqual(bundle.games[1].bots, {p2: {difficulty: 'HARD', policyVersion: 'aor-hard-2026-12-19-1'}});
+    assert.deepEqual(await queries(), [dates, {...dates, after: bundle.games[0].id}], 'Both dates follow the cursor');
+
+    await page.fill(from, '');
+    await page.fill(through, '2026-12-22');
+    await page.click('Export command logs');
+    await page.wait(`document.querySelector('.log-export [role=status]')?.textContent.includes('No games match')`,
+        'No matches explained without downloading an empty file');
+    assert.deepEqual((await queries()).at(-1), {limit: '20', createdThrough: '2026-12-22'});
+    assert.equal(await page.evaluate('window.logDownloads.length'), 1);
+    await page.click('Clear dates');
+    await page.click('Export all command logs');
+    await page.wait('window.logDownloads.length === 2', 'All games after clearing dates');
+    assert.deepEqual((await queries()).slice(3), [{limit: '20'}, ...bundle.games.map(game => ({limit: '20', after: game.id}))]);
+    assert.equal(await page.evaluate('window.logDownloads[1].games.length'), 3);
+    await page.call(() => {HTMLAnchorElement.prototype.click = window.originalAnchorClick;});
 }
 
 async function checkFeedbackInbox(page) {

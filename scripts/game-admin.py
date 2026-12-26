@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Administrative HTTP client. Credentials and exported logs are never sent to another host."""
 import argparse
+from datetime import date
 import getpass
 import json
 import os
@@ -42,6 +43,16 @@ def write_private(path, value):
         output.write("\n")
 
 
+def utc_date(value):
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("Enter a valid UTC date in YYYY-MM-DD format.") from None
+    if day.isoformat() != value:
+        raise argparse.ArgumentTypeError("Use YYYY-MM-DD format.")
+    return day
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", required=True, help="Application HTTPS origin, with no path")
@@ -56,6 +67,10 @@ def main():
     export = sub.add_parser("export")
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--include-archives", action="store_true")
+    export.add_argument("--created-from", type=utc_date, metavar="YYYY-MM-DD",
+                        help="Include games created on or after this UTC date")
+    export.add_argument("--created-through", type=utc_date, metavar="YYYY-MM-DD",
+                        help="Include games created on or before this UTC date")
     for name in ("validate", "apply"):
         command = sub.add_parser(name)
         command.add_argument("id")
@@ -66,6 +81,9 @@ def main():
         command.add_argument("id")
         command.add_argument("--revision", type=int, required=True)
     args = parser.parse_args()
+    if (args.command == "export" and args.created_from and args.created_through
+            and args.created_from > args.created_through):
+        export.error("--created-from must be on or before --created-through.")
     origin = args.url.rstrip("/")
     parsed = urlparse(origin)
     if parsed.scheme != "https" or not parsed.hostname or parsed.path or parsed.query or parsed.fragment or parsed.username:
@@ -108,6 +126,11 @@ def main():
                 query["after"] = after
             if args.command == "list":
                 query["status"] = args.status
+            elif args.command == "export":
+                if args.created_from:
+                    query["createdFrom"] = args.created_from.isoformat()
+                if args.created_through:
+                    query["createdThrough"] = args.created_through.isoformat()
             page = api(pages[args.command] + "?" + urlencode(query))
             games.extend(page["games"])
             after = page["nextCursor"]

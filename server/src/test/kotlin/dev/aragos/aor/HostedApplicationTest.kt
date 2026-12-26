@@ -22,6 +22,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -1203,6 +1204,135 @@ class HostedApplicationTest(private val postgres: Boolean) {
         val response = get("/api/admin/logs", "alice")
 
         assertThat(response.status).isEqualTo(HttpStatusCode.Forbidden)
+    }
+
+    @Test
+    fun bulkLogsIncludeOnlyTheSavedControllerFieldsForEachPlaytestBot() = withHosted {
+        val game = ratedPlaytest()
+
+        val page = json.readTree(get("/api/admin/logs", "admin").bodyAsText())
+
+        val log = page.field("games").single()
+        val bots = log.field("bots")
+        assertThat(bots.properties().map { it.key }).containsExactly("p2", "p3")
+        for ((seat, saved) in game.bots) {
+            val bot = bots.field(seat.value)
+            assertThat(bot.properties().map { it.key })
+                .containsExactly("difficulty", "policyVersion")
+            assertThat(bot.field("difficulty").string()).isEqualTo(saved.difficulty.name)
+            assertThat(bot.field("policyVersion").string()).isEqualTo(saved.policyVersion)
+        }
+        assertThat(log.has("botRunner")).isFalse()
+        assertThat(log.has("playtest")).isFalse()
+        assertThat(log.toString()).doesNotContain(PLAYTEST_COMMENT)
+    }
+
+    @Test
+    fun individualLogKeepsEachSeatsHistoricalPolicyVersion() = withHosted {
+        val id = existingAutomatedGame().gameId
+        val document = json.readTree(store.document(id)) as ObjectNode
+        (document["bots"]["p3"] as ObjectNode).put("policyVersion", STRATEGY_VERSION)
+        replaceDocument(id, document)
+
+        val log = json.readTree(get("/api/admin/games/$id/log", "admin").bodyAsText())
+
+        val bots = log.field("bots")
+        assertThat(bots["p2"]["difficulty"].string()).isEqualTo("NORMAL")
+        assertThat(bots["p2"]["policyVersion"].string()).isEqualTo(BOT_POLICY_VERSION)
+        assertThat(bots["p3"]["policyVersion"].string()).isEqualTo(STRATEGY_VERSION)
+    }
+
+    @Test
+    fun archivedLogUsesTheAssignmentsInThatArchive() = withHosted {
+        val id = existingAutomatedGame().gameId
+        val admin = hosted.administration
+        val original = admin.log(id)
+        val archive =
+            admin
+                .replaceLog(id, AccountId("admin"), original.revision, original.entries)
+                .archives
+                .single()
+        val current = json.readTree(store.document(id)) as ObjectNode
+        (current["bots"]["p2"] as ObjectNode).put("policyVersion", STRATEGY_VERSION)
+        replaceDocument(id, current)
+
+        val response = get("/api/admin/games/$id/log?archive=$archive", "admin")
+
+        val bots = json.readTree(response.bodyAsText()).field("bots")
+        assertThat(bots["p2"]["policyVersion"].string()).isEqualTo(BOT_POLICY_VERSION)
+    }
+
+    @Test
+    fun legacyHumanOnlyDocumentExportsAnEmptyBotObject() = withHosted {
+        val id = game().gameId
+        val document = json.readTree(store.document(id)) as ObjectNode
+        document.remove(listOf("bots", "botRunner"))
+        replaceDocument(id, document)
+
+        val log = json.readTree(get("/api/admin/games/$id/log", "admin").bodyAsText())
+
+        assertThat(log.field("bots")).isEqualTo(json.createObjectNode())
+    }
+
+    @Test
+    fun logDatesSelectTheWholeUtcDayBeforeApplyingThePageLimit() = withHosted {
+        val start = Instant.parse("2026-12-26T00:00:00Z").toEpochMilli()
+        val end = Instant.parse("2026-12-27T00:00:00Z").toEpochMilli()
+        val ids = List(5) { game().gameId }.sorted()
+        val times = listOf(start - 1, start, end, end - 1, end + 1)
+        for ((id, timestamp) in ids.zip(times)) {
+            store.update(id) { it.copy(createdAt = timestamp) }
+        }
+        val path = "/api/admin/logs?limit=1&createdFrom=2026-12-26&createdThrough=2026-12-26"
+
+        val first = json.readTree(get(path, "admin").bodyAsText())
+        val cursor = first.field("nextCursor").string()
+        val last = json.readTree(get("$path&after=$cursor", "admin").bodyAsText())
+
+        assertThat(first["games"].single()["createdAt"].longInteger()).isEqualTo(start)
+        assertThat(cursor).isEqualTo(ids[1])
+        assertThat(last["games"].single()["id"].string()).isEqualTo(ids[3])
+        assertThat(last.field("nextCursor").isNull).isTrue()
+    }
+
+    @Test
+    fun logExportCanStartFromOneDateWithoutAnEndDate() = withHosted {
+        val older = game()
+        store.update(older.gameId) { it.copy(createdAt = 1) }
+        val recent = game()
+
+        val page =
+            json.readTree(get("/api/admin/logs?createdFrom=1970-01-02", "admin").bodyAsText())
+
+        assertThat(page["games"].single()["id"].string()).isEqualTo(recent.gameId)
+    }
+
+    @Test
+    fun logExportCanEndOnOneDateWithoutAStartDate() = withHosted {
+        val older = game()
+        store.update(older.gameId) { it.copy(createdAt = 1) }
+        game()
+
+        val page =
+            json.readTree(get("/api/admin/logs?createdThrough=1970-01-01", "admin").bodyAsText())
+
+        assertThat(page["games"].single()["id"].string()).isEqualTo(older.gameId)
+    }
+
+    @Test
+    fun invalidLogDatesCannotSilentlyRequestTheFullExport() = withHosted {
+        val invalid =
+            listOf(
+                "createdFrom=2026-02-29",
+                "createdThrough=2026-01",
+                "createdFrom=2026-12-02&createdThrough=2026-12-01",
+                "createdFrom=2026-12-01&createdFrom=2026-12-02",
+            )
+        for (query in invalid) {
+            val response = get("/api/admin/logs?$query", "admin")
+
+            assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
+        }
     }
 
     @Test
