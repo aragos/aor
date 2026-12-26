@@ -113,39 +113,49 @@ class PostgresGameStore(internal val database: PostgresDatabase) : ManagedGameSt
             if (cache.size > 32) cache.remove(cache.keys.first())
         }
 
-    override fun ids(after: String?, limit: Int): List<String> =
-        gameIds(after, limit, playtestsOnly = false)
+    override fun ids(after: String?, limit: Int, created: GameCreationDates): List<String> =
+        gameIds(after, limit, playtestsOnly = false, created = created)
 
     override fun playtestIds(after: String?, limit: Int): List<String> =
         gameIds(after, limit, playtestsOnly = true)
 
-    private fun gameIds(after: String?, limit: Int, playtestsOnly: Boolean): List<String> =
-        database.read { connection ->
-            require(limit > 0) { "A game-ID page requires a positive limit." }
-            val cursor = after?.let(::key)
-            connection
-                .prepareStatement(
-                    """
-                    SELECT id FROM games WHERE (?::uuid IS NULL OR id > ?::uuid)
-                        AND (NOT ? OR document->'playtest'->>'version' IS NOT NULL)
-                    ORDER BY id LIMIT ?
-                    """
-                        .trimIndent()
-                )
-                .use { statement ->
-                    statement.setObject(1, cursor)
-                    statement.setObject(2, cursor)
-                    statement.setBoolean(3, playtestsOnly)
-                    statement.setInt(4, limit)
-                    statement.executeQuery().use { rows ->
-                        buildList {
-                            while (rows.next()) {
-                                add(rows.getString("id"))
-                            }
+    private fun gameIds(
+        after: String?,
+        limit: Int,
+        playtestsOnly: Boolean,
+        created: GameCreationDates = GameCreationDates(null, null),
+    ): List<String> = database.read { connection ->
+        require(limit > 0) { "A game-ID page requires a positive limit." }
+        val cursor = after?.let(::key)
+        connection
+            .prepareStatement(
+                """
+                SELECT id FROM games WHERE (?::uuid IS NULL OR id > ?::uuid)
+                    AND (NOT ? OR document->'playtest'->>'version' IS NOT NULL)
+                    AND (?::bigint IS NULL OR (document->>'createdAt')::bigint >= ?)
+                    AND (?::bigint IS NULL OR (document->>'createdAt')::bigint < ?)
+                ORDER BY id LIMIT ?
+                """
+                    .trimIndent()
+            )
+            .use { statement ->
+                statement.setObject(1, cursor)
+                statement.setObject(2, cursor)
+                statement.setBoolean(3, playtestsOnly)
+                statement.setObject(4, created.startMillis)
+                statement.setObject(5, created.startMillis)
+                statement.setObject(6, created.endMillisExclusive)
+                statement.setObject(7, created.endMillisExclusive)
+                statement.setInt(8, limit)
+                statement.executeQuery().use { rows ->
+                    buildList {
+                        while (rows.next()) {
+                            add(rows.getString("id"))
                         }
                     }
                 }
-        }
+            }
+    }
 
     override fun document(id: String): String = database.read { connection ->
         document(connection, row(connection, id)).toString()

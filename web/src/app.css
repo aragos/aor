@@ -452,6 +452,12 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
 .game-list-tabs button:hover { background: var(--hover-fill); }
 .game-list-filter { display: flex; align-items: center; gap: .5rem; margin: 0; color: var(--muted); font-size: .8rem; font-weight: 400; }
 .game-list-filter select { padding: .45rem .5rem; font-size: .85rem; }
+.log-export { margin-block: 1rem; }
+.log-export-fields { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.log-export-fields label { display: grid; gap: .3rem; margin: 0; min-width: 0; }
+.log-export-fields input { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; padding: .5rem; }
+.log-export-fields :is(input, button) { min-height: 44px; }
+.log-export p { margin: .4rem 0 0; }
 .spectator-list-note { margin-block: .85rem .5rem; font-size: .85rem; }
 @media (max-width: 600px) {
     .portal { padding: .75rem; }
@@ -460,6 +466,8 @@ p { line-height: 1.55; } a { color: var(--link); text-underline-offset: 3px; } l
     .game-list-tabs { width: 100%; }
     .game-list-tabs button { padding-inline: .6rem; font-size: .9rem; }
     .game-list-filter { margin-left: auto; }
+    .log-export-fields label { flex: 1 1 10.5rem; }
+    .log-export-fields button { flex-grow: 1; }
 }
 /* The public directory and optional account form share one lobby. */
 .public-portal {

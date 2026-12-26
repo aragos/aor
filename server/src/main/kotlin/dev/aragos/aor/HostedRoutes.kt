@@ -6,6 +6,8 @@ import io.ktor.server.application.call
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -160,6 +162,10 @@ internal fun Route.hostedRoutes(hosted: HostedServices) {
                     hosted.administration.logs(
                         call.request.queryParameters["after"],
                         call.pageLimit(),
+                        GameCreationDates(
+                            from = call.queryDate("createdFrom"),
+                            through = call.queryDate("createdThrough"),
+                        ),
                     )
                 }
             )
@@ -242,6 +248,17 @@ internal fun Route.hostedRoutes(hosted: HostedServices) {
             }
             call.respondJson(mapOf("purged" to call.gameId()))
         }
+    }
+}
+
+private fun ApplicationCall.queryDate(name: String): LocalDate? {
+    val values = request.queryParameters.getAll(name) ?: return null
+    val text = values.singleOrNull() ?: throw ServiceFailure(400, "INVALID_REQUEST")
+    if (text.length != 10 || text.startsWith("0000")) throw ServiceFailure(400, "INVALID_REQUEST")
+    return try {
+        LocalDate.parse(text)
+    } catch (_: DateTimeParseException) {
+        throw ServiceFailure(400, "INVALID_REQUEST")
     }
 }
 

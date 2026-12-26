@@ -6,7 +6,11 @@ import type {Account, GameSummary} from '../src/api';
 import '../src/app.css';
 
 declare global {
-    interface Window {portalHasTurn: boolean; portalRequests: {path: string; body?: unknown}[]}
+    interface Window {
+        portalHasTurn: boolean;
+        portalRequests: {path: string; body?: unknown}[];
+        portalLogGate?: Promise<void>;
+    }
 }
 const me: Account = {id: 'uid-alice', handle: 'alice', admin: new URLSearchParams(location.search).get('admin') !== 'false', mayCreateGames: true};
 const bob = {...me, id: 'uid-bob', handle: 'bob', admin: false, mayCreateGames: false};
@@ -25,6 +29,10 @@ const otherGames: GameSummary[] = games.map((game, index) => ({
     players: [bob, carol].map(player => ({id: player.id, name: `@${player.handle}`})),
     actionPlayers: index === 2 ? [] : [bob.id],
 }));
+const logs = ['2026-12-23', '2026-12-26', '2026-12-27'].map((day, index) => ({
+    id: games[index].id, createdAt: Date.parse(day),
+    bots: {p2: {difficulty: 'HARD', policyVersion: 'aor-hard-2026-12-19-1'}},
+}));
 const feedback = Array.from({length: 21}, (_, index) => ({
     id: 'report-' + index, gameId: games[0].id, gameName: games[0].name,
     playerId: bob.id, playerName: '@bob', capital: 'venice', turnNumber: 1, stage: 'EXPANSION', revision: 10,
@@ -36,7 +44,7 @@ window.portalRequests = [];
 window.portalHasTurn = true;
 const nativeFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
-    if (input === '/api/playtests/eligibility') return nativeFetch(input, init);
+    if (input === '/api/playtests/eligibility' || String(input).startsWith('blob:')) return nativeFetch(input, init);
     const path = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     window.portalRequests.push({path, body});
@@ -47,6 +55,18 @@ window.fetch = async (input, init) => {
     if (path.startsWith('/api/players?q=')) {
         const query = new URL(path, location.origin).searchParams.get('q') ?? '';
         result = [bob, carol].filter(player => player.handle.includes(query));
+    } else if (path.startsWith('/api/admin/logs?')) {
+        if (!me.admin) throw new Error('Regular player requested game logs');
+        await window.portalLogGate;
+        const params = new URL(path, location.origin).searchParams;
+        const matches = logs.filter(log => {
+            const day = new Date(log.createdAt).toISOString().slice(0, 10);
+            return day >= (params.get('createdFrom') ?? '') && day <= (params.get('createdThrough') ?? '9999-12-31');
+        });
+        // Keep pages small to exercise the browser's cursor loop.
+        const start = matches.findIndex(log => log.id === params.get('after')) + 1;
+        if (params.has('after') && start === 0) throw new Error('Log cursor outside the selected dates');
+        result = {games: matches.slice(start, start + 1), nextCursor: start + 1 < matches.length ? matches[start].id : null};
     } else if (path.startsWith('/api/admin/feedback')) {
         if (!me.admin) throw new Error('Regular player requested admin feedback');
         const url = new URL(path, location.origin);

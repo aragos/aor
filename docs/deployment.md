@@ -125,11 +125,30 @@ log exports include authoritative secrets.
 | `GET /api/admin/players` | Directory/effective creation permissions |
 | `POST /api/admin/players/{uid}/creation` | `{"allowed":true}` grants/revokes creation |
 | `GET /api/admin/playtests?limit=20&after=…` | Current opt-ins, outcomes, controller versions, timing totals and private surveys |
-| `GET /api/admin/logs?limit=20&after=…` | Effective logs, headers/audit; no credential hashes |
+| `GET /api/admin/logs?limit=20&after=…` | Effective logs, headers, audit and automated seat assignments |
 | `GET /api/admin/games/{id}/log[?archive=<name>]` | Current log/archive list or preceding archive |
 | `POST /api/admin/games/{id}/log` | `expectedRevision`, complete `entries`, optional `dryRun:true` |
 | `POST /api/admin/games/{id}/status` | `expectedRevision`, `action:"cancel"` or `"abandon"`; retain history/read access |
 | `POST /api/admin/games/{id}/purge` | `expectedRevision`; remove game/archives, retain audit receipt |
+
+On the Administration tab, set **Created from** or **Through** to limit the download by game
+creation date. Each date includes the whole UTC day. Leave both empty to export all games.
+Exports include every status regardless of the directory filter. The same options are
+`--created-from` and `--created-through` on the CLI, or `createdFrom` and `createdThrough` on
+`GET /api/admin/logs`. Use `YYYY-MM-DD` and keep the same bounds on every cursor page.
+Each log includes `createdAt` in Unix milliseconds. Historical documents with no creation time
+have a null timestamp and appear only in unfiltered downloads.
+
+Each private log includes a `bots` object keyed by the player IDs in `header.players`. For example,
+`"bots":{"p3":{"difficulty":"HARD","policyVersion":"aor-hard-2026-12-19-1"}}` identifies the
+controller assigned to seat three. The browser and command-line exports use the saved assignment
+from the requested game or archive, including during a blinded playtest. Rules and history edits
+can affect which adjustments apply at a decision. The assignment alone cannot establish that
+a particular command came from the worker or that a player enrolled in a study. Logs omit
+credentials, bot seeds, runner state and playtest responses.
+
+An empty `bots` object means the save has no automated seats. Older exports lacking the field
+give no information about automation. Download the game again to retrieve the saved assignments.
 
 [scripts/game-admin.py](../scripts/game-admin.py) provides login/export/validate/apply/purge; use
 `--help` and subcommand help. It avoids shell passwords, writes 0600 without overwriting and stores

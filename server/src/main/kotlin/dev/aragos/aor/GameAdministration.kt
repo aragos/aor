@@ -2,6 +2,8 @@ package dev.aragos.aor
 
 import com.fasterxml.jackson.databind.JsonNode
 import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /** Public list status is derived from engine readiness and the operational lifecycle. */
 enum class GameListStatus {
@@ -39,14 +41,38 @@ data class GameSummary(
 
 data class GamePage(val games: List<GameSummary>, val nextCursor: String?)
 
+/** Preserve historical wire values even when the server can no longer run that controller. */
+data class GameLogBot(val difficulty: String, val policyVersion: String)
+
+/** Inclusive UTC creation dates. A missing endpoint leaves that side unbounded. */
+class GameCreationDates(from: LocalDate?, through: LocalDate?) {
+    init {
+        if (from != null && through != null && from > through) {
+            throw ServiceFailure(400, "INVALID_REQUEST")
+        }
+    }
+
+    val startMillis = from?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+    val endMillisExclusive =
+        through?.plusDays(1)?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+
+    fun includes(createdAt: Long): Boolean =
+        (startMillis == null || createdAt >= startMillis) &&
+            (endMillisExclusive == null || createdAt < endMillisExclusive)
+}
+
 data class GameLog(
     val id: String,
+    /** Unix milliseconds, absent in some historical documents. */
+    val createdAt: Long?,
     val fileVersion: Int,
     val revision: Int,
     val header: JsonNode,
     val entries: List<String>,
     val archives: List<String>,
     val revisions: List<JsonNode>,
+    /** Saved assignments keyed by seat. Private controller seeds stay in storage. */
+    val bots: Map<PlayerId, GameLogBot>,
     val name: GameName = GameName.DEFAULT,
 )
 
@@ -88,13 +114,25 @@ class GameAdministration(
             )
         return GameLog(
             id,
+            root["createdAt"]?.longInteger(),
             root.field("fileVersion").integer(),
             root.field("revision").integer(),
             root.field("header"),
             effectiveText(root),
             if (archive == null) store.archives(id) else emptyList(),
             root.field("revisions").array(),
-            GameDirectory.displayName(root),
+            bots =
+                root["bots"]
+                    ?.properties()
+                    ?.associate { (seat, bot) ->
+                        PlayerId(seat) to
+                            GameLogBot(
+                                difficulty = bot.field("difficulty").string(),
+                                policyVersion = bot.field("policyVersion").string(),
+                            )
+                    }
+                    .orEmpty(),
+            name = GameDirectory.displayName(root),
         )
     }
 
@@ -108,10 +146,10 @@ class GameAdministration(
         )
     }
 
-    fun logs(after: String?, limit: Int): LogPage {
+    fun logs(after: String?, limit: Int, created: GameCreationDates): LogPage {
         requireLimit(limit)
         requireCursor(after)
-        val ids = store.ids(after, limit + 1)
+        val ids = store.ids(after, limit + 1, created)
         return LogPage(ids.take(limit).map(::log), ids.takeIf { it.size > limit }?.get(limit - 1))
     }
 

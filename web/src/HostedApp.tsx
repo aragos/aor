@@ -252,6 +252,73 @@ function download(name: string, value: unknown) {
     const link = document.createElement('a'); link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+function AdminLogExport() {
+    const [from, setFrom] = useState('');
+    const [through, setThrough] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const pending = useRef<AbortController | null>(null);
+    useEffect(() => () => pending.current?.abort(), []);
+    const reversed = !!through && from > through;
+    const filtered = !!(from || through);
+
+    function clearFeedback() {
+        setError('');
+        setNotice('');
+    }
+    async function exportLogs(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (pending.current || reversed || !event.currentTarget.reportValidity()) return;
+        const controller = new AbortController();
+        pending.current = controller;
+        setBusy(true);
+        clearFeedback();
+        try {
+            const games: unknown[] = [];
+            const query = new URLSearchParams({limit: '20'});
+            if (from) query.set('createdFrom', from);
+            if (through) query.set('createdThrough', through);
+            while (true) {
+                const page = await request<{games: unknown[]; nextCursor: string | null}>(
+                    `/api/admin/logs?${query}`, undefined, undefined, controller.signal);
+                if (controller.signal.aborted) return;
+                games.push(...page.games);
+                if (!page.nextCursor) break;
+                query.set('after', page.nextCursor);
+            }
+            if (games.length) download('aor-game-logs.json', {exportedAt: new Date().toISOString(), games});
+            else setNotice(t(filtered ? 'hosted.no-games-in-range' : 'hosted.no-games-to-export'));
+        } catch (failure) {
+            if (!controller.signal.aborted) setError(message(failure));
+        } finally {
+            pending.current = null;
+            setBusy(false);
+        }
+    }
+    return <form className="log-export" aria-label={t('hosted.export-command-logs')} onSubmit={exportLogs}
+        onChange={clearFeedback} onReset={() => {setFrom(''); setThrough(''); clearFeedback();}}>
+        <div className="log-export-fields">
+            <label>{t('hosted.created-from')}
+                <input type="date" name="createdFrom" value={from} onChange={event => setFrom(event.target.value)}
+                    max="9999-12-31" disabled={busy} aria-describedby="log-export-scope"/>
+            </label>
+            <label>{t('hosted.created-through')}
+                <input type="date" name="createdThrough" value={through} onChange={event => setThrough(event.target.value)}
+                    max="9999-12-31" disabled={busy} aria-describedby="log-export-scope" aria-invalid={reversed}/>
+            </label>
+            <button type="submit" className="secondary" disabled={busy || reversed} aria-busy={busy}>
+                {busy ? t('hosted.exporting-logs') : t(filtered ? 'hosted.export-command-logs' : 'hosted.export-all-command-logs')}
+            </button>
+            {filtered && <button type="reset" className="secondary" disabled={busy}>{t('hosted.clear-dates')}</button>}
+        </div>
+        <p id="log-export-scope" className="muted small">{t('hosted.export-scope')}</p>
+        <Problem value={reversed ? t('hosted.reversed-dates') : error}/>
+        <p role="status">{notice}</p>
+    </form>;
+}
+
 function AdminGame({game, refresh}: {game: GameSummary; refresh: () => void}) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -378,17 +445,6 @@ function GameDirectory({me, automataVersion, signIn}: DashboardProps) {
             } finally {if (!signal.aborted) setBusy(false);}
         },
     }), [scope, all, filter, cursor, refresh]);
-    async function exportAll() {
-        setBusy(true); setError('');
-        try {
-            const games: unknown[] = []; let after: string | null = null;
-            do {
-                const next: {games: unknown[]; nextCursor: string | null} = await request(`/api/admin/logs?limit=20${after ? `&after=${encodeURIComponent(after)}` : ''}`);
-                games.push(...next.games); after = next.nextCursor;
-            } while (after);
-            download('aor-game-logs.json', {exportedAt: new Date().toISOString(), games});
-        } catch (failure) {setError(message(failure));} finally {setBusy(false);}
-    }
     return <main className={me ? 'portal' : 'portal public-portal'}>
         {me ? <header className="portal-header"><div><p className="eyebrow"><AppLogo/></p><h1>{t('hosted.games')}</h1></div>{me.admin && <FeedbackInboxLink key={me.id}/>}<AccountControls showGames={false}/></header>
             : <PublicIntro showSignIn/>}
@@ -417,7 +473,7 @@ function GameDirectory({me, automataVersion, signIn}: DashboardProps) {
             <div id="games-list" role={me ? "tabpanel" : undefined} aria-labelledby={me ? `games-tab-${scope}` : undefined} aria-busy={busy}>
                 {scope === 'other' && <p className="muted spectator-list-note">{t('hosted.spectator-list-note')}</p>}
                 {!me && <p className="muted spectator-list-note">{t('hosted.watch-note')}</p>}
-                {all && <div className="button-row"><button className="secondary" disabled={busy} onClick={() => {void exportAll();}}>{t('hosted.export-all-command-logs')}</button></div>}
+                {all && <AdminLogExport key={me.id}/>}
                 <Problem value={error}/>{busy && !page.games.length && <p role="status">{t('hosted.loading')}</p>}
                 {!busy && !error && !page.games.length && <p>{t('hosted.no-games-match-this-filter')}</p>}
                 <ul className="game-directory">{page.games.map(game => <li key={game.id}>
